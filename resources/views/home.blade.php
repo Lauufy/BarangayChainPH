@@ -1,7 +1,8 @@
 @use('Illuminate\Support\Carbon')
 
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="scroll-pt-24 scroll-smooth motion-reduce:scroll-auto">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}"
+    class="scroll-pt-24 scroll-smooth motion-reduce:scroll-auto">
 
 <head>
     <meta charset="utf-8">
@@ -44,14 +45,14 @@
             <nav id="menu" aria-label="Main"
                 class="max-xl:border-(--blue-700)/10 dark:max-xl:bg-(--blue-850)/96 max-xl:bg-white/96 flex flex-col pt-4 text-sm max-xl:absolute max-xl:inset-x-0 max-xl:top-full max-xl:hidden max-xl:border-t max-xl:px-5 max-xl:pb-4 max-xl:shadow-xl xl:absolute xl:left-1/2 xl:-translate-x-1/2 xl:flex-row xl:items-center xl:gap-6 xl:whitespace-nowrap xl:pt-0 dark:max-xl:border-white/10">
                 @foreach ([
-        '#about' => 'About',
-        '#services' => 'Services',
-        '#process' => 'How it works',
-        '#announcements' => filled($announcements ?? []) ? 'Updates' : null,
-        '#verify' => 'Verify Document',
-        '#faq' => 'FAQ',
-        '#contact' => 'Contact',
-    ] as $href => $label)
+                        '#about' => 'About',
+                        '#services' => 'Services',
+                        '#process' => 'How it works',
+                        '#announcements' => filled($announcements ?? []) ? 'Updates' : null,
+                        '#verify' => 'Verify Document',
+                        '#faq' => 'FAQ',
+                        '#contact' => 'Contact',
+                    ] as $href => $label)
                     @continue(!$label)
                     <a href="{{ $href }}"
                         class="focus-visible:outline-(--blue-700) dark:focus-visible:outline-(--celadon-500) max-xl:hover:bg-(--blue-700)/10 max-xl:focus-visible:bg-(--blue-700)/10 max-xl:aria-current:bg-(--blue-700)/10 dark:max-xl:aria-current:bg-white/10 aria-current:after:scale-x-100 dark:after:bg-(--celadon-500) relative rounded-sm px-3 py-3 transition-colors after:absolute after:inset-x-0 after:-bottom-0.5 after:h-0.5 after:origin-left after:scale-x-0 after:bg-current after:transition-transform hover:after:scale-x-100 focus-visible:outline-2 max-xl:after:hidden xl:px-0 xl:py-1 dark:max-xl:hover:bg-white/10 dark:max-xl:focus-visible:bg-white/10">{{ $label }}</a>
@@ -385,7 +386,8 @@
                             <div class="{{ $loop->even ? 'md:col-start-1 md:text-right' : 'md:col-start-2' }}">
                                 <span class="text-3xl font-bold opacity-40">0{{ $loop->iteration }}</span>
                                 <h3 class="text-(--blue-500) dark:text-(--celadon-500) mt-1 text-xl font-bold">
-                                    {{ $name }}</h3>
+                                    {{ $name }}
+                                </h3>
                                 <p class="text-current/75 mt-2 text-sm leading-6">{{ $text }}</p>
                             </div>
                         </li>
@@ -450,9 +452,9 @@
 
                                         <a href="https://lens.google.com/" target="_blank" rel="noopener noreferrer"
                                             class="text-(--off-white) focus-visible:outline-(--celadon-500) inline-flex items-center justify-center gap-2 rounded-sm border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2">
-                                            <svg class="size-4" viewBox="0 0 24 24" fill="none"
-                                                stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                                stroke-linejoin="round" aria-hidden="true">
+                                            <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                                stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                                                aria-hidden="true">
                                                 <path
                                                     d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3" />
                                                 <path d="M8 12h8" />
@@ -464,18 +466,18 @@
                                 </div>
 
                                 {{-- Right: document sketch showing where the QR code is --}}
-                                <div class="relative mx-auto w-28 shrink-0 sm:mx-0 sm:w-32" aria-hidden="true">
+                                <div class="relative order-first mx-auto w-28 shrink-0 sm:order-last sm:mx-0 sm:w-32"
+                                    aria-hidden="true">
                                     <svg viewBox="0 0 160 200" class="drop-shadow-[0_10px_20px_rgba(0,0,0,0.35)]"
                                         fill="none">
                                         {{-- Page --}}
-                                        <rect x="6" y="4" width="148" height="192" rx="3"
-                                            fill="#f4f6f3" />
+                                        <rect x="6" y="4" width="148" height="192" rx="3" fill="#f4f6f3" />
 
                                         {{-- Heading and body lines --}}
-                                        <rect x="22" y="24" width="64" height="7" rx="1.5"
-                                            fill="#1f3a5f" fill-opacity=".85" />
-                                        <rect x="22" y="40" width="40" height="3" rx="1.5"
-                                            fill="#1f3a5f" fill-opacity=".25" />
+                                        <rect x="22" y="24" width="64" height="7" rx="1.5" fill="#1f3a5f"
+                                            fill-opacity=".85" />
+                                        <rect x="22" y="40" width="40" height="3" rx="1.5" fill="#1f3a5f"
+                                            fill-opacity=".25" />
                                         <g fill="#1f3a5f" fill-opacity=".14">
                                             <rect x="22" y="62" width="116" height="3" rx="1.5" />
                                             <rect x="22" y="72" width="108" height="3" rx="1.5" />
@@ -490,9 +492,8 @@
                                             stroke-width="1.5" stroke-linecap="round" />
 
                                         {{-- QR corner highlight --}}
-                                        <rect x="104" y="146" width="40" height="40" rx="2.5"
-                                            fill="#fff" stroke="#3fb892" stroke-width="2"
-                                            stroke-dasharray="4 3" />
+                                        <rect x="104" y="146" width="40" height="40" rx="2.5" fill="#fff"
+                                            stroke="#3fb892" stroke-width="2" stroke-dasharray="4 3" />
                                         <g fill="#1f3a5f">
                                             <rect x="110" y="152" width="10" height="10" />
                                             <rect x="128" y="152" width="10" height="10" />
@@ -518,8 +519,7 @@
                         </div>
                     </div>
 
-                    <figure class="bg-(--blue-900) rounded-xl p-3 shadow-2xl ring-1 ring-white/15"
-                        data-reveal="right">
+                    <figure class="bg-(--blue-900) rounded-xl p-3 shadow-2xl ring-1 ring-white/15" data-reveal="right">
                         <div
                             class="mb-2.5 flex items-center justify-between border-b border-white/10 px-2 pb-2 text-xs">
                             <span class="font-semibold">Sample Verification Output</span>
@@ -580,8 +580,7 @@
                             <h2 class="mt-3 text-balance text-3xl font-bold leading-[1.1] tracking-tight sm:text-5xl">
                                 Latest from Barangay San Luis.</h2>
                         </div>
-                        <a href="https://www.facebook.com/barangay.sanluis.35" target="_blank"
-                            rel="noopener noreferrer"
+                        <a href="https://www.facebook.com/barangay.sanluis.35" target="_blank" rel="noopener noreferrer"
                             class="text-(--celadon-500) focus-visible:outline-(--celadon-500) rounded-sm text-sm font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2">
                             More on Facebook →
                         </a>
@@ -637,12 +636,12 @@
 
                 <div class="divide-current/15 border-current/15 divide-y border-y" data-reveal-group="up">
                     @foreach ([
-        ['How does blockchain make my barangay permit more secure?', 'When Barangay San Luis approves your certificate, the system generates a unique cryptographic hash (digital fingerprint) linked to your document. If anyone alters the text or date on the document, scanning its QR code will immediately flag it as invalid.'],
-        ['What do I need before applying online?', 'You need an active email address, accurate personal details, and a clear photo of a valid government-issued ID showing your Barangay San Luis, Antipolo City address.'],
-        ['Who is eligible to use BarangayChain PH?', 'The portal is exclusively built for bonafide residents of Barangay San Luis, Antipolo City, as well as third-party verifiers (employers, banks, agencies) checking issued documents.'],
-        ['Do I need an account to verify a QR code?', 'No. Anyone receiving a BarangayChain PH certificate can scan the QR code or enter its reference number on this page to verify its authenticity instantly without signing in.'],
-        ['How are fees and processing times handled?', 'Certificate fees (if applicable) and processing schedules follow official Barangay San Luis ordinances. Certificates of Indigency for qualified residents are issued free of charge.'],
-    ] as [$question, $answer])
+                            ['How does blockchain make my barangay permit more secure?', 'When Barangay San Luis approves your certificate, the system generates a unique cryptographic hash (a digital fingerprint) for it. Scanning the QR code is a quick check that the certificate was really issued. For a deeper check, upload the document: if the text or date was altered, it won\'t match the fingerprint and will be flagged as invalid.'],
+                            ['What do I need before applying online?', 'You need an active email address, accurate personal details, and a clear photo of a valid government-issued ID showing your Barangay San Luis, Antipolo City address.'],
+                            ['Who is eligible to use BarangayChain PH?', 'The portal is exclusively built for bonafide residents of Barangay San Luis, Antipolo City, as well as third-party verifiers (employers, banks, agencies) checking issued documents.'],
+                            ['Do I need an account to verify a QR code?', 'No. Anyone receiving a BarangayChain PH certificate can scan the QR code or enter its reference number on this page to verify its authenticity instantly without signing in.'],
+                            ['How are fees and processing times handled?', 'Certificate fees (if applicable) and processing schedules follow official Barangay San Luis ordinances. Certificates of Indigency for qualified residents are issued free of charge.'],
+                        ] as [$question, $answer])
                         <details class="group" {{ $loop->first ? 'open' : '' }}>
                             <summary
                                 class="hover:text-(--blue-500) dark:hover:text-(--celadon-500) focus-visible:outline-(--blue-700) dark:focus-visible:outline-(--celadon-500) flex cursor-pointer list-none items-center justify-between gap-4 py-6 text-lg font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden">
@@ -650,8 +649,7 @@
                                 <svg class="h-5 w-5 shrink-0 transition-transform duration-200 group-open:rotate-90"
                                     fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"
                                     aria-hidden="true">
-                                    <path stroke-linecap="round" stroke-linejoin="round"
-                                        d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
                                 </svg>
                             </summary>
                             <p class="text-current/75 pb-6 pr-9 text-sm leading-6">{{ $answer }}</p>
@@ -678,27 +676,26 @@
 
                     <dl class="mt-8 space-y-5">
                         @foreach ([
-        ['M15 10.5a3 3 0 11-6 0 3 3 0 016 0zM19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z', 'Location', 'J53X+J7G, Sitio Pinagminahan, Antipolo, 1870 Rizal', 'https://maps.app.goo.gl/FWAKAkvL37kM2vyX6'],
-        ['M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z', 'Office Hours', 'Monday to Friday, 8:00 AM to 5:00 PM', null],
-        ['M2.25 6.75c0 8.284 6.716 15 15 15h2.25a2.25 2.25 0 002.25-2.25v-1.372c0-.516-.351-.966-.852-1.091l-4.423-1.106c-.44-.11-.902.055-1.173.417l-.97 1.293c-.282.376-.769.542-1.21.38a12.035 12.035 0 01-7.143-7.143c-.162-.441.004-.928.38-1.21l1.293-.97c.363-.271.527-.734.417-1.173L6.963 3.102a1.125 1.125 0 00-1.091-.852H4.5A2.25 2.25 0 002.25 4.5v2.25z', 'Telephone', '8-8555-245', 'tel:88555245'],
-        ['M21.75 6.75v10.5a2.25 2.25 0 01-2.25 2.25h-15a2.25 2.25 0 01-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25m19.5 0v.243a2.25 2.25 0 01-1.07 1.916l-7.5 4.615a2.25 2.25 0 01-2.36 0L3.32 8.91a2.25 2.25 0 01-1.07-1.916V6.75', 'Email', 'barangaychain@gmail.com', 'mailto:barangaychain@gmail.com'],
-        ['M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25', 'Official Facebook', 'Barangay San Luis Official Page', 'https://www.facebook.com/barangay.sanluis.35'],
-    ] as [$icon, $name, $value, $link])
+                                ['M15 10.5a3 3 0 11-6 0 3 3 0 016 0zM19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z', 'Location', 'J53X+J7G, Sitio Pinagminahan, Antipolo, 1870 Rizal', 'https://maps.app.goo.gl/FWAKAkvL37kM2vyX6'],
+                                ['M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z', 'Office Hours', 'Monday to Friday, 8:00 AM to 5:00 PM', null],
+                                ['M2.25 6.75c0 8.284 6.716 15 15 15h2.25a2.25 2.25 0 002.25-2.25v-1.372c0-.516-.351-.966-.852-1.091l-4.423-1.106c-.44-.11-.902.055-1.173.417l-.97 1.293c-.282.376-.769.542-1.21.38a12.035 12.035 0 01-7.143-7.143c-.162-.441.004-.928.38-1.21l1.293-.97c.363-.271.527-.734.417-1.173L6.963 3.102a1.125 1.125 0 00-1.091-.852H4.5A2.25 2.25 0 002.25 4.5v2.25z', 'Telephone', '8-8555-245', 'tel:88555245'],
+                                ['M21.75 6.75v10.5a2.25 2.25 0 01-2.25 2.25h-15a2.25 2.25 0 01-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25m19.5 0v.243a2.25 2.25 0 01-1.07 1.916l-7.5 4.615a2.25 2.25 0 01-2.36 0L3.32 8.91a2.25 2.25 0 01-1.07-1.916V6.75', 'Email', 'barangaychain@gmail.com', 'mailto:barangaychain@gmail.com'],
+                                ['M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25', 'Official Facebook', 'Barangay San Luis Official Page', 'https://www.facebook.com/barangay.sanluis.35'],
+                            ] as [$icon, $name, $value, $link])
                             <div class="flex items-center gap-4">
                                 <span
                                     class="bg-(--celadon-500)/15 text-(--celadon-500) ring-(--celadon-500)/30 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full ring-1">
                                     <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.5"
                                         viewBox="0 0 24 24" aria-hidden="true">
-                                        <path stroke-linecap="round" stroke-linejoin="round"
-                                            d="{{ $icon }}" />
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="{{ $icon }}" />
                                     </svg>
                                 </span>
                                 <div class="min-w-0">
                                     <dt class="text-(--off-white)/75 text-xs font-semibold">{{ $name }}</dt>
                                     <dd class="wrap-break-word mt-0.5 text-sm font-semibold">
                                         @if ($link)
-                                            <a href="{{ $link }}"
-                                                @if (str_starts_with($link, 'http')) target="_blank" rel="noopener noreferrer" @endif
+                                            <a href="{{ $link }}" @if (str_starts_with($link, 'http')) target="_blank"
+                                            rel="noopener noreferrer" @endif
                                                 class="hover:text-(--celadon-500) focus-visible:outline-(--celadon-500) break-all rounded-sm underline-offset-4 transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2">{{ $value }}</a>
                                         @else
                                             {{ $value }}
@@ -712,7 +709,7 @@
 
                 {{-- Contact form (stretches to match the left column) --}}
                 <form method="POST" action="{{ route('contact.store') }}" data-reveal="right"
-                    class="bg-(--blue-860) flex h-full min-w-0 flex-col rounded-sm border border-white/10 p-6 sm:p-8">
+                    class="bg-(--blue-860) flex h-full min-w-0 flex-col rounded-sm border border-white/10 p-4 sm:p-8">
                     @csrf
                     <h3 class="text-xl font-semibold">Send us a message</h3>
                     <p class="text-(--off-white)/70 mt-1 text-xs">We typically respond within 1 business day.</p>
@@ -760,9 +757,8 @@
                         </div>
 
                         <div>
-                            <x-form.input name="service" id="contact-service" type="select"
-                                label="Topic / Service *" placeholder="Select a service..." required
-                                :options="[
+                            <x-form.input name="service" id="contact-service" type="select" label="Topic / Service *"
+                                placeholder="Select a service..." required :options="[
                                     'Barangay Clearance' => 'Barangay Clearance',
                                     'Certificate of Residency' => 'Certificate of Residency',
                                     'Certificate of Indigency' => 'Certificate of Indigency',
@@ -788,8 +784,7 @@
                         <div
                             class="flex min-h-0 flex-col sm:col-span-2 [&>div]:flex [&>div]:flex-1 [&>div]:flex-col [&_.relative]:flex-1 [&_textarea]:h-full">
                             <x-form.input name="message" id="contact-message" type="textarea" label="Message *"
-                                placeholder="How can Barangay San Luis help you?" rows="4" maxlength="5000"
-                                required>
+                                placeholder="How can Barangay San Luis help you?" rows="4" maxlength="5000" required>
                                 @error('message')
                                     <p class="mt-1 text-xs text-red-300">{{ $message }}</p>
                                 @enderror
@@ -864,8 +859,8 @@
                         links.forEach((a) => a.setAttribute('aria-current', a.hash === '#' + entry.target.id));
                     }
                 }), {
-                    rootMargin: '-40% 0px -55% 0px'
-                }
+                rootMargin: '-40% 0px -55% 0px'
+            }
             );
 
             links.forEach((a) => {

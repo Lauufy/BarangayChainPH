@@ -49,6 +49,6 @@ class CitizenDashboardTest extends TestCase
             ->get(route('citizen.dashboard'))
             ->assertOk()
             ->assertSee('No applications yet')
-            ->assertSee('Submit your first request online.');
+            ->assertSee('Request a document to get started');
     }
 }

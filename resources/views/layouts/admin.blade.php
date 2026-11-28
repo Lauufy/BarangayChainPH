@@ -374,17 +374,17 @@
                             </div>
 
                             {{-- Tabs --}}
-                            <div
-                                class="mt-3 grid grid-cols-2 overflow-hidden rounded-lg border border-(--blue-600) bg-(--white) dark:bg-(--gray-800)">
-                                <button type="button" data-notif-tab="all"
-                                    class="bg-(--blue-600) text-(--white) py-1.5 text-xs font-bold uppercase tracking-wide transition-colors">
-                                    All
-                                </button>
-                                <button type="button" data-notif-tab="unread"
-                                    class="text-(--gray-900) dark:text-(--gray-50) py-1.5 text-xs font-bold uppercase tracking-wide transition-colors">
-                                    Unread
-                                </button>
-                            </div>
+                             <div
+                                    class="p-1 border-(--blue-700)/10 dark:border-(--celadon-500)/10 mt-3 grid grid-cols-2 overflow-hidden rounded-lg border bg-white dark:bg-white/5">
+                                    <button type="button" data-notif-tab="all" aria-pressed="true"
+                                        class="rounded-sm bg-(--blue-700) text-(--off-white) dark:bg-(--celadon-500) dark:text-(--blue-850) focus-visible:outline-(--blue-700) py-1.5 text-xs font-bold uppercase tracking-wide transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2">
+                                        All
+                                    </button>
+                                    <button type="button" data-notif-tab="unread" aria-pressed="false"
+                                        class="rounded-smtext-(--blue-700) dark:text-(--off-white) focus-visible:outline-(--blue-700) py-1.5 text-xs font-bold uppercase tracking-wide transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2">
+                                        Unread
+                                    </button>
+                                </div>
 
                             {{-- List --}}
                             <div class="mt-2.5 max-h-80 space-y-1 overflow-y-auto">

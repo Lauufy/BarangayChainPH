@@ -10,10 +10,12 @@
     @endif
 
     {{-- CARD 1: Basic & Personal Information --}}
-    <section class="{{ $card }} space-y-5">
+    <section
+        class="space-y-5 rounded-lg bg-(--white) px-2 sm:px-4 py-4  shadow-sm ring-1 ring-(--gray-200) dark:bg-(--gray-800) dark:ring-(--gray-700)">
         <div class="border-b border-gray-100 pb-3 dark:border-gray-800">
-            <h3 class="{{ $h3 }}">Personal information</h3>
-            <p class="{{ $sub }} mt-0.5">Make sure these match your valid government-issued ID.</p>
+            <h3 class="text-base font-bold text-(--blue-900) dark:text-(--blue-300)">Personal information</h3>
+            <p class="mt-0.5 text-sm text-(--gray-600) dark:text-(--gray-300)">Make sure these match your valid
+                government-issued ID.</p>
         </div>
 
         <div class="grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-6">
@@ -71,10 +73,12 @@
     </section>
 
     {{-- CARD 2: Contact & Current Address --}}
-    <section class="{{ $card }} space-y-5">
+    <section
+        class="space-y-5 rounded-lg bg-(--white) px-2 sm:px-4 py-4 shadow-sm ring-1 ring-(--gray-200) dark:bg-(--gray-800) dark:ring-(--gray-700)">
         <div class="border-b border-gray-100 pb-3 dark:border-gray-800">
-            <h3 class="{{ $h3 }}">Contact & current address</h3>
-            <p class="{{ $sub }} mt-0.5">Provide your active contact details and the address where you live now.</p>
+            <h3 class="text-base font-bold text-(--blue-900) dark:text-(--blue-300)">Contact & current address</h3>
+            <p class="mt-0.5 text-sm text-(--gray-600) dark:text-(--gray-300)">Provide your active contact details and
+                the address where you live now.</p>
         </div>
 
         <div class="grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-6">

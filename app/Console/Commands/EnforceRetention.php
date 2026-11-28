@@ -61,24 +61,30 @@ class EnforceRetention extends Command
             }
         }
 
-        // 3. ID photo and selfie of approved identities.
+        // 3. ID photos and selfie of approved identities.
+        // The ID front and back are normally deleted at approval, so this mainly removes the selfie
+        // and retries any ID image whose delete failed earlier.
         $idCutoff = now()->subDays($rules['identity_files_after_verification_days']);
 
         $verifications = IdentityVerification::where('status', IdentityVerification::VERIFIED)
             ->where('reviewed_at', '<', $idCutoff)
-            ->where('document_path', '!=', '')
+            ->where(fn ($q) => $q->whereNotNull('selfie_path')
+                ->orWhereNotNull('document_back_key')
+                ->orWhere(fn ($q) => $q->whereNotNull('document_path')->where('document_path', '!=', '')))
             ->get();
 
         $this->line("Identity files to delete: {$verifications->count()}");
 
         if ($live) {
             foreach ($verifications as $verification) {
-                $storage->delete($verification->document_path);
-                $storage->delete($verification->document_back_key);
-                $storage->delete($verification->selfie_path);
+                foreach (['document_path', 'document_back_key', 'selfie_path'] as $column) {
+                    if (filled($verification->{$column})) {
+                        $storage->delete($verification->{$column});
+                    }
+                }
 
                 $verification->forceFill([
-                    'document_path' => '',
+                    'document_path' => null,
                     'document_back_key' => null,
                     'selfie_path' => null,
                 ])->save();

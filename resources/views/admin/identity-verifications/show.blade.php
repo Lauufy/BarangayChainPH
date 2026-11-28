@@ -110,7 +110,13 @@
                         </figcaption>
 
                         <div class="bg-(--gray-50) dark:bg-(--blue-870) absolute inset-0 flex items-center justify-center">
-                            @if ($isImage)
+                            @if ($idDeleted)
+                                <div class="p-6 text-center">
+                                    <p class="text-sm font-semibold text-slate-300">ID image deleted</p>
+                                    <p class="mt-1 text-xs text-slate-400">Removed after approval to protect the
+                                        citizen's data.</p>
+                                </div>
+                            @elseif ($isImage)
                                 <button type="button" data-lightbox data-src="{{ $documentUrl }}"
                                     data-title="ID Document · {{ $verification->document_type }}"
                                     class="block size-full cursor-zoom-in">
@@ -146,7 +152,13 @@
                         </figcaption>
 
                         <div class="bg-(--gray-50) dark:bg-(--blue-870) absolute inset-0 flex items-center justify-center">
-                            @if ($hasBackDocument && $isBackImage)
+                            @if ($idDeleted)
+                                <div class="p-6 text-center">
+                                    <p class="text-sm font-semibold text-slate-300">ID image deleted</p>
+                                    <p class="mt-1 text-xs text-slate-400">Removed after approval to protect the
+                                        citizen's data.</p>
+                                </div>
+                            @elseif ($hasBackDocument && $isBackImage)
                                 <button type="button" data-lightbox data-src="{{ $documentBackUrl }}"
                                     data-title="Back of ID · {{ $verification->document_type }}"
                                     class="block size-full cursor-zoom-in">

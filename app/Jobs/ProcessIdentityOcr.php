@@ -27,6 +27,12 @@ class ProcessIdentityOcr implements ShouldQueue
     public function handle(IdOcrService $ocr, IdFieldExtractor $extractor): void
     {
         $verification = IdentityVerification::with('user')->findOrFail($this->verificationId);
+
+        // The ID front is deleted after approval, so there is nothing left to read
+        if (blank($verification->document_path)) {
+            return;
+        }
+
         $flags = [];
         $temporaryPath = null;
 

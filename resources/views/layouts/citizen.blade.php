@@ -68,7 +68,7 @@
                             </summary>
 
                             <div
-                                class="border-(--blue-700)/10 bg-(--off-white) dark:bg-(--blue-850) sm:w-104 absolute inset-x-4 top-full z-40 mt-2 overflow-hidden rounded-xl border p-3 shadow-xl sm:inset-x-auto sm:right-0 dark:border-white/15">
+                                class="border-(--blue-700)/10 bg-(--white) dark:bg-(--blue-850) sm:w-104 absolute inset-x-4 top-full z-40 mt-2 overflow-hidden rounded-xl border p-3 shadow-xl sm:inset-x-auto sm:right-0 dark:border-white/15">
 
                                 {{-- Header --}}
                                 <div class="flex items-start justify-between gap-3">
@@ -105,13 +105,13 @@
 
                                 {{-- Tabs --}}
                                 <div
-                                    class="border-(--blue-700) dark:border-(--celadon-500) mt-3 grid grid-cols-2 overflow-hidden rounded-lg border bg-white dark:bg-white/5">
+                                    class="p-1 border-(--blue-700)/10 dark:border-(--celadon-500)/10 mt-3 grid grid-cols-2 overflow-hidden rounded-lg border bg-white dark:bg-white/5">
                                     <button type="button" data-notif-tab="all" aria-pressed="true"
-                                        class="bg-(--blue-700) text-(--off-white) dark:bg-(--celadon-500) dark:text-(--blue-850) focus-visible:outline-(--blue-700) py-1.5 text-xs font-bold uppercase tracking-wide transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2">
+                                        class="rounded-sm bg-(--blue-700) text-(--off-white) dark:bg-(--celadon-500) dark:text-(--blue-850) focus-visible:outline-(--blue-700) py-1.5 text-xs font-bold uppercase tracking-wide transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2">
                                         All
                                     </button>
                                     <button type="button" data-notif-tab="unread" aria-pressed="false"
-                                        class="text-(--blue-700) dark:text-(--off-white) focus-visible:outline-(--blue-700) py-1.5 text-xs font-bold uppercase tracking-wide transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2">
+                                        class="rounded-smtext-(--blue-700) dark:text-(--off-white) focus-visible:outline-(--blue-700) py-1.5 text-xs font-bold uppercase tracking-wide transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2">
                                         Unread
                                     </button>
                                 </div>
