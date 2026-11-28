@@ -12,7 +12,7 @@
              On phones the title text is hidden while the stepper shows; the action bar stays. --}}
         @unless ($status === 'verified')
             <header
-                class="border-(--gray-200) pb-4 sm:space-y-2 sm:border-b dark:border-(--gray-700) {{ in_array($status, ['pending', 'verified']) ? 'space-y-2 border-b' : '' }}">
+                class="border-(--gray-200) dark:border-(--gray-700) {{ in_array($status, ['pending', 'verified']) ? 'space-y-2 border-b' : '' }} pb-4 sm:space-y-2 sm:border-b">
                 <nav @class([
                     'items-center gap-2 text-xs text-(--gray-500) dark:text-(--gray-400)',
                     'flex' => in_array($status, ['pending', 'verified']),
@@ -21,40 +21,43 @@
                     <a href="{{ route('citizen.dashboard') }}"
                         class="hover:text-(--blue-700) dark:hover:text-(--blue-300)">Home</a>
                     <span aria-hidden="true">›</span>
-                    <span class="font-semibold text-(--blue-700) dark:text-(--blue-300)">Identity Verification</span>
+                    <span class="text-(--blue-700) dark:text-(--blue-300) font-semibold">Identity Verification</span>
                 </nav>
 
                 <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div @class(['hidden sm:block' => !in_array($status, ['pending', 'verified'])])>
-                        <h1 class="text-2xl font-bold tracking-tight text-(--blue-900) sm:text-3xl dark:text-(--blue-300)">
+                    <div>
+                        <h1 class="text-(--blue-900) dark:text-(--blue-300) text-2xl font-bold tracking-tight sm:text-3xl">
                             Identity Verification</h1>
-                        <p class="mt-1 text-sm text-(--gray-600) dark:text-(--gray-300)">Verify your identity to request
+                        <p @class([
+                            'mt-1 text-sm text-(--gray-600) dark:text-(--gray-300)',
+                            'hidden sm:block' => !in_array($status, ['pending', 'verified']),
+                        ])>Verify your identity to request
                             barangay services and edit your profile.</p>
                     </div>
 
                     @if (!in_array($status, ['pending', 'verified']))
                         {{-- id="action-bar" lets the script hide Back/Submit while the privacy notice is showing --}}
                         <div id="action-bar"
-                            class="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2 border-t border-(--gray-200) bg-(--white) p-3 shadow-[0_-2px_8px_rgba(0,0,0,0.06)] sm:static sm:z-auto sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none dark:border-(--gray-700) dark:bg-(--gray-900) dark:sm:bg-transparent">
+                            class="border-(--gray-200) bg-(--white) dark:border-(--gray-700) dark:bg-(--gray-900) fixed inset-x-0 bottom-0 z-30 flex items-center gap-2 border-t p-3 shadow-[0_-2px_8px_rgba(0,0,0,0.06)] sm:static sm:z-auto sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none dark:sm:bg-transparent">
                             @if ($step === 1)
                                 <a href="{{ url('/') }}"
-                                    class="inline-flex flex-1 items-center justify-center rounded-md border border-(--gray-300) bg-(--white) px-5 py-2.5 text-sm font-semibold text-(--gray-700) transition hover:bg-(--gray-50) focus-visible:ring-2 focus-visible:ring-(--blue-300) focus-visible:outline-none sm:flex-none sm:py-2 dark:border-(--gray-600) dark:bg-(--gray-800) dark:text-(--gray-200) dark:hover:bg-(--gray-700)">Cancel</a>
+                                    class="border-(--gray-300) bg-(--white) text-(--gray-700) hover:bg-(--gray-50) focus-visible:ring-(--blue-300) dark:border-(--gray-600) dark:bg-(--gray-800) dark:text-(--gray-200) dark:hover:bg-(--gray-700) inline-flex flex-1 items-center justify-center rounded-md border px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 sm:flex-none sm:py-2">Cancel</a>
                                 <button type="submit" form="details-form"
-                                    class="inline-flex w-full flex-2 items-center justify-center rounded-md bg-(--blue-600) px-5 py-2.5 text-sm font-semibold text-(--white) transition hover:bg-(--blue-700) focus-visible:ring-2 focus-visible:ring-(--blue-600) focus-visible:outline-none sm:w-auto sm:min-w-44 sm:flex-none sm:py-2">Save
+                                    class="flex-2 bg-(--blue-600) text-(--white) hover:bg-(--blue-700) focus-visible:ring-(--blue-600) inline-flex w-full items-center justify-center rounded-md px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 sm:w-auto sm:min-w-44 sm:flex-none sm:py-2">Save
                                     and continue <span class="ml-1.5" aria-hidden="true">›</span></button>
                             @else
                                 <button type="button" id="back-button"
-                                    class="inline-flex flex-1 items-center justify-center rounded-md border border-(--gray-300) bg-(--white) px-5 py-2.5 text-sm font-semibold text-(--gray-700) transition hover:bg-(--gray-50) focus-visible:ring-2 focus-visible:ring-(--blue-300) focus-visible:outline-none sm:flex-none sm:py-2 dark:border-(--gray-600) dark:bg-(--gray-800) dark:text-(--gray-200) dark:hover:bg-(--gray-700)">Back</button>
+                                    class="border-(--gray-300) bg-(--white) text-(--gray-700) hover:bg-(--gray-50) focus-visible:ring-(--blue-300) dark:border-(--gray-600) dark:bg-(--gray-800) dark:text-(--gray-200) dark:hover:bg-(--gray-700) inline-flex flex-1 items-center justify-center rounded-md border px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 sm:flex-none sm:py-2">Back</button>
 
                                 <div id="next-wrap" class="flex-2 {{ $step === 4 ? 'hidden' : '' }} sm:flex-none">
                                     <button type="button" id="next-button"
-                                        class="inline-flex w-full items-center justify-center rounded-md bg-(--blue-600) px-5 py-2.5 text-sm font-semibold text-(--white) transition hover:bg-(--blue-700) focus-visible:ring-2 focus-visible:ring-(--blue-600) focus-visible:outline-none sm:w-auto sm:min-w-36 sm:py-2">Next
+                                        class="bg-(--blue-600) text-(--white) hover:bg-(--blue-700) focus-visible:ring-(--blue-600) inline-flex w-full items-center justify-center rounded-md px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 sm:w-auto sm:min-w-36 sm:py-2">Next
                                         <span class="ml-1.5" aria-hidden="true">›</span></button>
                                 </div>
 
                                 <div id="submit-wrap" class="flex-2 {{ $step === 4 ? '' : 'hidden' }} sm:flex-none">
                                     <button type="submit" form="document-form" id="submit-button"
-                                        class="inline-flex w-full items-center justify-center rounded-md bg-(--green-700) px-5 py-2.5 text-sm font-semibold text-(--white) transition hover:bg-(--green-600) focus-visible:ring-2 focus-visible:ring-(--green-500) focus-visible:outline-none disabled:opacity-60 sm:w-auto sm:min-w-44 sm:py-2">Submit
+                                        class="bg-(--green-700) text-(--white) hover:bg-(--green-600) focus-visible:ring-(--green-500) inline-flex w-full items-center justify-center rounded-md px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 disabled:opacity-60 sm:w-auto sm:min-w-44 sm:py-2">Submit
                                         for verification</button>
                                 </div>
                             @endif
@@ -72,39 +75,39 @@
             @else
                 {{-- Pending: show the submission only --}}
                 <section
-                    class="rounded-lg bg-(--white) p-4 shadow-sm ring-1 ring-(--gray-200) dark:bg-(--gray-800) dark:ring-(--gray-700)">
+                    class="bg-(--white) ring-(--gray-200) dark:bg-(--gray-800) dark:ring-(--gray-700) rounded-lg p-4 shadow-sm ring-1">
                     <div class="flex items-center justify-between gap-3">
-                        <h2 class="text-base font-bold text-(--blue-900) dark:text-(--blue-300)">Your submission</h2>
+                        <h2 class="text-(--blue-900) dark:text-(--blue-300) text-base font-bold">Your submission</h2>
                         <span
-                            class="rounded-full bg-[color-mix(in_srgb,var(--amber-500)_20%,transparent)] px-3 py-1 text-xs font-semibold text-(--amber-500)">Pending
+                            class="text-(--amber-500) rounded-full bg-[color-mix(in_srgb,var(--amber-500)_20%,transparent)] px-3 py-1 text-xs font-semibold">Pending
                             review</span>
                     </div>
 
                     <dl class="mt-3 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
                         <div>
                             <dt class="text-(--gray-500) dark:text-(--gray-400)">ID type</dt>
-                            <dd class="mt-1 font-medium text-(--gray-900) dark:text-(--gray-50)">
+                            <dd class="text-(--gray-900) dark:text-(--gray-50) mt-1 font-medium">
                                 {{ $verification->document_type }}</dd>
                         </div>
                         <div>
                             <dt class="text-(--gray-500) dark:text-(--gray-400)">Submitted</dt>
-                            <dd class="mt-1 font-medium text-(--gray-900) dark:text-(--gray-50)">
+                            <dd class="text-(--gray-900) dark:text-(--gray-50) mt-1 font-medium">
                                 {{ $verification->submitted_at->format('M j, Y g:i A') }}</dd>
                         </div>
                     </dl>
 
                     <div
-                        class="mt-4 flex flex-wrap justify-end gap-3 border-t border-(--gray-200) pt-4 text-sm dark:border-(--gray-700)">
+                        class="border-(--gray-200) dark:border-(--gray-700) mt-4 flex flex-wrap justify-end gap-3 border-t pt-4 text-sm">
                         <a href="{{ route('citizen.identity-verification.file', ['verification' => $verification, 'type' => 'document']) }}"
                             target="_blank" rel="noopener"
-                            class="inline-flex w-full items-center justify-center rounded-md border border-(--gray-300) bg-(--white) px-5 py-2.5 text-sm font-semibold text-(--gray-700) transition hover:bg-(--gray-50) focus-visible:ring-2 focus-visible:ring-(--blue-300) focus-visible:outline-none sm:w-auto sm:py-2 dark:border-(--gray-600) dark:bg-(--gray-800) dark:text-(--gray-200) dark:hover:bg-(--gray-700)">
+                            class="border-(--gray-300) bg-(--white) text-(--gray-700) hover:bg-(--gray-50) focus-visible:ring-(--blue-300) dark:border-(--gray-600) dark:bg-(--gray-800) dark:text-(--gray-200) dark:hover:bg-(--gray-700) inline-flex w-full items-center justify-center rounded-md border px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 sm:w-auto sm:py-2">
                             View front of ID
                         </a>
 
                         @if ($verification->document_back_key)
                             <a href="{{ route('citizen.identity-verification.file', ['verification' => $verification, 'type' => 'document_back']) }}"
                                 target="_blank" rel="noopener"
-                                class="inline-flex w-full items-center justify-center rounded-md border border-(--gray-300) bg-(--white) px-5 py-2.5 text-sm font-semibold text-(--gray-700) transition hover:bg-(--gray-50) focus-visible:ring-2 focus-visible:ring-(--blue-300) focus-visible:outline-none sm:w-auto sm:py-2 dark:border-(--gray-600) dark:bg-(--gray-800) dark:text-(--gray-200) dark:hover:bg-(--gray-700)">
+                                class="border-(--gray-300) bg-(--white) text-(--gray-700) hover:bg-(--gray-50) focus-visible:ring-(--blue-300) dark:border-(--gray-600) dark:bg-(--gray-800) dark:text-(--gray-200) dark:hover:bg-(--gray-700) inline-flex w-full items-center justify-center rounded-md border px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 sm:w-auto sm:py-2">
                                 View back of ID
                             </a>
                         @endif
@@ -120,7 +123,7 @@
             {{-- Validation errors --}}
             @if ($errors->any())
                 <div role="alert"
-                    class="rounded-md border border-(--red-600) bg-(--white) p-3 text-sm text-(--red-600) dark:bg-(--gray-800)">
+                    class="border-(--red-600) bg-(--white) text-(--red-600) dark:bg-(--gray-800) rounded-md border p-3 text-sm">
                     <p class="font-semibold">
                         {{ $errors->has('submission') ? 'Verification could not be submitted' : 'Please fix the following:' }}
                     </p>
@@ -423,7 +426,7 @@
                                     if (video.readyState < 2 || !video.videoWidth) return;
 
                                     const message = checkFace(d.detectForVideo(video, performance.now())
-                                    .detections);
+                                        .detections);
                                     goodFrames = message ? 0 : goodFrames + 1;
 
                                     if (message) setFace(false, message);

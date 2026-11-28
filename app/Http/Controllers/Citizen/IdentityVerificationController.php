@@ -820,11 +820,7 @@ class IdentityVerificationController extends Controller
     private function queueOcrCheck(IdentityVerification $verification): void
     {
         try {
-            $job = ProcessIdentityOcr::dispatch($verification->id);
-
-            if (config('queue.default') === 'sync') {
-                $job->onConnection('database');
-            }
+            ProcessIdentityOcr::dispatch($verification->id)->onConnection('deferred');
         } catch (\Throwable $exception) {
             report($exception);
         }

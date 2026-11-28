@@ -85,7 +85,7 @@ class IdentityVerificationDraftTest extends TestCase
         $citizen->update(['email' => null, 'email_verified_at' => null]);
         Storage::fake('supabase');
         Queue::fake([ProcessIdentityOcr::class]);
-        config(['queue.default' => 'sync']);
+        config(['queue.default' => 'database']);
 
         $this->saveDetails($citizen, ['email' => 'final-citizen@example.test']);
         $this->saveId($citizen);
@@ -140,7 +140,7 @@ class IdentityVerificationDraftTest extends TestCase
         Queue::assertPushed(
             ProcessIdentityOcr::class,
             fn (ProcessIdentityOcr $job): bool => $job->verificationId === $verification->id
-                && $job->connection === 'database'
+                && $job->connection === 'deferred'
         );
     }
 
