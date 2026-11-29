@@ -49,9 +49,6 @@
                     class="{{ $tab }} {{ $filter === 'unread' ? $tabActive : $tabIdle }}"
                     @if ($filter === 'unread') aria-current="page" @endif>Unread ({{ $unreadCount }})</a>
 
-                {{-- Inbox: placeholder only, no function yet --}}
-                <button type="button" disabled title="Coming soon"
-                    class="{{ $tab }} cursor-not-allowed text-slate-400 dark:text-slate-600">Inbox</button>
             </nav>
 
             {{-- Always visible; disabled when there is nothing unread --}}

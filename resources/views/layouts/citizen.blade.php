@@ -244,7 +244,7 @@
                             <span class="hidden text-right lg:block">
                                 <span
                                     class="text-(--blue-700) dark:text-(--off-white) block max-w-40 truncate text-(length:--fs-sm) font-bold">{{ auth()->user()->name }}</span>
-                                <span class="text-(--blue-700)/70 dark:text-(--off-white)/70 block text-(length:--fs-xs)">Citizen</span>
+                                <span class="text-(--blue-700)/70 dark:text-(--off-white)/70 block text-(length:--fs-xs)">{{ ucfirst(auth()->user()->role) }}</span>
                             </span>
 
                             @if (auth()->user()->citizenProfile?->photo_path)

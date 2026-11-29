@@ -131,7 +131,7 @@ class OtpController extends Controller
             return $this->expired();
         }
 
-        return view('auth.two-factor', ['channels' => $this->otps->channelsFor($user)]);
+        return view('auth.two-factor', ['channels' => $this->pendingChannels($request, $user)]);
     }
 
     public function sendLogin(Request $request)
@@ -139,7 +139,7 @@ class OtpController extends Controller
         $user = $this->pendingLoginUser($request);
         $channel = (string) $request->input('channel');
 
-        if (! $user || ! array_key_exists($channel, $this->otps->channelsFor($user))) {
+        if (! $user || ! array_key_exists($channel, $this->pendingChannels($request, $user))) {
             return $this->expired();
         }
 
@@ -252,6 +252,14 @@ class OtpController extends Controller
         $pending = $request->session()->get('login_pending');
 
         return $pending && $pending['expires'] >= now()->timestamp ? User::find($pending['user_id']) : null;
+    }
+
+    private function pendingChannels(Request $request, User $user): array
+    {
+        return $this->otps->channelsFor(
+            $user,
+            (bool) $request->session()->get('login_pending.verified_only', false)
+        );
     }
 
     private function expired(string $message = 'Your verification session has expired. Please try again.')

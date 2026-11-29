@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Notifications\EmailVerificationOtp;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
@@ -14,6 +15,146 @@ use Tests\TestCase;
 class ProfileAndEmployeeLoginTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_each_role_sees_its_database_role_and_shared_security_controls(): void
+    {
+        foreach (['admin', 'staff', 'citizen'] as $role) {
+            $user = User::factory()->create([
+                'name' => ucfirst($role).' Profile User',
+                'email' => $role.'-profile@example.com',
+                'role' => $role,
+                'two_factor_enabled' => false,
+            ]);
+
+            $response = $this->actingAs($user)->get(route($role === 'citizen' ? 'citizen.profile' : 'admin.profile'));
+
+            $response->assertOk()
+                ->assertSee(ucfirst($role))
+                ->assertSee($user->name)
+                ->assertSee($user->email)
+                ->assertSee('Account security')
+                ->assertSee('Change Password')
+                ->assertSee('Two-Factor Authentication')
+                ->assertSee('profile-password-modal')
+                ->assertSee('profile-two-factor-modal')
+                ->assertSee('data-modal-open="profile-two-factor-modal"', false)
+                ->assertSee('name="current_password"', false)
+                ->assertSee('data-password-toggle="two-factor-password"', false)
+                ->assertSee('name="password_confirmation"', false)
+                ->assertSee('disabled');
+
+            if ($role !== 'citizen') {
+                $response->assertSee('Employment')->assertSee('Employee ID');
+            } else {
+                $response->assertSee('Verified details');
+            }
+        }
+    }
+
+    public function test_citizen_can_change_password_and_rejects_wrong_or_mismatched_inputs(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake(['https://api.pwnedpasswords.com/range/*' => Http::response('')]);
+        $user = User::factory()->create([
+            'role' => 'citizen',
+            'email' => 'password-citizen@example.com',
+            'password' => 'OldPassword123!',
+            'two_factor_enabled' => false,
+        ]);
+
+        $this->actingAs($user)
+            ->put(route('citizen.profile.password'), [
+                '_form' => 'password',
+                'current_password' => 'WrongPassword123!',
+                'password' => 'NewSecure123!',
+                'password_confirmation' => 'NewSecure123!',
+            ])->assertSessionHasErrors('current_password');
+
+        $this->put(route('citizen.profile.password'), [
+            '_form' => 'password',
+            'current_password' => 'OldPassword123!',
+            'password' => 'NewSecure123!',
+            'password_confirmation' => 'AnotherSecure123!',
+        ])->assertSessionHasErrors('password');
+
+        $this->put(route('citizen.profile.password'), [
+            '_form' => 'password',
+            'current_password' => 'OldPassword123!',
+            'password' => 'NewSecure123!',
+            'password_confirmation' => 'NewSecure123!',
+        ])->assertRedirect(route('citizen.profile'))
+            ->assertSessionHas('success');
+
+        $this->assertFalse(Hash::check('OldPassword123!', $user->fresh()->password));
+        $this->assertTrue(Hash::check('NewSecure123!', $user->fresh()->password));
+
+        $this->post(route('logout'));
+        $this->post(route('login.store'), [
+            'mode' => 'email',
+            'identifier' => $user->email,
+            'password' => 'OldPassword123!',
+        ])->assertSessionHasErrors('password');
+        $this->post(route('login.store'), [
+            'mode' => 'email',
+            'identifier' => $user->email,
+            'password' => 'NewSecure123!',
+        ])->assertRedirect(route('citizen.dashboard'));
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_admin_and_staff_can_change_password_without_changing_existing_profile_permissions(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake(['https://api.pwnedpasswords.com/range/*' => Http::response('')]);
+
+        foreach (['admin', 'staff'] as $role) {
+            $user = User::factory()->create([
+                'role' => $role,
+                'email' => $role.'-password@example.com',
+                'password' => 'OldPassword123!',
+                'two_factor_enabled' => false,
+            ]);
+
+            $this->actingAs($user)
+                ->put(route('admin.profile.update'), [
+                    '_form' => 'password',
+                    'current_password' => 'WrongPassword123!',
+                    'password' => 'NewSecure123!',
+                    'password_confirmation' => 'NewSecure123!',
+                ])->assertSessionHasErrors('current_password');
+
+            $this->put(route('admin.profile.update'), [
+                '_form' => 'password',
+                'current_password' => 'OldPassword123!',
+                'password' => 'NewSecure123!',
+                'password_confirmation' => 'AnotherSecure123!',
+            ])->assertSessionHasErrors('password');
+
+            $this->put(route('admin.profile.update'), [
+                '_form' => 'password',
+                'current_password' => 'OldPassword123!',
+                'password' => 'NewSecure123!',
+                'password_confirmation' => 'NewSecure123!',
+            ])->assertRedirect(route('admin.profile'))->assertSessionHas('success');
+
+            $this->assertFalse(Hash::check('OldPassword123!', $user->fresh()->password));
+            $this->assertTrue(Hash::check('NewSecure123!', $user->fresh()->password));
+
+            $this->post(route('logout'));
+            $this->post(route('login.store'), [
+                'mode' => 'email',
+                'identifier' => $user->email,
+                'password' => 'OldPassword123!',
+            ])->assertSessionHasErrors('password');
+            $this->post(route('login.store'), [
+                'mode' => 'email',
+                'identifier' => $user->email,
+                'password' => 'NewSecure123!',
+            ])->assertRedirect(route('admin.dashboard'));
+            $this->assertAuthenticatedAs($user);
+            $this->post(route('logout'));
+        }
+    }
 
     public function test_registration_form_only_requests_basic_account_details(): void
     {
@@ -299,6 +440,34 @@ class ProfileAndEmployeeLoginTest extends TestCase
             'action' => 'two_factor.enabled',
             'subject_id' => (string) $user->id,
         ]);
+    }
+
+    public function test_admin_and_staff_can_enable_two_factor_but_keep_the_existing_disable_restriction(): void
+    {
+        foreach (['admin', 'staff'] as $role) {
+            $user = User::factory()->create([
+                'role' => $role,
+                'email' => $role.'-two-factor@example.com',
+                'email_verified_at' => now(),
+                'password' => 'Password123!',
+                'two_factor_enabled' => false,
+            ]);
+
+            $this->actingAs($user)
+                ->put(route('admin.profile.two-factor'), [
+                    '_form' => 'two_factor',
+                    'two_factor_enabled' => 1,
+                    'current_password' => 'Password123!',
+                ])->assertRedirect()->assertSessionHasNoErrors();
+            $this->assertTrue($user->fresh()->two_factor_enabled);
+
+            $this->put(route('admin.profile.two-factor'), [
+                '_form' => 'two_factor',
+                'two_factor_enabled' => 0,
+                'current_password' => 'Password123!',
+            ])->assertSessionHasErrors('two_factor_enabled');
+            $this->assertTrue($user->fresh()->two_factor_enabled);
+        }
     }
 
     public function test_user_can_turn_two_factor_off(): void

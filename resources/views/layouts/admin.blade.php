@@ -23,8 +23,14 @@
 
     <style>
         :root {
-            --sb-width: 19rem;
+            --sb-width: 17rem;
             --sb-bg: #070b24;
+        }
+
+        @media (min-width: 80rem) {
+            :root {
+                --sb-width: 19rem;
+            }
         }
 
         html[data-sidebar="collapsed"] {
@@ -36,6 +42,7 @@
             background: var(--sb-bg);
             transition: width .25s ease;
             scrollbar-width: none;
+            overscroll-behavior: contain;
         }
 
         .admin-sidebar::-webkit-scrollbar {
@@ -46,9 +53,15 @@
             transition: margin-left .25s ease;
         }
 
-        @media (min-width: 768px) {
-            .admin-main {
-                margin-left: var(--sb-width);
+        /* Long words, emails and hashes wrap instead of widening the page */
+        #admin-page-content {
+            overflow-wrap: break-word;
+        }
+
+        /* Phones: 16px form text stops iOS from zooming in on focus */
+        @media (width < 40rem) {
+            #admin-page-content :is(input, select, textarea) {
+                font-size: 1rem;
             }
         }
 
@@ -70,12 +83,16 @@
             display: none;
         }
 
-        @media (min-width: 768px) {
+        /* Desktop (1024px and up): fixed sidebar, can collapse to an icon rail */
+        @media (min-width: 64rem) {
+            .admin-main {
+                margin-left: var(--sb-width);
+            }
+
             html[data-sidebar="collapsed"] .sb-logo {
                 display: block;
             }
 
-            /* Collapsed icon rail */
             html[data-sidebar="collapsed"] .sb-label {
                 display: none;
             }
@@ -107,18 +124,27 @@
             }
         }
 
-        @media (width < 768px) {
+        /* Phones and tablets: sidebar is a slide-over drawer */
+        @media (width < 64rem) {
             .admin-sidebar:popover-open {
                 display: block;
                 inset: 0 auto 0 0;
                 margin: 0;
                 width: min(19rem, calc(100vw - 3rem));
-                height: 100%;
+                height: 100dvh;
                 max-height: none;
             }
 
             .admin-sidebar::backdrop {
                 background: rgb(2 6 23 / .5);
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+
+            .admin-sidebar,
+            .admin-main {
+                transition: none;
             }
         }
     </style>
@@ -127,18 +153,18 @@
 </head>
 
 <body
-    class="bg-(--gray-100) text-(--gray-800) dark:bg-(--black-700) dark:text-(--gray-200) h-screen overflow-hidden font-sans antialiased transition-colors duration-300">
+    class="bg-(--gray-100) text-(--gray-800) dark:bg-(--black-700) dark:text-(--gray-200) h-dvh overflow-hidden font-sans antialiased transition-colors duration-300">
 
     <x-feedbacks.t-confirmation />
 
-    <div class="flex h-screen overflow-hidden">
+    <div class="flex h-dvh overflow-hidden">
 
         {{-- ========== Sidebar ========== --}}
-        <aside id="admin-sidebar" aria-label="Admin navigation"
-            class="admin-sidebar text-(--white) fixed inset-y-0 left-0 z-50 hidden overflow-y-auto overflow-x-hidden border-r border-white/5 md:block">
+        <aside id="admin-sidebar" aria-label="{{ ucfirst(auth()->user()->role) }} navigation"
+            class="admin-sidebar text-(--white) fixed inset-y-0 left-0 z-50 hidden overflow-y-auto overflow-x-hidden border-r border-white/5 lg:block">
 
             {{-- Brand + toggle --}}
-            <div class="sb-head flex min-h-20 items-center justify-between gap-2 border-b border-white/5 px-5 py-4">
+            <div class="sb-head flex min-h-16 items-center justify-between gap-2 border-b border-white/5 px-5 py-3 sm:min-h-20 sm:py-4">
 
                 <a href="/admin/dashboard" class="flex min-w-0 items-center outline-none">
                     {{-- Icon only: visible when collapsed --}}
@@ -147,12 +173,12 @@
 
                     {{-- Full logo: visible when expanded --}}
                     <img src="{{ asset('img/branding/brgychainlogo.png') }}" alt="BarangayChain PH"
-                        class="sb-label h-10 w-auto shrink-0 object-contain brightness-0 invert">
+                        class="sb-label h-10 w-auto min-w-0 max-w-full object-contain brightness-0 invert">
                 </a>
 
                 <button type="button" id="admin-sidebar-toggle" aria-label="Toggle sidebar" aria-expanded="true"
                     title="Toggle sidebar"
-                    class="hover:text-(--white) focus-visible:text-(--white) flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#8b93b8] outline-none transition-colors duration-200 hover:bg-white/5 focus-visible:bg-white/5">
+                    class="hover:text-(--white) focus-visible:text-(--white) flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#8b93b8] outline-none transition-colors duration-200 hover:bg-white/5 focus-visible:bg-white/5 lg:h-9 lg:w-9">
                     <svg class="sb-toggle-icon h-5 w-5 transition-transform" viewBox="0 0 24 24" fill="none"
                         stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"
                         aria-hidden="true">
@@ -294,24 +320,23 @@
         </aside>
 
         {{-- ========== Main area ========== --}}
-        <div class="admin-main flex h-screen min-w-0 flex-1 flex-col overflow-hidden">
+        <div class="admin-main flex h-dvh min-w-0 flex-1 flex-col overflow-hidden">
 
             {{-- Header --}}
             <header
-                class="border-(--gray-200) bg-(--white) dark:bg-(--blue-850) relative z-40 flex h-20 shrink-0 items-center justify-between border-b px-3 sm:px-6 dark:border-white/10">
+                class="border-(--gray-200) bg-(--white) dark:bg-(--blue-850) relative z-40 flex h-16 shrink-0 items-center justify-between gap-2 border-b px-3 sm:h-20 sm:px-6 dark:border-white/10">
 
-                <div class="min-w-0">
+                <div class="flex min-w-0 flex-1 items-center gap-3">
                     <button type="button" id="admin-mobile-sidebar-toggle" popovertarget="admin-sidebar"
                         aria-label="Open sidebar" aria-controls="admin-sidebar" aria-expanded="false"
-                        class="grid size-11 place-items-center rounded-lg bg-[#070b24] text-[#a4accd] focus-visible:outline-2 focus-visible:outline-indigo-500 md:hidden">
-                        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none"
-                        stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"
-                        aria-hidden="true">
-                        <rect x="3" y="3" width="18" height="18" rx="2" />
-                        <path d="M9 3v18" />
-                    </svg>
+                        class="grid size-11 shrink-0 place-items-center rounded-lg bg-[#070b24] text-[#a4accd] focus-visible:outline-2 focus-visible:outline-indigo-500 lg:hidden">
+                        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="3" y="3" width="18" height="18" rx="2" />
+                            <path d="M9 3v18" />
+                        </svg>
                     </button>
-                    <x-partials.live-date class="hidden lg:flex" timezone="Asia/Manila" />
+                    <x-partials.live-date class="hidden min-w-0 md:flex" timezone="Asia/Manila" />
                 </div>
 
                 <div class="flex shrink-0 items-center gap-1 sm:gap-2">
@@ -337,12 +362,13 @@
                             @endif
                         </summary>
 
+                        {{-- Full width on phones, dropdown from 768px. Scrolls on short screens. --}}
                         <div
-                            class="absolute inset-x-3 top-full z-50 mt-1 grid max-h-[calc(100dvh-6rem)] grid-rows-[auto_auto_minmax(0,1fr)_auto] overflow-y-auto rounded-xl border border-(--gray-200) bg-(--gray-50) p-3 shadow-xl shadow-black/10 md:inset-x-auto md:right-0 md:mt-3 md:w-104 dark:border-white/10 dark:bg-(--gray-900)">
+                            class="absolute inset-x-2 top-full z-50 mt-1 flex max-h-[calc(100dvh-5.5rem)] flex-col overflow-y-auto overscroll-contain rounded-xl border border-(--gray-200) bg-(--gray-50) p-3 shadow-xl shadow-black/10 sm:inset-x-3 md:inset-x-auto md:right-0 md:mt-3 md:w-104 dark:border-white/10 dark:bg-(--gray-900)">
 
                             {{-- Header --}}
-                            <div class="flex items-start justify-between gap-3">
-                                <div>
+                            <div class="flex shrink-0 flex-wrap items-start justify-between gap-2">
+                                <div class="min-w-0">
                                     <p class="text-(--gray-900) dark:text-(--gray-50) text-lg font-bold leading-tight">
                                         Notifications</p>
                                     <p id="admin-notification-subtitle"
@@ -373,21 +399,20 @@
                                 @endif
                             </div>
 
-                            {{-- Tabs --}}
-                             <div
-                                    class="p-1 border-(--blue-700)/10 dark:border-(--celadon-500)/10 mt-3 grid grid-cols-2 overflow-hidden rounded-lg border bg-white dark:bg-white/5">
-                                    <button type="button" data-notif-tab="all" aria-pressed="true"
-                                        class="rounded-sm bg-(--blue-700) text-(--off-white) dark:bg-(--celadon-500) dark:text-(--blue-850) focus-visible:outline-(--blue-700) py-1.5 text-xs font-bold uppercase tracking-wide transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2">
-                                        All
+                            {{-- Tabs (the selected style follows aria-pressed) --}}
+                            <div
+                                class="border-(--blue-700)/10 dark:border-(--celadon-500)/10 mt-3 grid shrink-0 grid-cols-2 overflow-hidden rounded-lg border bg-white p-1 dark:bg-white/5">
+                                @foreach (['all' => 'All', 'unread' => 'Unread'] as $tab => $label)
+                                    <button type="button" data-notif-tab="{{ $tab }}"
+                                        aria-pressed="{{ $tab === 'all' ? 'true' : 'false' }}"
+                                        class="text-(--blue-700) dark:text-(--off-white) aria-pressed:bg-(--blue-700) aria-pressed:text-(--off-white) dark:aria-pressed:bg-(--celadon-500) dark:aria-pressed:text-(--blue-850) focus-visible:outline-(--blue-700) rounded-sm py-1.5 text-xs font-bold uppercase tracking-wide transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2">
+                                        {{ $label }}
                                     </button>
-                                    <button type="button" data-notif-tab="unread" aria-pressed="false"
-                                        class="rounded-smtext-(--blue-700) dark:text-(--off-white) focus-visible:outline-(--blue-700) py-1.5 text-xs font-bold uppercase tracking-wide transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2">
-                                        Unread
-                                    </button>
-                                </div>
+                                @endforeach
+                            </div>
 
                             {{-- List --}}
-                            <div class="mt-2.5 max-h-80 space-y-1 overflow-y-auto">
+                            <div class="mt-2.5 max-h-80 min-h-32 space-y-1 overflow-y-auto">
                                 @forelse (auth()->user()->notifications()->latest()->limit(10)->get() as $notification)
                                     <form method="POST" action="{{ route('admin.notifications.read', $notification->id) }}" data-notif-item data-unread="{{ $notification->read_at ? '0' : '1' }}"
                                         class="relative flex gap-2 rounded-lg border border-(--gray-200) bg-(--white) p-2.5 dark:border-white/10 dark:bg-(--gray-800)">
@@ -397,7 +422,7 @@
                                         @switch($notification->data['status'] ?? 'info')
                                             @case('verified')
                                                 <span
-                                                    class="bg-[color-mix(in_srgb,var(--green-500)_16%,transparent)] text-(--green-600) dark:text-(--green-300) relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
+                                                    class="bg-[color-mix(in_srgb,var(--green-500)_16%,transparent)] text-(--green-600) dark:text-(--green-300) relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full sm:h-10 sm:w-10">
                                                     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none"
                                                         stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
                                                         stroke-linejoin="round" aria-hidden="true">
@@ -408,7 +433,7 @@
 
                                             @case('rejected')
                                                 <span
-                                                    class="bg-[color-mix(in_srgb,var(--red-500)_14%,transparent)] text-(--red-600) dark:text-(--red-500) relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
+                                                    class="bg-[color-mix(in_srgb,var(--red-500)_14%,transparent)] text-(--red-600) dark:text-(--red-500) relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full sm:h-10 sm:w-10">
                                                     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none"
                                                         stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
                                                         stroke-linejoin="round" aria-hidden="true">
@@ -420,7 +445,7 @@
 
                                             @default
                                                 <span
-                                                    class="bg-[color-mix(in_srgb,var(--amber-500)_16%,transparent)] text-(--amber-500) relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
+                                                    class="bg-[color-mix(in_srgb,var(--amber-500)_16%,transparent)] text-(--amber-500) relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full sm:h-10 sm:w-10">
                                                     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none"
                                                         stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
                                                         stroke-linejoin="round" aria-hidden="true">
@@ -429,10 +454,10 @@
                                                 </span>
                                         @endswitch
 
-                                        <div class="min-w-0 flex-1">
-                                            <div class="flex items-start justify-between gap-1">
+                                        <div class="min-w-0 flex-1 break-words">
+                                            <div class="flex flex-wrap items-start justify-between gap-x-2">
                                                 <div class="flex min-w-0 items-center gap-1">
-                                                    <button type="submit" class="cursor-pointer text-left after:absolute after:inset-0 text-(--blue-900) dark:text-(--gray-50) text-sm font-bold hover:underline">
+                                                    <button type="submit" class="min-w-0 cursor-pointer break-words text-left after:absolute after:inset-0 text-(--blue-900) dark:text-(--gray-50) text-sm font-bold hover:underline">
                                                         {{ $notification->data['title'] ?? 'Notification' }}
                                                         @unless ($notification->read_at)
                                                             <span data-admin-unread-dot
@@ -463,7 +488,7 @@
                             </div>
 
                             {{-- Footer --}}
-                            <div class="mt-3 text-center">
+                            <div class="mt-3 shrink-0 text-center">
                                 <a href="{{ route('admin.notifications.index') }}"
                                     class="text-xs font-bold text-(--blue-900) hover:underline dark:text-(--blue-300)">View
                                     All</a>
@@ -475,24 +500,24 @@
 
                     {{-- Profile menu --}}
                     <details id="admin-user-menu" class="group/user relative">
-                        <summary
-                            class="list-none cursor-pointer rounded-lg outline-none transition-colors duration-200 focus-visible:bg-(--gray-100) dark:focus-visible:bg-white/10 [&::-webkit-details-marker]:hidden hover:bg-(--gray-100) hover:text-(--gray-900) dark:hover:bg-white/10 dark:hover:text-(--white) flex items-center gap-3 py-1.5 pl-1.5 pr-3 sm:pr-4">
+                        <summary aria-label="Account menu"
+                            class="list-none cursor-pointer rounded-lg outline-none transition-colors duration-200 focus-visible:bg-(--gray-100) dark:focus-visible:bg-white/10 [&::-webkit-details-marker]:hidden hover:bg-(--gray-100) hover:text-(--gray-900) dark:hover:bg-white/10 dark:hover:text-(--white) flex items-center gap-3 p-1.5 sm:pr-4">
                             @if (auth()->user()->employeeProfile?->photo_path)
                                 <img src="{{ route('admin.profile.photo.show') }}?v={{ auth()->user()->updated_at?->timestamp }}"
                                     alt=""
-                                    class="ring-(--gray-200) h-9 w-9 rounded-full object-cover ring-2 dark:ring-white/10">
+                                    class="ring-(--gray-200) h-9 w-9 shrink-0 rounded-full object-cover ring-2 dark:ring-white/10">
                             @else
                                 <span
-                                    class="text-(--white) bg-(--gray-800) flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold">
+                                    class="text-(--white) bg-(--gray-800) flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold">
                                     {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
                                 </span>
                             @endif
 
                             <span class="hidden text-left sm:block">
                                 <span
-                                    class="text-(--gray-900) dark:text-(--gray-50) block max-w-40 truncate text-sm font-semibold leading-tight">{{ auth()->user()->name }}</span>
+                                    class="text-(--gray-900) dark:text-(--gray-50) block max-w-32 truncate text-sm font-semibold leading-tight md:max-w-40 xl:max-w-64">{{ auth()->user()->name }}</span>
                                 <span
-                                    class="text-(--gray-500) dark:text-(--gray-400) block font-mono text-[10px] font-semibold uppercase tracking-wide">{{ auth()->user()->isAdmin() ? 'Admin' : 'Staff' }}</span>
+                                    class="text-(--gray-500) dark:text-(--gray-400) block font-mono text-[10px] font-semibold uppercase tracking-wide">{{ ucfirst(auth()->user()->role) }}</span>
                             </span>
 
                             <svg class="text-(--gray-500) dark:text-(--gray-400) hidden h-4 w-4 transition-transform group-open/user:rotate-180 sm:block"
@@ -503,7 +528,7 @@
                         </summary>
 
                         <div
-                            class="absolute right-0 z-50 mt-3 max-w-[calc(100vw-2rem)] rounded-xl border border-(--gray-200) bg-(--white) shadow-xl shadow-black/10 dark:border-white/10 dark:bg-(--gray-800) w-72 p-2">
+                            class="absolute right-0 z-50 mt-3 max-h-[calc(100dvh-5.5rem)] w-72 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-xl border border-(--gray-200) bg-(--white) p-2 shadow-xl shadow-black/10 dark:border-white/10 dark:bg-(--gray-800)">
                             <div class="border-(--gray-200) mb-2 border-b px-3 pb-3 pt-2 dark:border-white/10">
                                 <p class="text-(--gray-900) dark:text-(--gray-50) truncate font-semibold">
                                     {{ auth()->user()->name }}</p>
@@ -519,7 +544,7 @@
                                     <circle cx="12" cy="8" r="5" />
                                     <path d="M20 21a8 8 0 0 0-16 0" />
                                 </svg>
-                                <span>My profile</span>
+                                <span>Account & Identity</span>
                             </a>
 
                             <form method="POST" action="{{ route('logout') }}"
@@ -542,10 +567,12 @@
                 </div>
             </header>
 
-            {{-- Page content --}}
+            {{-- Page content (width is capped on very large monitors) --}}
             <main id="admin-page-content"
-                class="min-h-0 min-w-0 flex-1 overflow-y-auto px-3 pb-12 pt-6 sm:px-8 sm:pb-18">
-                @yield('content')
+                class="min-h-0 min-w-0 flex-1 overflow-y-auto px-3 pb-12 pt-4 sm:px-6 sm:pb-16 sm:pt-6 xl:px-8">
+                <div class="mx-auto w-full min-w-0 max-w-[120rem]">
+                    @yield('content')
+                </div>
             </main>
         </div>
     </div>
@@ -573,17 +600,21 @@
 
         const sidebar = $('admin-sidebar');
         const mobileOpener = $('admin-mobile-sidebar-toggle');
-        const mobileViewport = window.matchMedia('(width < 768px)');
+        // Must match the 64rem breakpoint in the styles above (Tailwind "lg")
+        const mobileViewport = window.matchMedia('(width < 64rem)');
 
         function syncSidebarMode() {
             if (mobileViewport.matches) {
                 sidebar.setAttribute('popover', 'auto');
                 sidebarToggle.setAttribute('aria-label', 'Close sidebar');
+                sidebarToggle.setAttribute('title', 'Close sidebar');
                 sidebarToggle.removeAttribute('aria-expanded');
+                mobileOpener.setAttribute('aria-expanded', 'false');
             } else {
                 if (sidebar.matches(':popover-open')) sidebar.hidePopover();
                 sidebar.removeAttribute('popover');
                 sidebarToggle.setAttribute('aria-label', 'Toggle sidebar');
+                sidebarToggle.setAttribute('title', 'Toggle sidebar');
                 sidebarToggle.setAttribute('aria-expanded', String(root.dataset.sidebar !== 'collapsed'));
             }
         }
@@ -709,11 +740,7 @@
             if (emptyMsg) emptyMsg.hidden = !(filter === 'unread' && visible === 0 && items.length > 0);
 
             notificationMenu.querySelectorAll('[data-notif-tab]').forEach((tab) => {
-                const on = tab.dataset.notifTab === filter;
-                tab.classList.toggle('bg-(--blue-600)', on);
-                tab.classList.toggle('text-(--white)', on);
-                tab.classList.toggle('text-(--gray-900)', !on);
-                tab.classList.toggle('dark:text-(--gray-50)', !on);
+                tab.setAttribute('aria-pressed', String(tab.dataset.notifTab === filter));
             });
         }
 

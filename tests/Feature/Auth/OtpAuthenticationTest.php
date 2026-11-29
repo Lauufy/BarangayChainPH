@@ -118,7 +118,7 @@ class OtpAuthenticationTest extends TestCase
             ->assertTooManyRequests();
     }
 
-    public function test_unverified_email_must_be_verified_before_channel_choice_and_login(): void
+    public function test_citizen_two_factor_uses_verified_phone_when_email_is_unverified(): void
     {
         $this->fakeHttp();
         Notification::fake();
@@ -127,6 +127,7 @@ class OtpAuthenticationTest extends TestCase
             'email_verified_at' => null,
             'phone' => '+639171234567',
             'phone_verified_at' => now(),
+            'two_factor_enabled' => true,
         ]);
 
         $this->post(route('login.store'), [
@@ -135,17 +136,16 @@ class OtpAuthenticationTest extends TestCase
             'password' => 'StrongPass123!',
         ])->assertRedirect(route('verification.otp.show'));
 
-        $this->assertSame('email', session('otp.channel'));
+        $this->assertSame('sms', session('otp.channel'));
         $this->assertGuest();
-        $code = $this->emailCode($user->email);
+        $code = $this->smsCode($user->phone);
 
         $this->post(route('verification.otp.verify'), ['otp' => $code])
             ->assertRedirect(route('citizen.dashboard'));
 
         $this->assertAuthenticatedAs($user);
-        $this->assertNotNull($user->fresh()->email_verified_at);
-        Notification::assertSentOnDemandOnce(EmailVerificationOtp::class);
-        Http::assertNothingSent();
+        $this->assertNull($user->fresh()->email_verified_at);
+        Notification::assertNothingSent();
     }
 
     public function test_email_signup_rejects_an_expired_code(): void
@@ -267,6 +267,7 @@ class OtpAuthenticationTest extends TestCase
             'email' => 'phone-login@example.com',
             'phone' => '+639171234567',
             'phone_verified_at' => null,
+            'two_factor_enabled' => false,
         ]);
 
         $this->post(route('login.store'), [
@@ -409,6 +410,171 @@ class OtpAuthenticationTest extends TestCase
         $this->assertSame('email', session('otp.channel'));
         Notification::assertSentOnDemandOnce(EmailVerificationOtp::class);
         Http::assertNothingSent();
+    }
+
+    public function test_citizen_two_factor_does_not_send_to_an_unverified_phone(): void
+    {
+        $this->fakeHttp();
+        Notification::fake();
+        $user = $this->citizen([
+            'email' => 'verified-email-2fa@example.com',
+            'email_verified_at' => now(),
+            'phone' => '+639171234567',
+            'phone_verified_at' => null,
+            'two_factor_enabled' => true,
+        ]);
+
+        $this->post(route('login.store'), [
+            'mode' => 'phone',
+            'phone' => $user->phone,
+            'password' => 'StrongPass123!',
+        ])->assertRedirect(route('verification.otp.show'));
+
+        $this->assertSame('email', session('otp.channel'));
+        $this->assertSame($user->email, session('otp.to'));
+        Notification::assertSentOnDemandOnce(EmailVerificationOtp::class);
+        Http::assertNothingSent();
+    }
+
+    public function test_citizen_two_factor_requires_a_correct_code_before_login(): void
+    {
+        $this->fakeHttp();
+        Notification::fake();
+        $user = $this->citizen([
+            'email' => 'citizen-login-2fa@example.com',
+            'email_verified_at' => now(),
+            'two_factor_enabled' => true,
+        ]);
+
+        $this->post(route('login.store'), [
+            'mode' => 'email',
+            'identifier' => $user->email,
+            'password' => 'StrongPass123!',
+        ])->assertRedirect(route('verification.otp.show'));
+
+        $this->assertGuest();
+        $this->post(route('verification.otp.verify'), ['otp' => '000000'])
+            ->assertSessionHasErrors('otp');
+        $this->assertGuest();
+
+        $this->post(route('verification.otp.verify'), ['otp' => $this->emailCode($user->email)])
+            ->assertRedirect(route('citizen.dashboard'));
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_citizen_two_factor_rejects_an_expired_code(): void
+    {
+        $this->fakeHttp();
+        Notification::fake();
+        $user = $this->citizen([
+            'email' => 'citizen-expired-2fa@example.com',
+            'email_verified_at' => now(),
+            'two_factor_enabled' => true,
+        ]);
+
+        $this->post(route('login.store'), [
+            'mode' => 'email',
+            'identifier' => $user->email,
+            'password' => 'StrongPass123!',
+        ])->assertRedirect(route('verification.otp.show'));
+        $code = $this->emailCode($user->email);
+        $this->travel(11)->minutes();
+
+        $this->post(route('verification.otp.verify'), ['otp' => $code])
+            ->assertSessionHasErrors('otp');
+        $this->assertGuest();
+    }
+
+    #[DataProvider('twoFactorRoles')]
+    public function test_enabled_two_factor_requires_a_correct_code_for_every_role(string $role): void
+    {
+        Notification::fake();
+        $user = User::factory()->create([
+            'email' => $role.'-correct-2fa@example.com',
+            'email_verified_at' => now(),
+            'password' => 'StrongPass123!',
+            'role' => $role,
+            'two_factor_enabled' => true,
+        ]);
+
+        $this->post(route('login.store'), [
+            'mode' => 'email',
+            'identifier' => $user->email,
+            'password' => 'StrongPass123!',
+        ])->assertRedirect(route('verification.otp.show'));
+
+        $this->assertGuest();
+        $this->post(route('verification.otp.verify'), ['otp' => '000000'])
+            ->assertSessionHasErrors('otp');
+        $this->assertGuest();
+
+        $dashboard = $role === 'citizen' ? 'citizen.dashboard' : 'admin.dashboard';
+        $this->post(route('verification.otp.verify'), ['otp' => $this->emailCode($user->email)])
+            ->assertRedirect(route($dashboard));
+        $this->assertAuthenticatedAs($user);
+    }
+
+    #[DataProvider('twoFactorRoles')]
+    public function test_enabled_two_factor_rejects_an_expired_code_for_every_role(string $role): void
+    {
+        Notification::fake();
+        $user = User::factory()->create([
+            'email' => $role.'-expired-2fa@example.com',
+            'email_verified_at' => now(),
+            'password' => 'StrongPass123!',
+            'role' => $role,
+            'two_factor_enabled' => true,
+        ]);
+
+        $this->post(route('login.store'), [
+            'mode' => 'email',
+            'identifier' => $user->email,
+            'password' => 'StrongPass123!',
+        ])->assertRedirect(route('verification.otp.show'));
+        $code = $this->emailCode($user->email);
+        $this->travel(11)->minutes();
+
+        $this->post(route('verification.otp.verify'), ['otp' => $code])
+            ->assertSessionHasErrors('otp');
+        $this->assertGuest();
+    }
+
+    public function test_citizen_two_factor_resend_replaces_the_login_code(): void
+    {
+        $this->fakeHttp();
+        $user = $this->citizen([
+            'email' => null,
+            'phone' => '+639171234567',
+            'phone_verified_at' => now(),
+            'two_factor_enabled' => true,
+        ]);
+
+        $this->post(route('login.store'), [
+            'mode' => 'phone',
+            'phone' => $user->phone,
+            'password' => 'StrongPass123!',
+        ])->assertRedirect(route('verification.otp.show'));
+        $oldCode = $this->smsCode($user->phone);
+
+        $this->post(route('verification.otp.resend'))->assertSessionHasNoErrors();
+        $newCode = $this->smsCode($user->phone);
+        $this->assertNotSame($oldCode, $newCode);
+        Http::assertSentCount(2);
+
+        $this->post(route('verification.otp.verify'), ['otp' => $oldCode])
+            ->assertSessionHasErrors('otp');
+        $this->post(route('verification.otp.verify'), ['otp' => $newCode])
+            ->assertRedirect(route('citizen.dashboard'));
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public static function twoFactorRoles(): array
+    {
+        return [
+            'admin' => ['admin'],
+            'staff' => ['staff'],
+            'citizen' => ['citizen'],
+        ];
     }
 
     public function test_two_factor_rejects_a_channel_not_available_to_the_user(): void

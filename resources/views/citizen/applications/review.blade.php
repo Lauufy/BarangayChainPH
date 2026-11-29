@@ -89,7 +89,7 @@
         ];
 
         // Shared look
-        $card = 'rounded-lg border border-(--gray-200) bg-(--white) shadow-sm dark:border-(--gray-700) dark:bg-(--gray-800)';
+        $card = 'rounded-lg border border-(--gray-200) bg-(--white) shadow-sm dark:border-(--gray-700) dark:bg-(--blue-870)';
         $title = 'text-(--gray-900) dark:text-(--gray-50)';
         $muted = 'text-(--gray-500) dark:text-(--gray-400)';
         $label = 'text-[11px] font-semibold uppercase tracking-wider ' . $muted;
@@ -99,12 +99,6 @@
     <div class="space-y-4 sm:space-y-6">
         {{-- Header --}}
         <header class="hidden space-y-2 sm:block">
-            <nav class="flex items-center gap-1.5 text-[11px] sm:gap-2 sm:text-xs {{ $muted }}" aria-label="Breadcrumb">
-                <a href="{{ route('citizen.applications') }}" class="hover:text-(--blue-700) dark:hover:text-(--blue-300)">Applications</a>
-                <span aria-hidden="true">›</span>
-                <span class="font-semibold text-(--blue-700) dark:text-(--blue-300)">Review</span>
-            </nav>
-
             <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
                 <div>
                     <h1 class="text-lg font-bold tracking-tight text-(--blue-900) sm:text-2xl md:text-3xl dark:text-(--blue-300)">
@@ -217,9 +211,6 @@
                     <div>
                         <p class="flex flex-wrap items-center gap-1.5 text-xs font-bold sm:gap-2 sm:text-sm">
                             Your {{ $documentTitle ?? 'certificate' }} PDF is {{ $confirmed ? 'ready' : 'being prepared' }}
-                            @if ($confirmed)
-                                <span class="rounded-sm border border-green-400/60 bg-green-400/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-green-300">Blockchain confirmed</span>
-                            @endif
                         </p>
                         <p class="text-[11px] leading-4 text-white/70 sm:text-xs">
                             @if ($confirmed)
@@ -233,8 +224,8 @@
 
                 @if ($confirmed)
                     <a href="{{ route('citizen.documents') }}"
-                        class="inline-flex w-full items-center justify-center gap-2 rounded bg-yellow-400 px-3 py-1.5 text-xs font-bold sm:w-auto sm:px-4 sm:py-2 sm:text-sm text-(--gray-900) hover:bg-yellow-300">
-                        View on Documents Page <span aria-hidden="true">→</span>
+                        class="inline-flex w-full items-center justify-center gap-2 rounded bg-(--celadon-500) px-3 py-1.5 text-xs font-bold sm:w-auto sm:px-4 sm:py-2 sm:text-sm text-(--blue-850) hover:bg-(--green-300)">
+                        View on Documents Page 
                     </a>
                 @endif
             </div>

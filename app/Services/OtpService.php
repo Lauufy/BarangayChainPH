@@ -73,11 +73,13 @@ class OtpService
         return now()->timestamp <= $otp['expires'] && Hash::check($code, $otp['hash']);
     }
 
-    /** Ways a citizen can receive the login code: ['email' => 'j***@x.com', 'sms' => '+63917****567'] */
-    public function channelsFor(User $user): array
+    /** Ways an account can receive a login code, optionally limited to verified contacts. */
+    public function channelsFor(User $user, bool $verifiedOnly = false): array
     {
         return array_filter([
-            'email' => $user->email ? $this->mask('email', $user->email) : null,
+            'email' => $user->email && (! $verifiedOnly || $user->email_verified_at)
+                ? $this->mask('email', $user->email)
+                : null,
             // A phone must be verified before it can receive login codes.
             'sms' => $user->phone_verified_at ? $this->mask('sms', $user->phone) : null,
         ]);

@@ -131,6 +131,17 @@
             });
 
             document.addEventListener('click', event => {
+                const openButton = event.target.closest('[data-modal-open]');
+
+                if (openButton) {
+                    const modal = document.getElementById(openButton.dataset.modalOpen);
+                    if (modal) {
+                        modal.classList.remove('hidden');
+                        modal.classList.add('flex');
+                    }
+                    return;
+                }
+
                 const closeButton = event.target.closest('[data-modal-close]');
 
                 if (closeButton) {

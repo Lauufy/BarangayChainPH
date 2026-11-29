@@ -75,6 +75,9 @@ Route::middleware(['auth', 'nocache', 'role:citizen'])
         // Update the two-factor setting.
         Route::put('/profile/two-factor', [ProfileController::class, 'updateTwoFactor'])
             ->name('profile.two-factor');
+        // Change the signed-in citizen's password without requiring identity verification.
+        Route::put('/profile/password', [ProfileController::class, 'changePassword'])
+            ->name('profile.password');
 
         // Ask to see, correct, or delete personal data, limited to 5 per minute.
         Route::post('/privacy-request', [PrivacyRequestController::class, 'store'])

@@ -239,7 +239,7 @@
 
         {{-- Show / hide password button --}}
         @if ($type === 'password')
-            <button type="button" data-password-toggle="{{ $name }}" aria-label="Show password"
+            <button type="button" data-password-toggle="{{ $fieldId }}" aria-label="Show password"
                 class="{{ $muted }} {{ $toggleColors }} absolute inset-y-0 right-0 flex items-center rounded-r-md px-3.5 transition focus-visible:outline-none focus-visible:ring-2">
                 <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"
                     aria-hidden="true">

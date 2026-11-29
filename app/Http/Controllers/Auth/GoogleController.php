@@ -297,10 +297,10 @@ class GoogleController extends Controller
         // Citizens with two-factor on must pass the code step before login.
         if ($user->two_factor_enabled) {
             $otps = app(OtpService::class);
-            $channels = $otps->channelsFor($user);
+            $channels = $otps->channelsFor($user, true);
 
             if (! $channels) {
-                return $this->fail('No email or verified mobile number is saved for this account.');
+                return $this->fail('Two-factor login needs a verified email address or mobile number. Please contact the barangay office.');
             }
 
             $this->audit('auth.google_2fa_challenge', $user);
@@ -310,6 +310,7 @@ class GoogleController extends Controller
                     'user_id' => $user->id,
                     'remember' => false,
                     'expires' => now()->addMinutes(10)->timestamp,
+                    'verified_only' => true,
                 ]);
 
                 return redirect()->route('two-factor.choose');

@@ -20,17 +20,30 @@ class HelpTicketTest extends TestCase
 
         $article = route('citizen.help.article', 'how-to-track-your-permit-request');
 
-        $index = $this->get(route('citizen.help.index'))->assertOk()->assertSee('Need some help?')
-            ->assertSee('Quick links')->assertSee('How to track your permit request')->assertDontSee($article);
+        // Index: articles are shown inline as accordions
+        $this->get(route('citizen.help.index'))->assertOk()
+            ->assertSee('Need more help?')
+            ->assertSee('How to track your permit request')
+            ->assertSee('data-category="Certificates"', false)
+            ->assertSee('data-category="Verification &amp; QR"', false)
+            ->assertSee('data-category="Account &amp; Identity"', false)
+            ->assertDontSee($article);
+
+        // Category pages
         foreach (['permits-clearances' => 12, 'certificates' => 8, 'verification-qr' => 6, 'account-identity' => 9] as $slug => $count) {
-            $category = route('citizen.help.category', $slug);
-            $index->assertSee('href="'.$category.'"', false);
-            $this->get($category)->assertOk()->assertViewIs('citizen.help.category')
+            $this->get(route('citizen.help.category', $slug))->assertOk()
+                ->assertViewIs('citizen.help.category')
                 ->assertViewHas('articles', fn ($articles) => $articles->count() === $count
                     && $articles->every(fn ($guide) => $guide->category->slug === $slug));
         }
-        $this->get(route('citizen.help.index', ['q' => 'TRACK YOUR PERMIT']))
-            ->assertOk()->assertSee('How to track your permit request')->assertSee('Pending')->assertDontSee($article)->assertSee('value="TRACK YOUR PERMIT"', false);
+
+        // Search
+        $this->get(route('citizen.help.index', ['q' => 'TRACK YOUR PERMIT']))->assertOk()
+            ->assertSee('How to track your permit request')
+            ->assertSee('Pending')
+            ->assertDontSee($article)
+            ->assertSee('value="TRACK YOUR PERMIT"', false);
+
         $this->get($article)->assertOk()->assertSee('How to track your permit request');
     }
 

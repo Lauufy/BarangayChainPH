@@ -9,6 +9,7 @@ use App\Services\SupabaseStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rules\Password;
 
 /** Manages the signed-in citizen's profile and private photo. */
 class ProfileController extends Controller
@@ -21,6 +22,20 @@ class ProfileController extends Controller
     {
         $user = $request->user();
         $verified = $user->isIdentityVerified();
+        $errors = $request->session()->get('errors');
+        $bag = $errors?->getBag('default');
+        $editing = $request->session()->getOldInput('_form') === 'details'
+            && $bag?->hasAny([
+                'civil_status',
+                'religion',
+                'occupation',
+                'house_number',
+                'barangay',
+                'city_municipality',
+                'province',
+                'zip_code',
+                'phone',
+            ]);
 
         return view('citizen.profile.show', [
             'user' => $user,
@@ -28,8 +43,26 @@ class ProfileController extends Controller
             'status' => $user->identityStatus(),
             'verified' => $verified,
             // Stay unlocked when a save failed, so the errors are visible
-            'editing' => $verified && session()->hasOldInput(),
+            'editing' => $verified && (bool) $editing,
         ]);
+    }
+
+    public function changePassword(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'current_password' => ['required', 'current_password'],
+            'password' => [
+                'required',
+                'string',
+                'confirmed',
+                'max:16',
+                Password::min(8)->mixedCase()->numbers()->symbols()->uncompromised(),
+            ],
+        ]);
+
+        $request->user()->forceFill(['password' => $validated['password']])->save();
+
+        return redirect()->route('citizen.profile')->with('success', 'Your password was changed successfully.');
     }
 
     public function update(Request $request)

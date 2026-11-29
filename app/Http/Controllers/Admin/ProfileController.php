@@ -49,7 +49,7 @@ class ProfileController extends Controller
         ]);
 
         $pageErrors = collect($bag?->getMessages() ?? [])
-            ->except(['photo', 'two_factor_enabled'])
+            ->except(['photo', 'two_factor_enabled', 'current_password', 'password', 'password_confirmation'])
             ->flatten();
 
         return view('admin.profile.show', [

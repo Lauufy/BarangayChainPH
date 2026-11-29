@@ -114,8 +114,9 @@ class LoginController extends Controller
 
         // No long-lived "remember me" cookie for privileged accounts.
         $remember = $request->boolean('remember') && ! $isStaff;
+        $citizenTwoFactor = $user->isCitizen() && $user->two_factor_enabled;
 
-        if ($byPhone && ! $user->phone_verified_at) {
+        if ($byPhone && ! $user->phone_verified_at && ! $citizenTwoFactor) {
             $request->session()->put('otp', $otps->startLogin($user, 'sms', $remember));
 
             return redirect()->route('verification.otp.show')
@@ -132,20 +133,22 @@ class LoginController extends Controller
                 ->with('success', 'You are now logged in successfully.');
         }
 
-        if ($byPhone) {
+        if ($byPhone && ! $citizenTwoFactor) {
             $request->session()->put('otp', $otps->startLogin($user, 'sms', $remember));
 
             return redirect()->route('verification.otp.show')
                 ->with('success', 'We sent a verification code to '.$otps->mask('sms', $user->phone).'.');
         }
 
-        $channels = $otps->channelsFor($user);
+        $channels = $otps->channelsFor($user, $citizenTwoFactor);
 
         if (! $channels) {
-            $this->fail('password', 'No email or verified mobile number is saved for this account.');
+            $this->fail('password', $citizenTwoFactor
+                ? 'Two-factor login needs a verified email address or mobile number. Please contact the barangay office.'
+                : 'No email or verified mobile number is saved for this account.');
         }
 
-        if ($user->email && ! $user->email_verified_at) {
+        if ($user->email && ! $user->email_verified_at && ! $citizenTwoFactor) {
             $request->session()->put('otp', $otps->startLogin($user, 'email', $remember));
 
             return redirect()->route('verification.otp.show')
@@ -157,6 +160,7 @@ class LoginController extends Controller
                 'user_id' => $user->id,
                 'remember' => $remember,
                 'expires' => now()->addMinutes(10)->timestamp,
+                'verified_only' => $citizenTwoFactor,
             ]);
 
             return redirect()->route('two-factor.choose');
