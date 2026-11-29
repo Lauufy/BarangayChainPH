@@ -109,13 +109,15 @@ class SmartContractController extends Controller
 
     private function operate(BlockchainRegistry $registry, string $action): RedirectResponse
     {
-        set_time_limit(180);
         $network = ContractDeployment::network();
         $audit = app(AuditLogger::class);
         $active = null;
         $context = ['network' => $network, 'contract' => config('blockchain.contract'), 'operation' => $action];
         $lock = Cache::lock('registry-management:'.$network, 300);
         $acquired = $lock->get();
+        $previousExecutionTimeLimit = (int) ini_get('max_execution_time');
+        set_time_limit(180);
+
         try {
             if (! $acquired) {
                 throw new \DomainException('Another registry operation is in progress.');
@@ -166,9 +168,13 @@ class SmartContractController extends Controller
 
             return back()->with('error', $message);
         } finally {
-            if ($acquired) {
-                $lock->release();
-                Cache::forget('blockchain.info');
+            try {
+                if ($acquired) {
+                    $lock->release();
+                    Cache::forget('blockchain.info');
+                }
+            } finally {
+                set_time_limit($previousExecutionTimeLimit);
             }
         }
     }

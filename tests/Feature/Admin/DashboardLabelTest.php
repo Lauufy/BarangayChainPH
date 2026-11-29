@@ -18,7 +18,7 @@ class DashboardLabelTest extends TestCase
         ]);
 
         $this->actingAs($admin)
-            ->get(route('admin.dashboard'))
+            ->get(route('admin.dashboard', ['full' => 1]))
             ->assertOk()
             ->assertSee('Verified identities')
             ->assertSee('Verified identity records');

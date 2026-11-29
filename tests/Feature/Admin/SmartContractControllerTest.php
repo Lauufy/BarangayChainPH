@@ -123,6 +123,20 @@ class SmartContractControllerTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['action' => 'contract_resumed']);
     }
 
+    public function test_registry_operation_restores_the_previous_execution_time_limit(): void
+    {
+        $info = $this->deployment();
+        $this->mock(BlockchainRegistry::class)->shouldReceive('contractInfo')->once()->andReturn($info);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $previousLimit = (int) ini_get('max_execution_time');
+
+        $this->actingAs($admin)
+            ->post(route('admin.smart-contracts.recovery', 'recover'))
+            ->assertSessionHas('registry_notice');
+
+        $this->assertSame($previousLimit, (int) ini_get('max_execution_time'));
+    }
+
     public function test_recovery_uses_actual_states_and_links_to_the_ledger(): void
     {
         Queue::fake();

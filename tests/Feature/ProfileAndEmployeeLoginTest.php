@@ -6,8 +6,8 @@ use App\Models\EmployeeProfile;
 use App\Models\User;
 use App\Notifications\EmailVerificationOtp;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
@@ -326,10 +326,8 @@ class ProfileAndEmployeeLoginTest extends TestCase
         ]);
 
         $this->actingAs($admin)
-            ->get(route('admin.users.index'))
-            ->assertOk()
-            ->assertSee('Staff / Employee')
-            ->assertSee('value="'.$employeeId.'"', false);
+            ->getJson(route('admin.users.employee-id-suggestion'))
+            ->assertExactJson(['employeeId' => $employeeId]);
 
         $response = $this->post(route('admin.users.store'), [
             'name' => 'Morgan Employee',
@@ -371,9 +369,8 @@ class ProfileAndEmployeeLoginTest extends TestCase
         ]);
 
         $this->actingAs($signedInAdmin)
-            ->get(route('admin.users.index'))
-            ->assertOk()
-            ->assertSee('value="'.$employeeId.'"', false);
+            ->getJson(route('admin.users.employee-id-suggestion'))
+            ->assertExactJson(['employeeId' => $employeeId]);
 
         $response = $this->post(route('admin.users.store'), [
             'name' => 'Carlo Admin',

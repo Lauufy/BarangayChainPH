@@ -53,7 +53,7 @@ class StaffPermissionsTest extends TestCase
         Event::assertNotDispatched($retrieved);
 
         $this->actingAs($this->staff(['permits.review']))
-            ->get(route('admin.dashboard'))
+            ->get(route('admin.dashboard', ['full' => 1]))
             ->assertOk()
             ->assertSeeTextInOrder(['Recent Permit Requests', $permit->reference_number, $resident->name]);
     }

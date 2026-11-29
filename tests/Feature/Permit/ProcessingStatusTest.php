@@ -84,9 +84,9 @@ class ProcessingStatusTest extends TestCase
         $this->makeRequest(ServiceRequest::APPROVED);
 
         $this->actingAs($this->admin())
-            ->get(route('admin.permits.index'))
+            ->get(route('admin.permits.sections.stats'))
             ->assertOk()
-            ->assertViewHas('requestCounts', [
+            ->assertViewHas('counts', [
                 'total' => 3,
                 'pending' => 2,
                 'processing' => 1,

@@ -109,7 +109,7 @@ class StaffIdentityReviewAccessTest extends TestCase
             'submitted_at' => null,
         ]);
 
-        $response = $this->actingAs($admin)->get(route('admin.identity-verification.index', [
+        $response = $this->actingAs($admin)->get(route('admin.identity-verification.sections.table', [
             'search' => 'Needle',
             'per_page' => 10,
         ]));

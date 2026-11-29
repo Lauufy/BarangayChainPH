@@ -993,7 +993,7 @@ class OtpAuthenticationTest extends TestCase
         ]);
 
         $this->actingAs($admin)
-            ->get(route('admin.users.index'))
+            ->get(route('admin.users.index', ['full' => 1]))
             ->assertOk()
             ->assertSee('+639171234567');
     }
