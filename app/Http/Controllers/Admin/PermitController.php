@@ -37,12 +37,25 @@ class PermitController extends Controller
 
     public function index(Request $request, PermitsExport $export): View
     {
-        return view('admin.permits.index');
+        if (! $request->boolean('full')) {
+            return view('admin.permits.index', ['fullPage' => false]);
+        }
+
+        return view('admin.permits.index', [
+            'fullPage' => true,
+            'statsData' => $this->statsData(),
+            'tableData' => $this->tableData($request, $export),
+        ]);
     }
 
     public function sectionStats(): View
     {
-        $stats = CacheVersion::remember('admin.permits', 'admin.permits.stats', 60, function (): array {
+        return view('admin.permits.partials.stats', $this->statsData());
+    }
+
+    private function statsData(): array
+    {
+        return CacheVersion::remember('admin.permits', 'admin.permits.stats', 60, function (): array {
             $byStatus = ServiceRequest::query()
                 ->selectRaw('
                     status,
@@ -75,18 +88,21 @@ class PermitController extends Controller
                 ],
             ];
         });
-
-        return view('admin.permits.partials.stats', $stats);
     }
 
     public function sectionTable(Request $request, PermitsExport $export): View
+    {
+        return view('admin.permits.partials.table', $this->tableData($request, $export));
+    }
+
+    private function tableData(Request $request, PermitsExport $export): array
     {
         $perPage = $request->integer('per_page', 10);
         $perPage = in_array($perPage, [10, 15, 25, 50], true) ? $perPage : 10;
         $requests = $export->query($request)->paginate($perPage)->appends($request->except('search'));
         $total = $export->query($request)->count();
 
-        return view('admin.permits.partials.table', compact('requests', 'total'));
+        return compact('requests', 'total');
     }
 
     public function show(ServiceRequest $serviceRequest): View

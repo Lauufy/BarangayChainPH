@@ -80,6 +80,7 @@ class ContactMessageWorkflowTest extends TestCase
             ->assertOk()
             ->assertSee('Communications Management')
             ->assertSee(route('admin.contact-messages.sections.table', ['communications_tab' => 'inquiries']))
+            ->assertSee(route('admin.contact-messages.sections.table', ['communications_tab' => 'inquiries', 'full' => 1]))
             ->assertDontSee($contactMessage->subject);
     }
 
@@ -184,6 +185,32 @@ class ContactMessageWorkflowTest extends TestCase
             ->assertOk()
             ->assertSee('&lt;script&gt;', false)
             ->assertDontSee($unsafeContent, false);
+    }
+
+    public function test_contact_message_replies_are_paginated_and_keep_older_replies_accessible(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $contactMessage = $this->createContactMessage();
+
+        foreach (range(1, 51) as $number) {
+            $contactMessage->replies()->create([
+                'body' => sprintf('inquiry-reply-%03d', $number),
+            ]);
+        }
+
+        $this->actingAs($admin)
+            ->get(route('admin.contact-messages.show', $contactMessage))
+            ->assertOk()
+            ->assertSee('inquiry-reply-051')
+            ->assertDontSee('inquiry-reply-001')
+            ->assertSee('aria-label="Older replies"', false)
+            ->assertSee('page=2');
+
+        $this->get(route('admin.contact-messages.show', ['contactMessage' => $contactMessage, 'page' => 2]))
+            ->assertOk()
+            ->assertSee('inquiry-reply-001')
+            ->assertSee('aria-label="Newer replies"', false)
+            ->assertDontSee('inquiry-reply-051');
     }
 
     public function test_reply_email_renders_user_content_as_escaped_html(): void

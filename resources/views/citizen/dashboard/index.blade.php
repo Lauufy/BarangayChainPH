@@ -322,7 +322,19 @@
 
                     {{-- Recent applications --}}
                     <div class="{{ $card }} flex flex-1 flex-col overflow-hidden">
-                        <x-lazy :url="route('citizen.dashboard.sections.recent')" trigger="visible" skeleton="table" :rows="5" :cols="5" scope="citizen-dashboard" />
+                        @if ($fullPage)
+                            @include('citizen.dashboard.partials.recent-requests')
+                        @else
+                            <x-lazy
+                                :url="route('citizen.dashboard.sections.recent')"
+                                :fallback-url="route('citizen.dashboard', array_merge(request()->query(), ['full' => 1]))"
+                                trigger="visible"
+                                skeleton="table"
+                                :rows="5"
+                                :cols="5"
+                                scope="citizen-dashboard"
+                            />
+                        @endif
                     </div>
 
                 </div>

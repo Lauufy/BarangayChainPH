@@ -8,14 +8,19 @@
             text="Review changes made to applications and issued documents." />
 
         {{-- Audit directory --}}
-        <x-lazy
-            :url="route('admin.audit-logs.sections.table', request()->query())"
-            trigger="visible"
-            skeleton="table"
-            :rows="20"
-            :cols="5"
-            scope="audit-logs"
-        />
+        @if ($fullPage)
+            @include('admin.audit-logs.partials.table', $tableData)
+        @else
+            <x-lazy
+                :url="route('admin.audit-logs.sections.table', request()->query())"
+                :fallback-url="route('admin.audit-logs.index', array_merge(request()->query(), ['full' => 1]))"
+                trigger="visible"
+                skeleton="table"
+                :rows="20"
+                :cols="5"
+                scope="audit-logs"
+            />
+        @endif
     </div>
 
     {{-- Changes modal (filled by the script below). --}}

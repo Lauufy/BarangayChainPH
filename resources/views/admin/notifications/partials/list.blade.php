@@ -12,8 +12,8 @@
 
 <div class="mt-2 flex flex-wrap items-center justify-between gap-3">
     <nav class="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-900" aria-label="Filter notifications">
-        <a href="{{ route('admin.notifications.index') }}" class="rounded-lg px-4 py-1.5 text-sm font-semibold {{ $filter === 'all' ? 'bg-(--blue-50) text-(--blue-700) dark:bg-(--blue-700) dark:text-(--white)' : 'text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800' }}">All</a>
-        <a href="{{ route('admin.notifications.index', ['filter' => 'unread']) }}" class="rounded-lg px-4 py-1.5 text-sm font-semibold {{ $filter === 'unread' ? 'bg-(--blue-50) text-(--blue-700) dark:bg-(--blue-700) dark:text-(--white)' : 'text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800' }}">Unread ({{ $unreadCount }})</a>
+        <a href="{{ route('admin.notifications.index', request()->boolean('full') ? ['full' => 1] : []) }}" class="rounded-lg px-4 py-1.5 text-sm font-semibold {{ $filter === 'all' ? 'bg-(--blue-50) text-(--blue-700) dark:bg-(--blue-700) dark:text-(--white)' : 'text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800' }}">All</a>
+        <a href="{{ route('admin.notifications.index', request()->boolean('full') ? ['filter' => 'unread', 'full' => 1] : ['filter' => 'unread']) }}" class="rounded-lg px-4 py-1.5 text-sm font-semibold {{ $filter === 'unread' ? 'bg-(--blue-50) text-(--blue-700) dark:bg-(--blue-700) dark:text-(--white)' : 'text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800' }}">Unread ({{ $unreadCount }})</a>
     </nav>
     <form method="POST" action="{{ route('admin.notifications.read-all') }}">
         @csrf

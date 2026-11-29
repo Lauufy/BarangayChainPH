@@ -13,10 +13,22 @@ class AuditLogController extends Controller
     /** Show filtered audit records so authorized staff can review changes. */
     public function index(Request $request, AuditLogsExport $export): View
     {
-        return view('admin.audit-logs.index');
+        if (! $request->boolean('full')) {
+            return view('admin.audit-logs.index', ['fullPage' => false]);
+        }
+
+        return view('admin.audit-logs.index', [
+            'fullPage' => true,
+            'tableData' => $this->tableData($request, $export),
+        ]);
     }
 
     public function sectionTable(Request $request, AuditLogsExport $export): View
+    {
+        return view('admin.audit-logs.partials.table', $this->tableData($request, $export));
+    }
+
+    private function tableData(Request $request, AuditLogsExport $export): array
     {
         $filters = $export->filters($request);
         $perPage = $request->integer('per_page', 20);
@@ -28,12 +40,12 @@ class AuditLogController extends Controller
             return compact('date', 'user', 'action', 'record', 'changes');
         }));
 
-        return view('admin.audit-logs.partials.table', [
+        return [
             'logs' => $logs,
             'userFilter' => $filters['user_id'] ?? '',
             'actionFilter' => $filters['action'] ?? '',
             'dateFilter' => $filters['date'] ?? '',
             'isEmpty' => $logs->isEmpty(),
-        ]);
+        ];
     }
 }

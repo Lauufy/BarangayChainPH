@@ -10,28 +10,37 @@
     <div class="admin-module space-y-5" data-reports-page>
         <x-admin.page-header :title="$greeting . ', ' . $firstName . '.'" text="Monitor citizen services and barangay transactions." />
 
-        <x-lazy
-            :url="route('admin.dashboard.sections.stats')"
-            trigger="load"
-            skeleton="stat"
-            scope="dashboard"
-        />
+        @if ($fullPage)
+            @include('admin.dashboard.partials.stats')
+            @include('admin.dashboard.partials.workload')
+            @include('admin.dashboard.partials.charts')
+        @else
+            <x-lazy
+                :url="route('admin.dashboard.sections.stats')"
+                :fallback-url="route('admin.dashboard', array_merge(request()->query(), ['full' => 1]))"
+                trigger="load"
+                skeleton="stat"
+                scope="dashboard"
+            />
 
-        <x-lazy
-            :url="route('admin.dashboard.sections.workload')"
-            trigger="visible"
-            skeleton="text"
-            :rows="4"
-            scope="dashboard"
-        />
+            <x-lazy
+                :url="route('admin.dashboard.sections.workload')"
+                :fallback-url="route('admin.dashboard', array_merge(request()->query(), ['full' => 1]))"
+                trigger="visible"
+                skeleton="text"
+                :rows="4"
+                scope="dashboard"
+            />
 
-        <x-lazy
-            :url="route('admin.dashboard.sections.charts')"
-            trigger="visible"
-            skeleton="chart"
-            height="h-72"
-            scope="dashboard"
-        />
+            <x-lazy
+                :url="route('admin.dashboard.sections.charts')"
+                :fallback-url="route('admin.dashboard', array_merge(request()->query(), ['full' => 1]))"
+                trigger="visible"
+                skeleton="chart"
+                height="h-72"
+                scope="dashboard"
+            />
+        @endif
 
         <div class="grid grid-cols-1 gap-4 sm:gap-6 xl:grid-cols-3">
             <section class="{{ $panel }} self-start">
@@ -54,14 +63,19 @@
             </section>
 
             <div class="min-w-0 xl:col-span-2">
-                <x-lazy
-                    :url="route('admin.dashboard.sections.recent')"
-                    trigger="visible"
-                    skeleton="table"
-                    :rows="5"
-                    :cols="5"
-                    scope="dashboard"
-                />
+                @if ($fullPage)
+                    @include('admin.dashboard.partials.recent')
+                @elseif ($can('permits.review'))
+                    <x-lazy
+                        :url="route('admin.dashboard.sections.recent')"
+                        :fallback-url="route('admin.dashboard', array_merge(request()->query(), ['full' => 1]))"
+                        trigger="visible"
+                        skeleton="table"
+                        :rows="5"
+                        :cols="5"
+                        scope="dashboard"
+                    />
+                @endif
             </div>
         </div>
     </div>

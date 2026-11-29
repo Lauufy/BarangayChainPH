@@ -8,8 +8,26 @@
         <x-admin.page-header title="Permit & Clearance Processing"
             text="Monitor applications and manage permit processing workflows." />
 
-        <x-lazy :url="route('admin.permits.sections.stats')" trigger="load" skeleton="stat" scope="permits" />
-
-        <x-lazy :url="route('admin.permits.sections.table', request()->query())" trigger="visible" skeleton="table" :rows="10" :cols="5" scope="permits" />
+        @if ($fullPage)
+            @include('admin.permits.partials.stats', $statsData)
+            @include('admin.permits.partials.table', $tableData)
+        @else
+            <x-lazy
+                :url="route('admin.permits.sections.stats')"
+                :fallback-url="route('admin.permits.index', array_merge(request()->query(), ['full' => 1]))"
+                trigger="load"
+                skeleton="stat"
+                scope="permits"
+            />
+            <x-lazy
+                :url="route('admin.permits.sections.table', request()->query())"
+                :fallback-url="route('admin.permits.index', array_merge(request()->query(), ['full' => 1]))"
+                trigger="visible"
+                skeleton="table"
+                :rows="10"
+                :cols="5"
+                scope="permits"
+            />
+        @endif
     </div>
 @endsection

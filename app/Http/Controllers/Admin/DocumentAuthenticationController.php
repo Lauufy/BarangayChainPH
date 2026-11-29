@@ -38,12 +38,25 @@ class DocumentAuthenticationController extends Controller
 
     public function index(Request $request, DocumentAuthenticationExport $export): View
     {
-        return view('admin.document-authentication.index');
+        if (! $request->boolean('full')) {
+            return view('admin.document-authentication.index', ['fullPage' => false]);
+        }
+
+        return view('admin.document-authentication.index', [
+            'fullPage' => true,
+            'statsData' => $this->statsData(),
+            'tableData' => $this->tableData($request, $export),
+        ]);
     }
 
     public function sectionStats(): View
     {
-        $stats = CacheVersion::remember('admin.document-authentication', 'admin.document-authentication.stats', 60, function (): array {
+        return view('admin.document-authentication.partials.stats', $this->statsData());
+    }
+
+    private function statsData(): array
+    {
+        return CacheVersion::remember('admin.document-authentication', 'admin.document-authentication.stats', 60, function (): array {
             $open = ServiceRequest::query()->whereIn('status', [ServiceRequest::PENDING, ServiceRequest::PROCESSING]);
             $active = IssuedDocument::query()->whereNull('revoked_at');
 
@@ -58,11 +71,14 @@ class DocumentAuthenticationController extends Controller
                 'authenticatedLatest' => $toDate((clone $active)->max('issued_at')),
             ];
         });
-
-        return view('admin.document-authentication.partials.stats', $stats);
     }
 
     public function sectionTable(Request $request, DocumentAuthenticationExport $export): View
+    {
+        return view('admin.document-authentication.partials.table', $this->tableData($request, $export));
+    }
+
+    private function tableData(Request $request, DocumentAuthenticationExport $export): array
     {
         $perPage = min(max($request->integer('per_page', 10), 5), 50);
 
@@ -83,9 +99,9 @@ class DocumentAuthenticationController extends Controller
             ->paginate($perPage)
             ->appends($request->except('search'));
 
-        return view('admin.document-authentication.partials.table', [
+        return [
             'documents' => $documents,
             'totalDocuments' => IssuedDocument::count(),
-        ]);
+        ];
     }
 }

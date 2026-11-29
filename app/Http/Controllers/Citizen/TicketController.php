@@ -6,9 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\ServiceRequest;
 use App\Models\Ticket;
 use App\Services\PostTicketMessage;
+use App\Support\ConversationPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class TicketController extends Controller
@@ -39,7 +41,7 @@ class TicketController extends Controller
         $summary = '';
         if ($request->hasAny(['first_name', 'last_name', 'email', 'service', 'subject'])) {
             $details = $request->validate([
-                'service' => ['required', 'string', \Illuminate\Validation\Rule::in($this->helpTopics())],
+                'service' => ['required', 'string', Rule::in($this->helpTopics())],
                 'body' => ['required', 'string', 'max:1000'],
             ]);
             $summary = 'Type of reason: '.$details['service']."\n\nPurpose: ";
@@ -82,10 +84,10 @@ class TicketController extends Controller
         return view('citizen.tickets.show', [
             'application' => $ticket->serviceRequest,
             'ticket' => $ticket,
-            'messages' => $ticket->messages()
-                ->with(['user.citizenProfile', 'user.employeeProfile'])
-                ->oldest()->orderBy('id')
-                ->get(),
+            'messages' => ConversationPaginator::paginate($ticket->messages(), [
+                'user.citizenProfile',
+                'user.employeeProfile',
+            ]),
         ]);
     }
 

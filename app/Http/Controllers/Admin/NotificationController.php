@@ -13,10 +13,25 @@ class NotificationController extends Controller
     // List page (All / Unread, 10 per page).
     public function index(Request $request): View
     {
-        return view('admin.notifications.index', ['filter' => $request->query('filter') === 'unread' ? 'unread' : 'all']);
+        $filter = $request->query('filter') === 'unread' ? 'unread' : 'all';
+
+        if (! $request->boolean('full')) {
+            return view('admin.notifications.index', ['filter' => $filter, 'fullPage' => false]);
+        }
+
+        return view('admin.notifications.index', [
+            'filter' => $filter,
+            'fullPage' => true,
+            'listData' => $this->listData($request),
+        ]);
     }
 
     public function section(Request $request): View
+    {
+        return view('admin.notifications.partials.list', $this->listData($request));
+    }
+
+    private function listData(Request $request): array
     {
         $user = $request->user();
         $filter = $request->query('filter') === 'unread' ? 'unread' : 'all';
@@ -25,11 +40,11 @@ class NotificationController extends Controller
             ? $user->unreadNotifications()
             : $user->notifications();
 
-        return view('admin.notifications.partials.list', [
+        return [
             'notifications' => $query->paginate(10)->withQueryString(),
             'unreadCount' => $user->unreadNotifications()->count(),
             'filter' => $filter,
-        ]);
+        ];
     }
 
     public function read(Request $request, string $id): RedirectResponse|JsonResponse

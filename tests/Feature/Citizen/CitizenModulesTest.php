@@ -66,6 +66,62 @@ class CitizenModulesTest extends TestCase
         }
     }
 
+    public function test_applications_full_page_fallback_keeps_pagination_and_request_ownership(): void
+    {
+        $citizen = User::factory()->create(['role' => 'citizen']);
+        $otherCitizen = User::factory()->create(['role' => 'citizen']);
+        foreach (range(1, 11) as $number) {
+            ServiceRequest::factory()->for($citizen)->create([
+                'reference_number' => 'OWN-APPLICATION-'.$number,
+            ]);
+        }
+        ServiceRequest::factory()->for($otherCitizen)->create([
+            'reference_number' => 'OTHER-APPLICATION-1',
+        ]);
+
+        $this->actingAs($citizen)
+            ->get(route('citizen.applications', ['full' => 1]))
+            ->assertOk()
+            ->assertSee('OWN-APPLICATION-')
+            ->assertDontSee('OTHER-APPLICATION-1')
+            ->assertSee('full=1')
+            ->assertSee('page=2')
+            ->assertDontSee('data-lazy-section', false);
+
+        $this->get(route('citizen.applications', ['full' => 1, 'page' => 2]))
+            ->assertOk()
+            ->assertDontSee('data-lazy-section', false);
+    }
+
+    public function test_documents_full_page_fallback_keeps_pagination_and_request_ownership(): void
+    {
+        $citizen = User::factory()->create(['role' => 'citizen']);
+        $otherCitizen = User::factory()->create(['role' => 'citizen']);
+        foreach (range(1, 11) as $number) {
+            ServiceRequest::factory()->for($citizen)->create([
+                'status' => ServiceRequest::APPROVED,
+                'reference_number' => 'OWN-DOCUMENT-'.$number,
+            ]);
+        }
+        ServiceRequest::factory()->for($otherCitizen)->create([
+            'status' => ServiceRequest::APPROVED,
+            'reference_number' => 'OTHER-DOCUMENT-1',
+        ]);
+
+        $this->actingAs($citizen)
+            ->get(route('citizen.documents', ['full' => 1]))
+            ->assertOk()
+            ->assertSee('OWN-DOCUMENT-')
+            ->assertDontSee('OTHER-DOCUMENT-1')
+            ->assertSee('full=1')
+            ->assertSee('page=2')
+            ->assertDontSee('data-lazy-section', false);
+
+        $this->get(route('citizen.documents', ['full' => 1, 'page' => 2]))
+            ->assertOk()
+            ->assertDontSee('data-lazy-section', false);
+    }
+
     /**
      * @return array<string, string>
      */

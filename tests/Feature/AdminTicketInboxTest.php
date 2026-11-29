@@ -50,6 +50,42 @@ class AdminTicketInboxTest extends TestCase
             ->assertSee('Former account');
     }
 
+    public function test_ticket_conversation_paginates_older_messages(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $citizen = User::factory()->create(['role' => 'citizen']);
+        $serviceRequest = ServiceRequest::factory()->create(['user_id' => $citizen->id]);
+        $ticket = $serviceRequest->ticket()->create(['user_id' => $citizen->id]);
+
+        foreach (range(1, 51) as $number) {
+            $ticket->messages()->create([
+                'user_id' => $citizen->id,
+                'body' => sprintf('thread-message-%03d', $number),
+            ]);
+        }
+
+        $this->actingAs($admin)
+            ->get(route('admin.tickets.show', $ticket))
+            ->assertOk()
+            ->assertSee('thread-message-051')
+            ->assertDontSee('thread-message-001')
+            ->assertSee('aria-label="Older messages"', false)
+            ->assertSee('page=2')
+            ->assertViewHas('messages', fn ($messages): bool => $messages->total() === 51
+                && $messages->count() === 50
+                && $messages->first()->body === 'thread-message-002'
+                && $messages->last()->body === 'thread-message-051');
+
+        $this->get(route('admin.tickets.show', ['ticket' => $ticket, 'page' => 2]))
+            ->assertOk()
+            ->assertSee('thread-message-001')
+            ->assertSee('aria-label="Newer messages"', false)
+            ->assertViewHas('messages', fn ($messages): bool => $messages->total() === 51
+                && $messages->currentPage() === 2
+                && $messages->count() === 1
+                && $messages->first()->body === 'thread-message-001');
+    }
+
     public function test_ticket_search_query_is_ignored_and_client_search_keeps_the_pager(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
@@ -139,6 +175,29 @@ class AdminTicketInboxTest extends TestCase
                     && $query['search'] === 'Needle'
                     && $query['per_page'] === '10'
                     && $paginator->total() === 11;
+            });
+
+        $fallbackResponse = $this->actingAs($admin)->get(route('admin.contact-messages.sections.table', [
+            'communications_tab' => 'inquiries',
+            'search' => 'Needle',
+            'per_page' => 10,
+            'full' => 1,
+        ]));
+
+        $fallbackResponse->assertOk()
+            ->assertViewHas('fullTable', true)
+            ->assertSee('Communications Management')
+            ->assertSee('Needle inquiry 1')
+            ->assertViewHas('contactMessages', function ($paginator): bool {
+                $nextPageUrl = $paginator->nextPageUrl();
+                parse_str((string) parse_url($nextPageUrl, PHP_URL_QUERY), $query);
+
+                return parse_url($nextPageUrl, PHP_URL_PATH) === parse_url(route('admin.contact-messages.sections.table'), PHP_URL_PATH)
+                    && $query['full'] === '1'
+                    && $query['communications_page'] === '2'
+                    && $query['communications_tab'] === 'inquiries'
+                    && $query['search'] === 'Needle'
+                    && $query['per_page'] === '10';
             });
     }
 

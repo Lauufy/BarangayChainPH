@@ -50,4 +50,23 @@ class PermitIndexSearchTest extends TestCase
             ->assertDontSee('search=')
             ->assertSee('Next page', false);
     }
+
+    public function test_permit_full_page_fallback_renders_sections_and_preserves_pagination(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        ServiceRequest::factory()->count(11)->create();
+
+        $this->actingAs($admin)
+            ->get(route('admin.permits.index', ['full' => 1, 'per_page' => 10]))
+            ->assertOk()
+            ->assertSee('Total Requests')
+            ->assertSee('Applicant')
+            ->assertSee('full=1')
+            ->assertSee('page=2')
+            ->assertDontSee('data-lazy-section', false);
+
+        $this->get(route('admin.permits.index', ['full' => 1, 'per_page' => 10, 'page' => 2]))
+            ->assertOk()
+            ->assertDontSee('data-lazy-section', false);
+    }
 }

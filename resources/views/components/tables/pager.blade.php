@@ -6,6 +6,8 @@
     'paginator' => null,
     'perPageOptions' => [10, 15, 25, 50],
     'perPageModel' => null,
+    'previousLabel' => 'Previous page',
+    'nextLabel' => 'Next page',
 ])
 
 @php
@@ -61,7 +63,7 @@
                 @if ($paginator->onFirstPage())
                     <span class="{{ $nav }} {{ $off }}">{!! $iPrev !!}</span>
                 @else
-                    <a href="{{ $paginator->previousPageUrl() }}" aria-label="Previous page" class="{{ $nav }} {{ $on }}">{!! $iPrev !!}</a>
+                    <a href="{{ $paginator->previousPageUrl() }}" aria-label="{{ $previousLabel }}" class="{{ $nav }} {{ $on }}">{!! $iPrev !!}</a>
                 @endif
 
                 <div class="flex items-center gap-1 sm:mx-1">
@@ -78,7 +80,7 @@
                 </div>
 
                 @if ($paginator->hasMorePages())
-                    <a href="{{ $paginator->nextPageUrl() }}" aria-label="Next page" class="{{ $nav }} {{ $on }}">{!! $iNext !!}</a>
+                    <a href="{{ $paginator->nextPageUrl() }}" aria-label="{{ $nextLabel }}" class="{{ $nav }} {{ $on }}">{!! $iNext !!}</a>
                 @else
                     <span class="{{ $nav }} {{ $off }}">{!! $iNext !!}</span>
                 @endif

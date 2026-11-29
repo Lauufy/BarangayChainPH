@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class AdminNotificationTest extends TestCase
@@ -34,6 +35,31 @@ class AdminNotificationTest extends TestCase
         $this->post(route('admin.notifications.read', $notification->id), ['open' => 1])
             ->assertRedirect(route('admin.dashboard'));
         $this->assertNotNull($notification->fresh()->read_at);
+    }
+
+    public function test_notifications_full_page_fallback_renders_the_selected_filter_and_pagination(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        foreach (range(1, 11) as $number) {
+            $admin->notifications()->create([
+                'id' => (string) Str::uuid(),
+                'type' => 'App\\Notifications\\ServiceRequestApproved',
+                'data' => ['title' => 'Notification '.$number, 'message' => 'Fallback message.'],
+            ]);
+        }
+
+        $this->actingAs($admin)
+            ->get(route('admin.notifications.index', ['full' => 1, 'filter' => 'unread']))
+            ->assertOk()
+            ->assertSee('Notification')
+            ->assertSee('Unread')
+            ->assertSee('full=1')
+            ->assertSee('page=2')
+            ->assertDontSee('data-lazy-section', false);
+
+        $this->get(route('admin.notifications.index', ['full' => 1, 'filter' => 'unread', 'page' => 2]))
+            ->assertOk()
+            ->assertDontSee('data-lazy-section', false);
     }
 
     public function test_explicit_admin_mark_as_read_action_only_reads_the_selected_notification(): void

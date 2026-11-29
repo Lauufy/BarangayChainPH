@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Citizen;
 use App\Http\Controllers\Controller;
 use App\Models\ServiceRequest;
 use App\Services\AuditLogger;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,33 +21,71 @@ class ServiceRequestController extends Controller
     // Requests that are not yet approved.
     public function applications(Request $request): View
     {
-        return view('citizen.applications.index');
+        if (! $request->boolean('full')) {
+            return view('citizen.applications.index', ['fullPage' => false]);
+        }
+
+        return view('citizen.applications.index', [
+            'fullPage' => true,
+            'applications' => $this->applicationsData($request),
+        ]);
     }
 
     public function applicationsSection(Request $request): View
     {
+        return view('citizen.applications.partials.table', [
+            'applications' => $this->applicationsData($request),
+        ]);
+    }
+
+    private function applicationsData(Request $request): LengthAwarePaginator
+    {
         $applications = $this->ownedRequests($request)
             ->with('ticket')
             ->where('status', '!=', ServiceRequest::APPROVED)
-            ->paginate(10);
+            ->paginate(10)
+            ->setPath(route('citizen.applications'));
 
-        return view('citizen.applications.partials.table', compact('applications'));
+        if ($request->boolean('full')) {
+            $applications->appends(['full' => 1]);
+        }
+
+        return $applications;
     }
 
     // Approved requests (the issued documents).
     public function documents(Request $request): View
     {
-        return view('citizen.documents.index');
+        if (! $request->boolean('full')) {
+            return view('citizen.documents.index', ['fullPage' => false]);
+        }
+
+        return view('citizen.documents.index', [
+            'fullPage' => true,
+            'documents' => $this->documentsData($request),
+        ]);
     }
 
     public function documentsSection(Request $request): View
     {
+        return view('citizen.documents.partials.table', [
+            'documents' => $this->documentsData($request),
+        ]);
+    }
+
+    private function documentsData(Request $request): LengthAwarePaginator
+    {
         $documents = $this->ownedRequests($request)
             ->with(['ticket', 'issuedDocuments.blockchainRecord'])
             ->where('status', ServiceRequest::APPROVED)
-            ->paginate(10);
+            ->paginate(10)
+            ->setPath(route('citizen.documents'));
 
-        return view('citizen.documents.partials.table', compact('documents'));
+        if ($request->boolean('full')) {
+            $documents->appends(['full' => 1]);
+        }
+
+        return $documents;
     }
 
     public function showApplication(Request $request, ServiceRequest $serviceRequest): View

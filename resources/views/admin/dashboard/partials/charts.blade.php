@@ -11,6 +11,27 @@
             <canvas data-report-chart="trend" data-labels="{{ json_encode($participation['labels']) }}"
                 data-values="{{ json_encode($participation['values']) }}" aria-label="Permit requests per month" role="img"></canvas>
         </div>
+        <noscript>
+            <div class="mt-4 overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <caption class="sr-only">Permit requests per month</caption>
+                    <thead>
+                        <tr class="{{ $muted }}">
+                            @foreach ($participation['labels'] as $label)
+                                <th scope="col" class="px-2 py-2 font-medium">{{ $label }}</th>
+                            @endforeach
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr class="{{ $ink }} font-semibold tabular-nums">
+                            @foreach ($participation['values'] as $value)
+                                <td class="px-2 py-2">{{ number_format($value) }}</td>
+                            @endforeach
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </noscript>
     </section>
 
     <section class="{{ $panel }} min-w-0 p-3 sm:p-5">

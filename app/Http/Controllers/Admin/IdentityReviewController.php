@@ -21,12 +21,25 @@ class IdentityReviewController extends Controller
     public function __construct(private SupabaseStorage $supabaseStorage) {}
 
     // List all applications with counts and latest dates
-    public function index(Request $request, IdentityVerificationsExport $export)
+    public function index(Request $request, IdentityVerificationsExport $export): View
     {
-        return view('admin.identity-verifications.index');
+        if (! $request->boolean('full')) {
+            return view('admin.identity-verifications.index', ['fullPage' => false]);
+        }
+
+        return view('admin.identity-verifications.index', [
+            'fullPage' => true,
+            'statsData' => $this->statsData(),
+            'tableData' => $this->tableData($request, $export),
+        ]);
     }
 
     public function sectionStats(): View
+    {
+        return view('admin.identity-verifications.partials.stats', $this->statsData());
+    }
+
+    private function statsData(): array
     {
         $stats = CacheVersion::remember('admin.identity-verifications', 'admin.identity-verifications.stats', 60, function () {
             return IdentityVerification::query()
@@ -39,24 +52,29 @@ class IdentityReviewController extends Controller
 
         $counts = $stats->pluck('total', 'status');
 
-        return view('admin.identity-verifications.partials.stats', [
+        return [
             'counts' => $counts,
             'latest' => [
                 'pending' => $stats[IdentityVerification::PENDING]->last_submitted ?? null,
                 'verified' => $stats[IdentityVerification::VERIFIED]->last_reviewed ?? null,
                 'rejected' => $stats[IdentityVerification::REJECTED]->last_reviewed ?? null,
             ],
-        ]);
+        ];
     }
 
-    public function sectionTable(Request $request, IdentityVerificationsExport $export)
+    public function sectionTable(Request $request, IdentityVerificationsExport $export): View
+    {
+        return view('admin.identity-verifications.partials.table', $this->tableData($request, $export));
+    }
+
+    private function tableData(Request $request, IdentityVerificationsExport $export): array
     {
         $perPage = $request->integer('per_page', 10);
         $perPage = in_array($perPage, [10, 15, 25, 50], true) ? $perPage : 10;
 
-        return view('admin.identity-verifications.partials.table', [
+        return [
             'verifications' => $export->query($request)->paginate($perPage)->appends($request->except('search')),
-        ]);
+        ];
     }
 
     // Show one application

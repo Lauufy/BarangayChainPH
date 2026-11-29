@@ -12,7 +12,19 @@
             <p class="text-(--gray-600) dark:text-(--gray-300) text-xs sm:text-sm">View barangay documents issued to you and their verification details.</p>
         </header>
 
-        <x-lazy :url="route('citizen.documents.sections.table')" trigger="visible" skeleton="table" :rows="10" :cols="4" scope="citizen-documents" />
+        @if ($fullPage)
+            @include('citizen.documents.partials.table')
+        @else
+            <x-lazy
+                :url="route('citizen.documents.sections.table', request()->query())"
+                :fallback-url="route('citizen.documents', array_merge(request()->query(), ['full' => 1]))"
+                trigger="visible"
+                skeleton="table"
+                :rows="10"
+                :cols="4"
+                scope="citizen-documents"
+            />
+        @endif
     </div>
 
 @endsection

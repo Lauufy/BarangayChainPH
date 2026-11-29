@@ -49,7 +49,7 @@
             <div class="px-4 pb-3">
                 <div role="tablist" aria-label="Ticket type"
                     class="grid grid-cols-3 rounded-md border border-slate-200 p-0.5 text-sm dark:border-slate-700">
-                    @foreach (['all' => 'All', 'permit' => 'Permits', 'inquiry' => 'Inquiries'] as $key => $label)
+                    @foreach (['all' => 'All', 'permit' => 'Permits', 'help' => 'Help Tickets'] as $key => $label)
                         <button type="button" role="tab" data-type-tab="{{ $key }}"
                             aria-selected="{{ $key === 'all' ? 'true' : 'false' }}"
                             class="rounded-sm py-1.5 font-medium text-slate-500 transition hover:text-slate-900 aria-selected:bg-slate-100 aria-selected:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 dark:aria-selected:bg-slate-800 dark:aria-selected:text-slate-100">
@@ -71,7 +71,7 @@
 
                     <a href="{{ route('admin.tickets.show', $item) }}"
                         data-search="{{ Str::lower($item->reference() . ' ' . $item->citizenName()) }}"
-                        data-type="{{ $item->service_request_id ? 'permit' : 'inquiry' }}"
+                        data-type="{{ $item->service_request_id ? 'permit' : 'help' }}"
                         @if ($active) aria-current="page" @endif
                         @class([
                             'flex items-start gap-3 px-4 py-3.5 transition',
@@ -251,6 +251,11 @@
                     class="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-md bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-lg transition hover:bg-blue-500">
                     New messages ↓
                 </button>
+                <div data-message-pagination>
+                    @if ($messages->hasPages())
+                        <x-tables.pager :paginator="$messages" :per-page-options="[]" previous-label="Newer messages" next-label="Older messages" />
+                    @endif
+                </div>
             </div>
 
             {{-- Composer while open, closed notice otherwise. --}}
@@ -340,6 +345,12 @@
                         list.innerHTML = freshList.innerHTML;
                         list.scrollTop = listScroll;
                         applyFilter();
+                    }
+
+                    const freshPagination = doc.querySelector('[data-message-pagination]');
+                    const pagination = document.querySelector('[data-message-pagination]');
+                    if (freshPagination && pagination && freshPagination.innerHTML !== pagination.innerHTML) {
+                        pagination.innerHTML = freshPagination.innerHTML;
                     }
 
                     const fresh = doc.getElementById('messages');

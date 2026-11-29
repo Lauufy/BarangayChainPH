@@ -49,8 +49,27 @@
 @endif
         </x-admin.page-header>
 
-        <x-lazy :url="route('admin.users.sections.stats')" trigger="load" skeleton="stat" scope="users" />
-        <x-lazy :url="route('admin.users.sections.table', request()->query())" trigger="visible" skeleton="table" :rows="10" :cols="6" scope="users" />
+        @if ($fullPage)
+            @include('admin.users.partials.stats', $statsData)
+            @include('admin.users.partials.table', $tableData)
+        @else
+            <x-lazy
+                :url="route('admin.users.sections.stats')"
+                :fallback-url="route('admin.users.index', array_merge(request()->query(), ['full' => 1]))"
+                trigger="load"
+                skeleton="stat"
+                scope="users"
+            />
+            <x-lazy
+                :url="route('admin.users.sections.table', request()->query())"
+                :fallback-url="route('admin.users.index', array_merge(request()->query(), ['full' => 1]))"
+                trigger="visible"
+                skeleton="table"
+                :rows="10"
+                :cols="6"
+                scope="users"
+            />
+        @endif
 
         @include('admin.users.view-user')
         @if (auth()->user()->hasPermission('users.update'))

@@ -22,6 +22,7 @@ public/hot
 public/storage
 
 # Laravel logs and generated runtime files
+storage/app/*
 storage/logs/*
 storage/framework/cache/*
 storage/framework/sessions/*

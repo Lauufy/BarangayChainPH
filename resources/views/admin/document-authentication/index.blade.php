@@ -8,8 +8,27 @@
         <x-admin.page-header title="Document Records"
             text="Review document verification records and authentication results." />
 
-        <x-lazy :url="route('admin.document-authentication.sections.stats')" trigger="load" skeleton="stat" scope="document-authentication" />
-        <x-lazy :url="route('admin.document-authentication.sections.table', request()->query())" trigger="visible" skeleton="table" :rows="10" :cols="5" scope="document-authentication" />
+        @if ($fullPage)
+            @include('admin.document-authentication.partials.stats', $statsData)
+            @include('admin.document-authentication.partials.table', $tableData)
+        @else
+            <x-lazy
+                :url="route('admin.document-authentication.sections.stats')"
+                :fallback-url="route('admin.document-authentication.index', array_merge(request()->query(), ['full' => 1]))"
+                trigger="load"
+                skeleton="stat"
+                scope="document-authentication"
+            />
+            <x-lazy
+                :url="route('admin.document-authentication.sections.table', request()->query())"
+                :fallback-url="route('admin.document-authentication.index', array_merge(request()->query(), ['full' => 1]))"
+                trigger="visible"
+                skeleton="table"
+                :rows="10"
+                :cols="5"
+                scope="document-authentication"
+            />
+        @endif
 
         <dialog id="document-preview" aria-labelledby="preview-title"
             class="m-auto w-[95vw] max-w-5xl overflow-hidden rounded-xl bg-white text-slate-900 shadow-xl backdrop:bg-slate-950/60 dark:bg-slate-900 dark:text-white">

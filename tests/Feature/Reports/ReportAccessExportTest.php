@@ -192,6 +192,42 @@ class ReportAccessExportTest extends TestCase
             ->assertSee('report-staff-performance');
     }
 
+    public function test_reports_full_page_fallback_renders_the_selected_tab_and_chart_data(): void
+    {
+        ServiceRequest::factory()->create([
+            'created_at' => Carbon::parse('2026-11-12 08:00:00'),
+        ]);
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)
+            ->get(route('admin.reports.index', [
+                'full' => 1,
+                'tab' => 'requests',
+                'from' => '2026-11-01',
+                'to' => '2026-11-13',
+                'grouping' => 'daily',
+            ]))
+            ->assertOk()
+            ->assertSee('Service Requests')
+            ->assertSee('Permit request list')
+            ->assertSee('full=1')
+            ->assertSee('tab=citizens')
+            ->assertSee('<caption class="sr-only">Application trends, daily grouping</caption>', false)
+            ->assertDontSee('data-lazy-section', false);
+
+        $this->get(route('admin.reports.index', [
+            'full' => 1,
+            'tab' => 'citizens',
+            'from' => '2026-11-01',
+            'to' => '2026-11-13',
+            'grouping' => 'daily',
+        ]))
+            ->assertOk()
+            ->assertSee('Identity Status')
+            ->assertDontSee('Permit request list')
+            ->assertDontSee('data-lazy-section', false);
+    }
+
     public function test_report_tables_show_shared_empty_states_when_the_period_has_no_rows(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

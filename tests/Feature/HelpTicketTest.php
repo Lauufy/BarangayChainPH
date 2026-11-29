@@ -79,6 +79,34 @@ class HelpTicketTest extends TestCase
         $this->actingAs($owner)->get($ticket->citizenUrl())->assertOk()->assertSee('Received');
     }
 
+    public function test_citizen_ticket_conversation_paginates_older_messages(): void
+    {
+        $owner = User::factory()->create(['role' => 'citizen']);
+        $application = ServiceRequest::factory()->create(['user_id' => $owner->id]);
+        $ticket = $application->ticket()->create(['user_id' => $owner->id]);
+
+        foreach (range(1, 51) as $number) {
+            $ticket->messages()->create([
+                'user_id' => $owner->id,
+                'body' => sprintf('citizen-thread-message-%03d', $number),
+            ]);
+        }
+
+        $this->actingAs($owner)
+            ->get(route('citizen.tickets.show', $application))
+            ->assertOk()
+            ->assertSee('citizen-thread-message-051')
+            ->assertDontSee('citizen-thread-message-001')
+            ->assertSee('aria-label="Older messages"', false)
+            ->assertSee('page=2');
+
+        $this->get(route('citizen.tickets.show', ['serviceRequest' => $application, 'page' => 2]))
+            ->assertOk()
+            ->assertSee('citizen-thread-message-001')
+            ->assertSee('aria-label="Newer messages"', false)
+            ->assertDontSee('citizen-thread-message-051');
+    }
+
     public function test_application_ticket_accepts_an_image_and_caption_only_while_open(): void
     {
         Storage::fake('supabase');

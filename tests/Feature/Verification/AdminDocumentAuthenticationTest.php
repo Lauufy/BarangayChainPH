@@ -108,4 +108,27 @@ class AdminDocumentAuthenticationTest extends TestCase
             ->assertSee('data-table-key="document-authentication"', false)
             ->assertSee('placeholder="Search by permit number or name"', false);
     }
+
+    public function test_full_page_fallback_renders_document_records_and_keeps_pagination(): void
+    {
+        $staff = $this->staff();
+
+        foreach (range(1, 11) as $number) {
+            $this->issuePermit('PERMIT-AUTH-'.$number, 'Applicant '.$number);
+        }
+
+        $this->actingAs($staff)
+            ->get(route('admin.document-authentication.index', ['full' => 1, 'per_page' => 10]))
+            ->assertOk()
+            ->assertSee('Documents Submitted')
+            ->assertSee('Submitted By')
+            ->assertSee('full=1')
+            ->assertSee('page=2')
+            ->assertSee('Open PDF')
+            ->assertDontSee('data-lazy-section', false);
+
+        $this->get(route('admin.document-authentication.index', ['full' => 1, 'per_page' => 10, 'page' => 2]))
+            ->assertOk()
+            ->assertDontSee('data-lazy-section', false);
+    }
 }

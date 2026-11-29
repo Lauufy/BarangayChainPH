@@ -22,6 +22,21 @@ class AdminDashboardTest extends TestCase
             ->assertSee('data-reports-page', false);
     }
 
+    public function test_dashboard_full_page_fallback_renders_deferred_sections_without_javascript(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)
+            ->get(route('admin.dashboard', ['full' => 1]))
+            ->assertOk()
+            ->assertSee('Total Citizens')
+            ->assertSee('Permit Requests This Year')
+            ->assertSee('Request Status')
+            ->assertSee('Recent Permit Requests')
+            ->assertSee('<caption class="sr-only">Permit requests per month</caption>', false)
+            ->assertDontSee('data-lazy-section', false);
+    }
+
     public function test_recent_permit_requests_are_listed(): void
     {
         $staff = User::factory()->create([
@@ -122,5 +137,23 @@ class AdminDashboardTest extends TestCase
         $this->actingAs($staff)
             ->get(route('admin.dashboard.sections.recent'))
             ->assertForbidden();
+    }
+
+    public function test_recent_permit_section_is_not_rendered_without_review_permission(): void
+    {
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => [],
+        ]);
+
+        $this->actingAs($staff)
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertDontSee(route('admin.dashboard.sections.recent'), false);
+
+        $this->actingAs($staff)
+            ->get(route('admin.dashboard', ['full' => 1]))
+            ->assertOk()
+            ->assertDontSee('Recent Permit Requests');
     }
 }

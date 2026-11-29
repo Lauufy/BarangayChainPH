@@ -7,6 +7,7 @@ use App\Models\IssuedDocument;
 use App\Models\ServiceRequest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -120,5 +121,57 @@ class AdminBlockchainLedgerTest extends TestCase
             ->assertViewHas('records', fn ($records): bool => $records->total() === 1)
             ->assertSeeText($submitted->issuedDocument->document_number)
             ->assertSeeText('Submitted');
+    }
+
+    public function test_ledger_full_page_fallback_renders_stats_and_preserves_pagination(): void
+    {
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => ['blockchain.view'],
+        ]);
+        BlockchainRecord::factory()->count(11)->create();
+
+        $this->actingAs($staff)
+            ->get(route('admin.blockchain-ledger.index', ['full' => 1, 'per_page' => 10]))
+            ->assertOk()
+            ->assertSee('Confirmed Transactions')
+            ->assertSee('Issue Transaction')
+            ->assertSee('full=1')
+            ->assertSee('page=2')
+            ->assertDontSee('data-lazy-section', false);
+
+        $this->get(route('admin.blockchain-ledger.index', ['full' => 1, 'per_page' => 10, 'page' => 2]))
+            ->assertOk()
+            ->assertDontSee('data-lazy-section', false);
+    }
+
+    public function test_legacy_issued_documents_are_backfilled_as_pending_without_dispatching_jobs(): void
+    {
+        $legacyDocument = IssuedDocument::factory()->create();
+        $documentWithRecord = IssuedDocument::factory()->create();
+        BlockchainRecord::factory()
+            ->for($documentWithRecord, 'issuedDocument')
+            ->create(['tx_hash' => '0xexisting']);
+
+        Queue::fake();
+        $migration = require database_path('migrations/2026_11_29_225913_backfill_missing_blockchain_records.php');
+
+        $migration->up();
+
+        $record = BlockchainRecord::where('issued_document_id', $legacyDocument->id)->firstOrFail();
+
+        $this->assertSame('pending', $record->issuanceState());
+        $this->assertSame(config('blockchain.network'), $record->network);
+        $this->assertSame(config('blockchain.contract'), $record->contract);
+        $this->assertDatabaseCount('blockchain_records', 2);
+        $this->assertDatabaseHas('blockchain_records', [
+            'issued_document_id' => $documentWithRecord->id,
+            'tx_hash' => '0xexisting',
+        ]);
+        Queue::assertNothingPushed();
+
+        $migration->up();
+
+        $this->assertDatabaseCount('blockchain_records', 2);
     }
 }

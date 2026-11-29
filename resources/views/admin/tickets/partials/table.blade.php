@@ -6,7 +6,9 @@
             'inquiries' => ['label' => 'Website Inquiries', 'icon' => 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M22 7l-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7'],
         ];
     @endphp
-    <x-tables.toolbar key="communications" tab-route="admin.contact-messages.index" :tabs="$tabs" :active="$activeCommunication" :search="true"
+    <x-tables.toolbar key="communications"
+        :tab-route="request()->boolean('full') ? 'admin.contact-messages.sections.table' : 'admin.contact-messages.index'"
+        :tabs="$tabs" :active="$activeCommunication" :search="true"
         :search-placeholder="$showingTickets ? 'Search citizen, reference, or message' : 'Search name, email, subject, or message'" />
 
     @if ($showingTickets)

@@ -114,6 +114,8 @@ RUN composer install \
     --no-interaction \
     --no-progress \
     && mkdir -p \
+        storage/app/private \
+        storage/app/public \
         storage/framework/cache/data \
         storage/framework/sessions \
         storage/framework/views \
@@ -147,7 +149,7 @@ RUN sed -ri 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' \
     && a2enconf laravel server-basics
 
 
-# Render startup script
+# Container startup script
 RUN printf '%s\n' \
     '#!/bin/sh' \
     'set -eu' \
@@ -156,17 +158,24 @@ RUN printf '%s\n' \
     'sed -ri "s/<VirtualHost \*:[0-9]+>/<VirtualHost *:${PORT}>/" /etc/apache2/sites-available/000-default.conf' \
     'php artisan config:clear' \
     'php artisan storage:link' \
-    'php artisan migrate --force' \
+    'case "${RUN_MIGRATIONS:-true}" in' \
+    '  true) php artisan migrate --force ;;' \
+    '  false) ;;' \
+    '  *) echo "RUN_MIGRATIONS must be true or false" >&2; exit 1 ;;' \
+    'esac' \
     'if [ -n "${BLOCKCHAIN_DEPLOY_TX:-}${BLOCKCHAIN_DEPLOY_VERSION:-}${BLOCKCHAIN_DEPLOY_OWNER:-}" ]; then' \
     '  runuser -u www-data -- php artisan blockchain:sync-deployment "${BLOCKCHAIN_DEPLOY_TX:?Missing creation transaction hash}" "${BLOCKCHAIN_DEPLOY_VERSION:?Missing release version}" "${BLOCKCHAIN_DEPLOY_OWNER:?Missing expected owner address}"' \
     'fi' \
     '(while true; do su -s /bin/sh www-data -c "php artisan queue:work --sleep=3 --tries=2 --max-time=3600"; sleep 2; done) &' \
     'su -s /bin/sh www-data -c "php artisan schedule:work" &' \
     'exec apache2-foreground' \
-    > /usr/local/bin/start-render.sh \
-    && chmod +x /usr/local/bin/start-render.sh
+    > /usr/local/bin/start-app.sh \
+    && chmod +x /usr/local/bin/start-app.sh
 
 
 EXPOSE 10000
 
-CMD ["/usr/local/bin/start-render.sh"]
+CMD ["/usr/local/bin/start-app.sh"]
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD-SHELL curl -fsS "http://127.0.0.1:${PORT:-10000}/up" >/dev/null || exit 1

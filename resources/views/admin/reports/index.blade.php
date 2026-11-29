@@ -10,6 +10,12 @@
     @php
         $ledgerBtn =
             'inline-flex h-10 items-center whitespace-nowrap rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700';
+        $reportTabs = [
+            'requests' => 'Service Requests',
+            'citizens' => 'Citizens & KYC',
+            'verification' => 'Verification & Ledger',
+            'staff' => 'Staff Performance',
+        ];
     @endphp
 
     @if ($isStaff)
@@ -46,6 +52,10 @@
                             @endif
                             <form method="GET" action="{{ route('admin.reports.index') }}" class="space-y-4"
                                 data-report-filter-form>
+                                @if ($fullPage)
+                                    <input type="hidden" name="full" value="1">
+                                    <input type="hidden" name="tab" value="{{ $activeTab }}">
+                                @endif
                                 <div class="flex flex-wrap gap-2" role="group" aria-label="Date presets">
                                     @foreach (['today' => 'Today', 'week' => 'This Week', 'month' => 'This Month', 'last30' => 'Last 30 Days', 'quarter' => 'This Quarter', 'year' => 'This Year'] as $preset => $presetLabel)
                                         <button type="button" data-report-preset="{{ $preset }}"
@@ -102,7 +112,7 @@
                                 </div>
 
                                 <div class="flex flex-wrap items-center justify-between gap-3">
-                                    <a href="{{ route('admin.reports.index') }}" data-report-reset
+                                    <a href="{{ route('admin.reports.index', $fullPage ? ['full' => 1] : []) }}" data-report-reset
                                         class="{{ $focus }} rounded-lg px-3 py-2 text-sm font-medium text-slate-600 underline underline-offset-2 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white">Reset
                                         filters</a>
                                     <button type="submit" class="{{ $focus }} {{ $ledgerBtn }}">Apply
@@ -147,45 +157,67 @@
                 </div>
             </x-admin.page-header>
 
-            <x-lazy :url="route('admin.reports.sections.pulse', request()->query())" trigger="load" skeleton="stat" scope="reports" />
+            @if ($fullPage)
+                @include('admin.reports.partials.pulse', $pulseData)
+            @else
+                <x-lazy
+                    :url="route('admin.reports.sections.pulse', request()->query())"
+                    :fallback-url="route('admin.reports.index', array_merge(request()->query(), ['full' => 1]))"
+                    trigger="load"
+                    skeleton="stat"
+                    scope="reports"
+                />
+            @endif
 
             <div data-report-tabs>
-                <div class="flex flex-wrap gap-2 border-b border-slate-200 dark:border-slate-700" role="tablist"
-                    aria-label="Report sections">
-                    @foreach ([
-            'requests' => 'Service Requests',
-            'citizens' => 'Citizens & KYC',
-            'verification' => 'Verification & Ledger',
-            'staff' => 'Staff Performance',
-        ] as $tab => $tabLabel)
-                        <button id="reports-tab-button-{{ $tab }}" type="button" role="tab"
-                            aria-controls="reports-panel-{{ $tab }}"
-                            aria-selected="{{ $loop->first ? 'true' : 'false' }}"
-                            tabindex="{{ $loop->first ? '0' : '-1' }}" data-report-tab="{{ $tab }}"
-                            data-report-url="{{ route('admin.reports.tabs', ['tab' => $tab]) }}"
-                            class="{{ $focus }} {{ $loop->first ? 'border-blue-600 text-blue-700 dark:border-blue-400 dark:text-blue-300' : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white' }} -mb-px border-b-2 px-3 py-3 text-sm font-medium transition">
-                            {{ $tabLabel }}
-                        </button>
-                    @endforeach
-                </div>
+                @if ($fullPage)
+                    <nav class="flex flex-wrap gap-2 border-b border-slate-200 dark:border-slate-700"
+                        aria-label="Report sections">
+                        @foreach ($reportTabs as $tab => $tabLabel)
+                            <a href="{{ route('admin.reports.index', array_merge(request()->query(), ['full' => 1, 'tab' => $tab])) }}"
+                                @if ($tab === $activeTab) aria-current="page" @endif
+                                class="{{ $focus }} {{ $tab === $activeTab ? 'border-blue-600 text-blue-700 dark:border-blue-400 dark:text-blue-300' : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white' }} -mb-px border-b-2 px-3 py-3 text-sm font-medium transition">
+                                {{ $tabLabel }}
+                            </a>
+                        @endforeach
+                    </nav>
 
-                @foreach (['requests', 'citizens', 'verification', 'staff'] as $tab)
-                    <section id="reports-panel-{{ $tab }}" role="tabpanel"
-                        aria-labelledby="reports-tab-button-{{ $tab }}" tabindex="0"
-                        data-report-panel="{{ $tab }}" @if ($tab !== 'requests') hidden @endif>
-                        <div data-report-loading hidden aria-live="polite" class="space-y-4 py-5">
-                            <x-skeleton.stat class="lg:grid-cols-4" />
-                            <x-skeleton.block height="h-64" />
-                        </div>
-                        <div data-report-error hidden role="alert"
-                            class="my-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
-                            <span>The report section could not be loaded.</span>
-                            <button type="button" data-report-retry
-                                class="{{ $focus }} rounded-lg border border-rose-300 px-3 py-1.5 font-semibold dark:border-rose-700">Retry</button>
-                        </div>
-                        <div data-report-content></div>
+                    <section id="reports-panel-{{ $activeTab }}" class="py-1">
+                        @include('admin.reports.tabs.' . $activeTab, $activeTabData)
                     </section>
-                @endforeach
+                @else
+                    <div class="flex flex-wrap gap-2 border-b border-slate-200 dark:border-slate-700" role="tablist"
+                        aria-label="Report sections">
+                        @foreach ($reportTabs as $tab => $tabLabel)
+                            <button id="reports-tab-button-{{ $tab }}" type="button" role="tab"
+                                aria-controls="reports-panel-{{ $tab }}"
+                                aria-selected="{{ $loop->first ? 'true' : 'false' }}"
+                                tabindex="{{ $loop->first ? '0' : '-1' }}" data-report-tab="{{ $tab }}"
+                                data-report-url="{{ route('admin.reports.tabs', ['tab' => $tab]) }}"
+                                class="{{ $focus }} {{ $loop->first ? 'border-blue-600 text-blue-700 dark:border-blue-400 dark:text-blue-300' : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white' }} -mb-px border-b-2 px-3 py-3 text-sm font-medium transition">
+                                {{ $tabLabel }}
+                            </button>
+                        @endforeach
+                    </div>
+
+                    @foreach (array_keys($reportTabs) as $tab)
+                        <section id="reports-panel-{{ $tab }}" role="tabpanel"
+                            aria-labelledby="reports-tab-button-{{ $tab }}" tabindex="0"
+                            data-report-panel="{{ $tab }}" @if ($tab !== 'requests') hidden @endif>
+                            <div data-report-loading hidden aria-live="polite" class="space-y-4 py-5">
+                                <x-skeleton.stat class="lg:grid-cols-4" />
+                                <x-skeleton.block height="h-64" />
+                            </div>
+                            <div data-report-error hidden role="alert"
+                                class="my-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
+                                <span>The report section could not be loaded.</span>
+                                <button type="button" data-report-retry
+                                    class="{{ $focus }} rounded-lg border border-rose-300 px-3 py-1.5 font-semibold dark:border-rose-700">Retry</button>
+                            </div>
+                            <div data-report-content></div>
+                        </section>
+                    @endforeach
+                @endif
             </div>
         </div>
     @endif

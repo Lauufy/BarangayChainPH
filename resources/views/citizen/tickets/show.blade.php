@@ -6,7 +6,7 @@
 
 @section('content')
     @php
-        $list = collect($messages)->values();
+        $list = $messages->getCollection()->values();
         $at = fn($m) => $m->created_at->timezone(config('app.timezone'));
         $dayLabel = fn($d) => $d->isToday() ? 'Today' : ($d->isYesterday() ? 'Yesterday' : $d->format('M j, Y'));
         $backRoute = route($application ? 'citizen.applications' : 'citizen.help.tickets');
@@ -128,6 +128,10 @@
                 </div>
 
                 {{-- Messages --}}
+                @if ($messages->hasPages())
+                    <x-tables.pager :paginator="$messages" :per-page-options="[]" previous-label="Newer messages" next-label="Older messages" />
+                @endif
+
                 @forelse ($list as $i => $message)
                     @php
                         $mine = $message->user_id === auth()->id();

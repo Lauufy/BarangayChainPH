@@ -11,7 +11,7 @@
     ];
 @endphp
 
-<x-tables.card :searchable="false" :per-page-options="[]">
+<x-tables.card :paginator="$applications" :searchable="false" :per-page-options="[]">
     <x-tables.table :heads="['Reference','Service','Date Submitted','Status',['label'=>'Actions','align'=>'center']]"
         :empty="$applications->isEmpty()" message="No applications yet. Submit a barangay service request to start tracking its progress here.">
         @foreach ($applications as $application)

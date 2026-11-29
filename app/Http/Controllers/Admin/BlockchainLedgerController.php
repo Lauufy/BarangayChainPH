@@ -25,12 +25,25 @@ class BlockchainLedgerController extends Controller
 
     public function index(Request $request, BlockchainLedgerExport $export): View
     {
-        return view('admin.blockchain-ledger.index');
+        if (! $request->boolean('full')) {
+            return view('admin.blockchain-ledger.index', ['fullPage' => false]);
+        }
+
+        return view('admin.blockchain-ledger.index', [
+            'fullPage' => true,
+            'statsData' => $this->statsData(),
+            'tableData' => $this->tableData($request, $export),
+        ]);
     }
 
     public function sectionStats(): View
     {
-        $stats = CacheVersion::remember('admin.blockchain-ledger', 'admin.blockchain-ledger.stats', 60, function (): array {
+        return view('admin.blockchain-ledger.partials.stats', $this->statsData());
+    }
+
+    private function statsData(): array
+    {
+        return CacheVersion::remember('admin.blockchain-ledger', 'admin.blockchain-ledger.stats', 60, function (): array {
             $toDate = fn ($value) => $value ? Carbon::parse($value) : null;
             $state = BlockchainRecord::STATE_SQL;
             $aggregate = BlockchainRecord::query()
@@ -65,11 +78,14 @@ class BlockchainLedgerController extends Controller
                 'waitingLatest' => $toDate($aggregate->waiting_latest),
             ];
         });
-
-        return view('admin.blockchain-ledger.partials.stats', $stats);
     }
 
     public function sectionTable(Request $request, BlockchainLedgerExport $export): View
+    {
+        return view('admin.blockchain-ledger.partials.table', $this->tableData($request, $export));
+    }
+
+    private function tableData(Request $request, BlockchainLedgerExport $export): array
     {
         $perPage = min(max($request->integer('per_page', 10), 5), 50);
 
@@ -82,11 +98,11 @@ class BlockchainLedgerController extends Controller
             ->paginate($perPage)
             ->appends($request->except('search'));
 
-        return view('admin.blockchain-ledger.partials.table', [
+        return [
             'records' => $records,
             'statuses' => self::STATUSES,
             'status' => $status,
             'total' => BlockchainRecord::count(),
-        ]);
+        ];
     }
 }

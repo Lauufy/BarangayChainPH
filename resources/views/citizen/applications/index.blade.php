@@ -26,7 +26,19 @@
                 requests in one place.</p>
         </header>
 
-        <x-lazy :url="route('citizen.applications.sections.table')" trigger="visible" skeleton="table" :rows="10" :cols="5" scope="citizen-applications" />
+        @if ($fullPage)
+            @include('citizen.applications.partials.table')
+        @else
+            <x-lazy
+                :url="route('citizen.applications.sections.table', request()->query())"
+                :fallback-url="route('citizen.applications', array_merge(request()->query(), ['full' => 1]))"
+                trigger="visible"
+                skeleton="table"
+                :rows="10"
+                :cols="5"
+                scope="citizen-applications"
+            />
+        @endif
     </div>
 
     {{-- ============================================================ --}}

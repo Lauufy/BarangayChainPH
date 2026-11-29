@@ -17,6 +17,9 @@
                 <form method="GET" action="{{ route('admin.audit-logs.index') }}"
                     class="absolute right-0 z-30 mt-2 w-72 space-y-3 rounded-md border border-slate-200 bg-white p-4 text-left shadow-lg dark:border-slate-700 dark:bg-slate-900">
                     <input type="hidden" name="per_page" value="{{ request('per_page') }}">
+                    @if (request()->boolean('full'))
+                        <input type="hidden" name="full" value="1">
+                    @endif
                     <div>
                         <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300" for="f-user">User ID</label>
                         <input id="f-user" name="user_id" type="number" min="1" value="{{ $userFilter }}" class="block h-9 w-full rounded-sm border border-slate-300 bg-white px-2.5 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
@@ -64,6 +67,12 @@
                             class="cursor-pointer text-sm font-medium text-blue-600 underline-offset-2 hover:underline">
                             View changes
                         </button>
+                        <noscript>
+                            <details>
+                                <summary class="cursor-pointer text-sm font-medium text-blue-600 underline-offset-2 hover:underline">View changes</summary>
+                                <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ $log['changes'] }}</p>
+                            </details>
+                        </noscript>
                     @endif
                 </td>
                 <td data-date data-label="Date & time" class="whitespace-nowrap text-slate-500 dark:text-slate-400">{{ $log['date'] }}</td>

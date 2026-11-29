@@ -96,7 +96,7 @@ class UserController extends Controller
             'updated' => ['Last Updated', null],
         ];
 
-        return view('admin.users.index', compact(
+        $viewData = compact(
             'status',
             'createFailed',
             'reopenId',
@@ -112,7 +112,17 @@ class UserController extends Controller
             'statusVariants',
             'employmentTypes',
             'detailFields',
-        ));
+        );
+
+        if (! $request->boolean('full')) {
+            return view('admin.users.index', $viewData + ['fullPage' => false]);
+        }
+
+        return view('admin.users.index', $viewData + [
+            'fullPage' => true,
+            'statsData' => $this->statsData(),
+            'tableData' => $this->tableData($request),
+        ]);
     }
 
     public function employeeIdSuggestion(): JsonResponse
@@ -122,7 +132,12 @@ class UserController extends Controller
 
     public function sectionStats(): View
     {
-        $stats = CacheVersion::remember('admin.users', 'admin.users.stats', 60, function (): array {
+        return view('admin.users.partials.stats', $this->statsData());
+    }
+
+    private function statsData(): array
+    {
+        return CacheVersion::remember('admin.users', 'admin.users.stats', 60, function (): array {
             $roleStats = User::query()
                 ->selectRaw('role, count(*) as total, max(created_at) as last_created')
                 ->groupBy('role')
@@ -143,11 +158,14 @@ class UserController extends Controller
                 ],
             ];
         });
-
-        return view('admin.users.partials.stats', $stats);
     }
 
     public function sectionTable(Request $request): View
+    {
+        return view('admin.users.partials.table', $this->tableData($request));
+    }
+
+    private function tableData(Request $request): array
     {
         $view = $this->usersExport->tab($request);
         $status = $request->query('users_status');
@@ -161,6 +179,9 @@ class UserController extends Controller
             default => 'all_page',
         };
         $directoryQuery = array_filter(['users_tab' => $view, 'users_status' => $status, 'per_page' => $perPage]);
+        if ($request->boolean('full')) {
+            $directoryQuery['full'] = 1;
+        }
         $paginator = $this->usersExport->query($request)->paginate($perPage, ['*'], $pageName)->appends($directoryQuery);
 
         $detailFields = [
@@ -231,7 +252,7 @@ class UserController extends Controller
             ]];
         });
 
-        return view('admin.users.partials.table', [
+        return [
             'paginator' => $paginator,
             'detailFields' => $detailFields,
             'userRecords' => $userRecords,
@@ -239,7 +260,7 @@ class UserController extends Controller
             'statusVariants' => self::STATUS_VARIANTS,
             'view' => $view,
             'status' => $status,
-        ]);
+        ];
     }
 
     public function store(Request $request): RedirectResponse

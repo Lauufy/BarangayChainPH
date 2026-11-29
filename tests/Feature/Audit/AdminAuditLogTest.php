@@ -77,6 +77,38 @@ class AdminAuditLogTest extends TestCase
             ->assertSee('Next page', false);
     }
 
+    public function test_audit_log_full_page_fallback_renders_records_and_preserves_pagination(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        foreach (range(0, 10) as $index) {
+            AuditLog::create([
+                'user_id' => $admin->id,
+                'user_role' => 'admin',
+                'action' => 'status_changed',
+                'subject_type' => ServiceRequest::class,
+                'subject_id' => (string) (200 + $index),
+                'old_values' => ['status' => 'pending'],
+                'new_values' => ['status' => 'processing'],
+                'created_at' => now()->subMinutes($index),
+            ]);
+        }
+
+        $this->actingAs($admin)
+            ->get(route('admin.audit-logs.index', ['full' => 1, 'per_page' => 10]))
+            ->assertOk()
+            ->assertSee('Audit Logs')
+            ->assertSee('User')
+            ->assertSee('full=1')
+            ->assertSee('page=2')
+            ->assertSee('<noscript>', false)
+            ->assertDontSee('data-lazy-section', false);
+
+        $this->get(route('admin.audit-logs.index', ['full' => 1, 'per_page' => 10, 'page' => 2]))
+            ->assertOk()
+            ->assertDontSee('data-lazy-section', false);
+    }
+
     /** Check issued document records use the same audit observer. */
     public function test_issued_document_creation_is_recorded(): void
     {

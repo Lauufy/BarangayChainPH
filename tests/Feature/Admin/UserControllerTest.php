@@ -140,6 +140,25 @@ class UserControllerTest extends TestCase
             ->assertViewHas('paginator', fn ($paginator): bool => $paginator->getPageName() === 'citizen_page');
     }
 
+    public function test_users_full_page_fallback_renders_sections_and_preserves_fallback_pagination(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        User::factory()->count(11)->create(['role' => 'citizen']);
+
+        $this->actingAs($admin)
+            ->get(route('admin.users.index', ['full' => 1, 'per_page' => 5]))
+            ->assertOk()
+            ->assertSee('Total Accounts')
+            ->assertSee('Account')
+            ->assertSee('full=1')
+            ->assertSee('all_page=2')
+            ->assertDontSee('data-lazy-section', false);
+
+        $this->get(route('admin.users.index', ['full' => 1, 'per_page' => 5, 'all_page' => 2]))
+            ->assertOk()
+            ->assertDontSee('data-lazy-section', false);
+    }
+
     public function test_employee_id_suggestion_starts_at_one_and_requires_add_permission(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

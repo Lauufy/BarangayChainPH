@@ -37,6 +37,17 @@
         <x-admin.page-header title="Notifications"
             text="Reviews, approvals, credit warnings and announcements. Older than 12 months are removed automatically." />
 
-        <x-lazy :url="route('admin.notifications.sections.list', request()->query())" trigger="visible" skeleton="text" :rows="8" scope="notifications" />
+        @if ($fullPage)
+            @include('admin.notifications.partials.list', $listData)
+        @else
+            <x-lazy
+                :url="route('admin.notifications.sections.list', request()->query())"
+                :fallback-url="route('admin.notifications.index', array_merge(request()->query(), ['full' => 1]))"
+                trigger="visible"
+                skeleton="text"
+                :rows="8"
+                scope="notifications"
+            />
+        @endif
     </div>
 @endsection

@@ -4,11 +4,12 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Services\DashboardDataService;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
-    public function index(): View
+    public function index(Request $request, DashboardDataService $dashboard): View
     {
         $user = auth()->user();
         $isAdmin = $user->isAdmin();
@@ -24,7 +25,7 @@ class DashboardController extends Controller
             ['admin.reports.index', 'Reports & Analytics', $can('reports.view')],
         ])->filter(fn (array $shortcut): bool => $shortcut[2]);
 
-        return view('admin.dashboard.index', [
+        $viewData = [
             'user' => $user,
             'isAdmin' => $isAdmin,
             'can' => $can,
@@ -39,6 +40,23 @@ class DashboardController extends Controller
             'miniCard' => 'rounded-xl bg-(--gray-50) p-4 dark:bg-(--gray-900)',
             'miniTitle' => 'text-sm text-(--gray-600) dark:text-(--gray-300)',
             'miniNumber' => 'mt-1 text-2xl font-bold tabular-nums text-(--gray-900) dark:text-(--gray-50)',
+        ];
+
+        if (! $request->boolean('full')) {
+            return view('admin.dashboard.index', $viewData + ['fullPage' => false]);
+        }
+
+        $charts = $dashboard->charts();
+
+        return view('admin.dashboard.index', $viewData + [
+            'fullPage' => true,
+            'stats' => $dashboard->stats(),
+            'workload' => $dashboard->workload($user),
+            'participation' => $charts['participation'],
+            'participationTotal' => array_sum($charts['participation']['values']),
+            'requestStatus' => $charts['request_status'],
+            'requestStatusTotal' => array_sum($charts['request_status']),
+            'recentPermits' => $dashboard->recentPermits($user),
         ]);
     }
 

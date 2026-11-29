@@ -51,4 +51,23 @@ class CitizenDashboardTest extends TestCase
             ->assertSee('No applications yet')
             ->assertSee('Request a document to get started');
     }
+
+    public function test_dashboard_full_page_fallback_renders_only_the_citizens_recent_requests(): void
+    {
+        $citizen = User::factory()->create(['role' => 'citizen']);
+        $otherCitizen = User::factory()->create(['role' => 'citizen']);
+        ServiceRequest::factory()->for($citizen)->create([
+            'reference_number' => 'OWN-FALLBACK-0001',
+        ]);
+        ServiceRequest::factory()->for($otherCitizen)->create([
+            'reference_number' => 'OTHER-FALLBACK-0002',
+        ]);
+
+        $this->actingAs($citizen)
+            ->get(route('citizen.dashboard', ['full' => 1]))
+            ->assertOk()
+            ->assertSee('OWN-FALLBACK-0001')
+            ->assertDontSee('OTHER-FALLBACK-0002')
+            ->assertDontSee('data-lazy-section', false);
+    }
 }

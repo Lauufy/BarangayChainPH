@@ -1,4 +1,4 @@
-<x-tables.card :searchable="false" :per-page-options="[]">
+<x-tables.card :paginator="$documents" :searchable="false" :per-page-options="[]">
     <x-tables.table :heads="['Reference','Document','Approved',['label'=>'Actions','align'=>'center']]"
         :empty="$documents->isEmpty()" message="No documents to show. Approved documents will appear here once your service request has been reviewed.">
         @foreach ($documents as $document)

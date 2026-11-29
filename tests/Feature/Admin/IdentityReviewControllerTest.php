@@ -16,6 +16,29 @@ class IdentityReviewControllerTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_identity_review_full_page_fallback_renders_sections_and_pagination(): void
+    {
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => ['identity.review'],
+        ]);
+        $citizen = User::factory()->create(['role' => 'citizen']);
+        IdentityVerification::factory()->count(11)->for($citizen)->create();
+
+        $this->actingAs($staff)
+            ->get(route('admin.identity-verification.index', ['full' => 1, 'per_page' => 10]))
+            ->assertOk()
+            ->assertSee('Pending Reviews')
+            ->assertSee('Citizen')
+            ->assertSee('full=1')
+            ->assertSee('page=2')
+            ->assertDontSee('data-lazy-section', false);
+
+        $this->get(route('admin.identity-verification.index', ['full' => 1, 'per_page' => 10, 'page' => 2]))
+            ->assertOk()
+            ->assertDontSee('data-lazy-section', false);
+    }
+
     public function test_view_only_staff_can_review_but_cannot_render_identity_action_controls(): void
     {
         $staff = User::factory()->create([

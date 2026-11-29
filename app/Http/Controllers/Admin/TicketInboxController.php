@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ContactMessage;
 use App\Models\Ticket;
 use App\Services\PostTicketMessage;
+use App\Support\ConversationPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,7 +34,7 @@ class TicketInboxController extends Controller
     {
         return view('admin.tickets.show', [
             'ticket' => $ticket->load(['serviceRequest', 'user']),
-            'messages' => $ticket->messages()->with('user')->oldest()->orderBy('id')->get(),
+            'messages' => ConversationPaginator::paginate($ticket->messages(), ['user']),
             'tickets' => Ticket::with(['serviceRequest', 'user', 'latestMessage'])
                 ->withMax('messages', 'created_at')
                 ->orderByDesc('messages_max_created_at')

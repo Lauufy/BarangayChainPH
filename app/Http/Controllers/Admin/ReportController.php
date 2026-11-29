@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ReportFilterRequest;
+use App\Models\User;
 use App\Services\InsightService;
 use App\Services\ReportDataService;
 use App\Services\ReportService;
@@ -14,7 +15,9 @@ class ReportController extends Controller
 {
     public function index(
         ReportFilterRequest $request,
-        ReportService $reports
+        ReportService $reports,
+        ReportDataService $reportData,
+        InsightService $insights
     ): View {
         $filters = $request->filters();
         $user = $request->user();
@@ -28,11 +31,27 @@ class ReportController extends Controller
             ]);
         }
 
-        return view('admin.reports.index', [
+        $viewData = [
             ...$this->reportPageStyles(),
             'filters' => $filters,
             'exportQuery' => $this->exportQuery($filters),
             'isStaff' => false,
+        ];
+
+        if (! $request->boolean('full')) {
+            return view('admin.reports.index', $viewData + ['fullPage' => false]);
+        }
+
+        $tab = $request->query('tab');
+        $activeTab = is_string($tab) && in_array($tab, ['requests', 'citizens', 'verification', 'staff'], true)
+            ? $tab
+            : 'requests';
+
+        return view('admin.reports.index', $viewData + [
+            'fullPage' => true,
+            'activeTab' => $activeTab,
+            'pulseData' => $this->pulseData($filters, $user->role, $reportData, $insights) + ['fullPage' => true],
+            'activeTabData' => $this->tabData($activeTab, $filters, $user, $reportData),
         ]);
     }
 
@@ -43,23 +62,12 @@ class ReportController extends Controller
     ): View {
         abort_unless($request->user()?->isAdmin(), 403);
 
-        $filters = $request->filters();
-        $pulse = Cache::remember(
-            $this->reportCacheKey('pulse', $filters, $request->user()->role),
-            now()->addSeconds(60),
-            fn (): array => $reportData->pulse($filters)
-        );
-        $insightItems = Cache::remember(
-            $this->reportCacheKey('insights', $filters, $request->user()->role),
-            now()->addSeconds(60),
-            fn (): array => $insights->insights($filters)
-        );
-
-        return view('admin.reports.partials.pulse', [
-            ...$this->reportPageStyles(),
-            'pulse' => $pulse,
-            'insights' => $insightItems,
-        ]);
+        return view('admin.reports.partials.pulse', $this->pulseData(
+            $request->filters(),
+            $request->user()->role,
+            $reportData,
+            $insights
+        ));
     }
 
     public function tab(ReportFilterRequest $request, ReportDataService $reportData): View
@@ -70,7 +78,44 @@ class ReportController extends Controller
         $tab = $request->route('tab');
         abort_unless(in_array($tab, ['requests', 'citizens', 'verification', 'staff'], true), 404);
 
-        $filters = $request->filters();
+        return view("admin.reports.tabs.{$tab}", $this->tabData($tab, $request->filters(), $user, $reportData));
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    private function pulseData(
+        array $filters,
+        string $role,
+        ReportDataService $reportData,
+        InsightService $insights
+    ): array {
+        return [
+            ...$this->reportPageStyles(),
+            'pulse' => Cache::remember(
+                $this->reportCacheKey('pulse', $filters, $role),
+                now()->addSeconds(60),
+                fn (): array => $reportData->pulse($filters)
+            ),
+            'insights' => Cache::remember(
+                $this->reportCacheKey('insights', $filters, $role),
+                now()->addSeconds(60),
+                fn (): array => $insights->insights($filters)
+            ),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    private function tabData(
+        string $tab,
+        array $filters,
+        User $user,
+        ReportDataService $reportData
+    ): array {
         $data = Cache::remember(
             $this->reportCacheKey("tab:{$tab}", $filters, $user->role),
             now()->addSeconds(60),
@@ -81,16 +126,13 @@ class ReportController extends Controller
                 'staff' => $reportData->staffTab($filters),
             }
         );
-        $presentation = $tab === 'requests'
-            ? $this->reportPagePresentation($data, $filters)
-            : [];
 
-        return view("admin.reports.tabs.{$tab}", [
+        return [
             ...$this->reportPageStyles(),
             ...$data,
-            ...$presentation,
+            ...($tab === 'requests' ? $this->reportPagePresentation($data, $filters) : []),
             'filters' => $filters,
-        ]);
+        ];
     }
 
     /**

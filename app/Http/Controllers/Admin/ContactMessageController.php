@@ -6,6 +6,7 @@ use App\Exports\TicketsExport;
 use App\Http\Controllers\Controller;
 use App\Mail\ContactMessageReplyMail;
 use App\Models\ContactMessage;
+use App\Support\ConversationPaginator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -28,13 +29,16 @@ class ContactMessageController extends Controller
         $onInquiries = $request->query('communications_tab') === 'inquiries';
         $search = trim((string) $request->query('search', ''));
         $paginationQuery = $request->except(['page', 'communications_page']);
+        $paginationPath = $request->boolean('full')
+            ? route('admin.contact-messages.sections.table')
+            : route('admin.contact-messages.index');
 
         if (! $onInquiries) {
             unset($paginationQuery['search']);
 
             $tickets = $export->query($request)
                 ->paginate($perPage)
-                ->setPath(route('admin.contact-messages.index'))
+                ->setPath($paginationPath)
                 ->appends($paginationQuery);
 
             $contactMessages = null;
@@ -55,22 +59,32 @@ class ContactMessageController extends Controller
                 })
                 ->latest('updated_at')
                 ->paginate($perPage, ['*'], 'communications_page')
-                ->setPath(route('admin.contact-messages.index'))
+                ->setPath($paginationPath)
                 ->appends($paginationQuery);
         }
 
-        return view('admin.tickets.partials.table', [
+        $tableData = [
             'tickets' => $tickets,
             'contactMessages' => $contactMessages,
             'activeCommunication' => $onInquiries ? 'inquiries' : 'tickets',
             'showingTickets' => ! $onInquiries,
-        ]);
+        ];
+
+        if ($request->boolean('full')) {
+            return view('admin.tickets.index', $tableData + ['fullTable' => true]);
+        }
+
+        return view('admin.tickets.partials.table', $tableData);
     }
 
     public function show(ContactMessage $contactMessage): View
     {
+        $replies = ConversationPaginator::paginate($contactMessage->replies(), ['user']);
+        $contactMessage->setAttribute('replies_count', $replies->total());
+
         return view('admin.contact-messages.show', [
-            'contactMessage' => $contactMessage->load('replies.user'),
+            'contactMessage' => $contactMessage,
+            'replies' => $replies,
         ]);
     }
 
