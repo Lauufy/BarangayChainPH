@@ -38,7 +38,8 @@
     <div class="admin-module space-y-5">
         <x-admin.page-header title="Access Management" text="Manage employee and citizen accounts."
             :export-url="route('admin.exports.show', ['module' => 'users', 'format' => 'csv', 'users_tab' => $view, 'users_status' => $status])">
-            <button type="button" aria-haspopup="dialog" aria-controls="createUserModal"
+            @if (auth()->user()->hasPermission('users.add'))
+<button type="button" aria-haspopup="dialog" aria-controls="createUserModal"
                 onclick="const modal = document.getElementById('createUserModal'); modal.classList.remove('hidden'); modal.classList.add('flex')"
                 class="inline-flex h-10 items-center gap-2 rounded-lg bg-(--blue-600) px-4 text-sm font-semibold text-(--white) hover:bg-(--blue-700) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--blue-500)">
                 <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -46,6 +47,7 @@
                 </svg>
                 New User
             </button>
+@endif
         </x-admin.page-header>
 
         {{-- Summary --}}
@@ -104,9 +106,17 @@
         </script>
 
         @include('admin.users.view-user')
-        @include('admin.users.edit-user')
-        @include('admin.users.status-user')
-        @include('admin.users.permissions-user')
-        @include('admin.users.create-user')
+        @if (auth()->user()->hasPermission('users.update'))
+            @include('admin.users.edit-user')
+        @endif
+        @if (auth()->user()->hasPermission('users.change-status'))
+            @include('admin.users.status-user')
+        @endif
+        @if (auth()->user()->hasPermission('users.manage-permissions'))
+            @include('admin.users.permissions-user')
+        @endif
+        @if (auth()->user()->hasPermission('users.add'))
+            @include('admin.users.create-user')
+        @endif
     </div>
 @endsection

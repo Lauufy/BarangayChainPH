@@ -79,6 +79,12 @@ class User extends Authenticatable implements MustVerifyEmail
             return true;
         }
 
+        foreach (config('permissions.actions') as $module => $actions) {
+            if (isset($actions[$permission]) && ! in_array($module, $this->permissions ?? [], true)) {
+                return false;
+            }
+        }
+
         return $this->isStaff() && in_array($permission, $this->permissions ?? [], true);
     }
 

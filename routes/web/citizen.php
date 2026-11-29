@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Citizen\DashboardController as CitizenDashboardController;
+use App\Http\Controllers\Citizen\HelpArticleController;
 use App\Http\Controllers\Citizen\IdentityVerificationController;
 use App\Http\Controllers\Citizen\NotificationController;
 use App\Http\Controllers\Citizen\PrivacyRequestController;
@@ -9,7 +10,6 @@ use App\Http\Controllers\Citizen\ServiceApplicationController;
 use App\Http\Controllers\Citizen\ServiceRequestController;
 use App\Http\Controllers\Citizen\TicketController;
 use App\Http\Controllers\Shared\PermitResubmissionController;
-use App\Http\Controllers\Citizen\HelpArticleController;
 use Illuminate\Support\Facades\Route;
 
 // ===== Citizen routes (logged-in citizens only) =====
@@ -83,6 +83,8 @@ Route::middleware(['auth', 'nocache', 'role:citizen'])
 
         // Identity verification steps.
         Route::controller(IdentityVerificationController::class)->group(function () {
+            Route::post('/identity-verification/{verification}/resubmit', 'resubmit')
+                ->middleware('throttle:6,1')->name('identity-verification.resubmit');
             // Show the identity verification page.
             Route::get('/identity-verification', 'show')->name('identity-verification');
             // Keep the personal details step in the session.

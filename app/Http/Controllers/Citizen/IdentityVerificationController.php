@@ -67,6 +67,9 @@ class IdentityVerificationController extends Controller
         }
 
         $status = $user->identityStatus();
+        if ($status === IdentityVerification::RESUBMISSION_REQUIRED) {
+            return view('citizen.identity-verifications.resubmit', ['verification' => $user->latestIdentityVerification]);
+        }
         $formDetails = $draft['details'] ?? $this->detailsFromProfile($user, $profile);
         $hasCompleteDetails = $this->hasCompleteDetails($formDetails)
             || ($profile?->hasCompleteDetails() ?? false);
@@ -83,7 +86,7 @@ class IdentityVerificationController extends Controller
 
         $verification = $this->draftFor($user);
 
-        if (! $verification && in_array($status, [IdentityVerification::PENDING, IdentityVerification::VERIFIED], true)) {
+        if (! $verification && in_array($status, [IdentityVerification::PENDING, IdentityVerification::RESUBMISSION_REQUIRED, IdentityVerification::VERIFIED], true)) {
             $verification = $user->latestIdentityVerification;
         }
 
@@ -496,6 +499,52 @@ class IdentityVerificationController extends Controller
     }
 
     // Redirect a staged file through a short-lived URL for the current user's session.
+    public function resubmit(Request $request, IdentityVerification $verification): RedirectResponse
+    {
+        abort_unless($verification->user_id == $request->user()->id, 403);
+        $stored = [];
+        try {
+            DB::transaction(function () use ($request, $verification, &$stored) {
+                $locked = IdentityVerification::lockForUpdate()->findOrFail($verification->id);
+                abort_unless($locked->status === IdentityVerification::RESUBMISSION_REQUIRED, 409);
+                $history = $locked->revision_history;
+                $index = array_key_last($history);
+                $items = $history[$index]['items'];
+                $rules = ['files' => ['required', 'array:'.implode(',', $items)]];
+                foreach ($items as $key) {
+                    $rules['files.'.$key] = ['required', 'file', $key === 'selfie_path' ? 'mimes:jpg,jpeg,png' : 'mimes:jpg,jpeg,png,pdf', 'max:5120'];
+                }
+                $request->validate($rules);
+                foreach ($items as $key) {
+                    $folder = $key === 'selfie_path' ? 'identity-selfies' : 'identity-documents';
+                    $path = $request->file('files.'.$key)->store($folder.'/'.$locked->user_id, 'supabase');
+                    if (! $path) {
+                        throw new \RuntimeException('The replacement file could not be stored.');
+                    }
+                    $stored[] = $path;
+                    if ($locked->{$key}) {
+                        $history[$index]['previous_files'][$key] = $locked->{$key};
+                    }
+                    $locked->{$key} = $path;
+                }
+                $history[$index]['resubmitted_at'] = now()->toISOString();
+                $locked->revision_history = $history;
+                $locked->status = IdentityVerification::PENDING;
+                $locked->ocr_status = $locked->ocr_processed_at = $locked->ocr_flags = null;
+                if (in_array('selfie_path', $items, true)) {
+                    $locked->selfie_source = 'upload';
+                }
+                $locked->save();
+            });
+        } catch (\Throwable $exception) {
+            $this->discardFiles($stored);
+            throw $exception;
+        }
+        $this->queueOcrCheck($verification->refresh());
+
+        return back()->with('success', 'Replacement evidence submitted for review.');
+    }
+
     public function stagedFile(Request $request, string $type): RedirectResponse
     {
         $key = match ($type) {
@@ -556,7 +605,7 @@ class IdentityVerificationController extends Controller
     private function hasActiveVerification(User $user): bool
     {
         return $user->identityVerifications()
-            ->whereIn('status', [IdentityVerification::PENDING, IdentityVerification::VERIFIED])
+            ->whereIn('status', [IdentityVerification::PENDING, IdentityVerification::RESUBMISSION_REQUIRED, IdentityVerification::VERIFIED])
             ->exists();
     }
 

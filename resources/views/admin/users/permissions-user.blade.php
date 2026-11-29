@@ -33,8 +33,7 @@
                     <path d="M12 11v5M12 8h.01" />
                 </svg>
                 <p class="text-sm leading-relaxed text-(--gray-700) dark:text-(--gray-200)">
-                    Dashboard, My Profile and Notifications are always available. Users &amp; Roles is for
-                    administrators only.
+                    Dashboard, My Profile and Notifications are always available. Enable View to select actions in a module.
                 </p>
             </div>
 
@@ -54,21 +53,22 @@
 
             <div class="grid gap-3 sm:grid-cols-2">
                 @foreach ($permissionList as $key => $label)
-                    <label
-                        class="group flex cursor-pointer items-center gap-3 rounded-md border border-(--gray-200) bg-(--white) px-4 py-3 text-sm font-medium text-(--gray-700) transition hover:border-(--gray-300) has-checked:border-(--celadon-600) has-checked:bg-(--celadon-500)/10 has-checked:text-(--gray-900) dark:border-white/15 dark:bg-white/5 dark:text-(--gray-200) dark:hover:border-white/30 dark:has-checked:border-(--celadon-500) dark:has-checked:bg-(--celadon-500)/10 dark:has-checked:text-(--off-white)">
-                        <input type="checkbox" name="permissions[]" value="{{ $key }}" data-pm-box
-                            @checked(in_array($key, $oldPermissions, true)) class="peer sr-only">
-
-                        <span
-                            class="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-(--gray-300) bg-(--white) text-transparent transition peer-checked:border-(--celadon-600) peer-checked:bg-(--celadon-600) peer-focus-visible:ring-2 peer-focus-visible:ring-(--celadon-600) peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-white peer-checked:text-white dark:border-white/25 dark:bg-(--blue-850) dark:peer-checked:border-(--celadon-500) dark:peer-checked:bg-(--celadon-500) dark:peer-focus-visible:ring-(--celadon-500) dark:peer-focus-visible:ring-offset-(--blue-850) dark:peer-checked:text-(--blue-850)">
-                            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="m5 12 5 5L20 7" />
-                            </svg>
-                        </span>
-
-                        {{ $label }}
-                    </label>
+                    <fieldset class="rounded-md border p-3 space-y-2">
+                        <legend class="px-1 font-semibold">{{ $label }}</legend>
+                        <label class="block">
+                            <input type="checkbox" name="permissions[]" value="{{ $key }}" data-pm-box
+                                @disabled(!auth()->user()->hasPermission($key)) @checked(in_array($key, $oldPermissions, true))>
+                            View
+                        </label>
+                        @foreach (config('permissions.actions')[$key] ?? [] as $action => $name)
+                            <label class="block pl-5">
+                                <input type="checkbox" name="permissions[]" value="{{ $action }}" data-pm-box
+                                    data-parent="{{ $key }}" data-assignable="{{ (int) auth()->user()->hasPermission($action) }}"
+                                    @checked(in_array($action, $oldPermissions, true))>
+                                {{ $name }}
+                            </label>
+                        @endforeach
+                    </fieldset>
                 @endforeach
             </div>
         </div>
@@ -98,6 +98,11 @@
 
         function updateCount() {
             const all = boxes();
+            for (const box of all.filter(b => b.dataset.parent)) {
+                const parent = all.find(b => b.value === box.dataset.parent);
+                box.disabled = !parent.checked || box.dataset.assignable !== '1';
+                if (!parent.checked) box.checked = false;
+            }
             $('permissionsCount').textContent = `${all.filter((b) => b.checked).length} of ${all.length} selected`;
         }
 
@@ -146,11 +151,11 @@
             if (e.target.matches('[data-pm-box]')) updateCount();
         });
         $('permissionsAll').addEventListener('click', () => {
-            boxes().forEach((b) => b.checked = true);
+            boxes().filter(b => !b.disabled || b.dataset.assignable === "1").forEach(b => b.checked = true);
             updateCount();
         });
         $('permissionsNone').addEventListener('click', () => {
-            boxes().forEach((b) => b.checked = false);
+            boxes().filter(b => !b.disabled).forEach(b => b.checked = false);
             updateCount();
         });
 

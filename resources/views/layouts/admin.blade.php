@@ -179,7 +179,7 @@
                 </div>
 
                 {{-- Management --}}
-                @if (auth()->user()->isAdmin() ||
+                @if (auth()->user()->hasPermission('users.view') ||
                         auth()->user()->hasPermission('identity.review') ||
                         auth()->user()->hasPermission('permits.review'))
                     <div>
@@ -187,7 +187,7 @@
                             class="sb-section-label mb-2 px-3 text-[11px] font-medium uppercase tracking-wider text-[#8b93b8]">
                             Management</p>
                         <div class="space-y-0.5">
-                            @if (auth()->user()->isAdmin())
+                            @if (auth()->user()->hasPermission('users.view'))
                                 <x-admin.nav-link href="/admin/users" match="admin/users*">
                                     <x-slot:icon><circle cx="9" cy="8" r="4"/><path d="M2 20a7 7 0 0 1 14 0z"/><circle cx="17" cy="9" r="3"/><path d="M17.5 14a4.5 4.5 0 0 1 4.5 4.5V20h-4.2a8.6 8.6 0 0 0-2-5 4.6 4.6 0 0 1 1.7-1z"/></x-slot:icon>
                                     Users & Roles

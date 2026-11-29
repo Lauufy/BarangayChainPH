@@ -23,7 +23,7 @@ class PermitBlockchainDispatchTest extends TestCase
 
         $staff = User::factory()->create([
             'role' => 'staff',
-            'permissions' => ['permits.review'],
+            'permissions' => ['permits.review', 'permits.approve', 'permits.reissue'],
         ]);
         $citizen = User::factory()->create([
             'role' => 'citizen',
@@ -91,7 +91,7 @@ class PermitBlockchainDispatchTest extends TestCase
 
         $staff = User::factory()->create([
             'role' => 'staff',
-            'permissions' => ['permits.review'],
+            'permissions' => ['permits.review', 'permits.approve'],
         ]);
         $citizen = User::factory()->create([
             'role' => 'citizen',
@@ -181,7 +181,7 @@ class PermitBlockchainDispatchTest extends TestCase
 
         $staff = User::factory()->create([
             'role' => 'staff',
-            'permissions' => ['permits.review'],
+            'permissions' => ['permits.review', 'permits.approve'],
         ]);
         $citizen = User::factory()->create([
             'role' => 'citizen',

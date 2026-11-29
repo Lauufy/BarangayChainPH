@@ -13,8 +13,10 @@ use Endroid\QrCode\Builder\Builder;
 use Endroid\QrCode\Writer\PngWriter;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /** Covers certificate issuance, PDF delivery, and verification integration. */
@@ -136,6 +138,88 @@ class PermitWorkflowTest extends TestCase
             ->assertContent($pdfContent);
         $this->assertNotNull($document->qr_code_generated_at);
         $this->assertNull($document->revoked_at);
+    }
+
+    public function test_staff_prints_valid_issued_pdf_without_consuming_the_citizens_print_allowance(): void
+    {
+        Storage::fake('supabase');
+
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => ['permits.review', 'permits.print'],
+        ]);
+        $citizen = User::factory()->create(['role' => 'citizen']);
+        $approvedAt = now()->subDay();
+        $application = ServiceRequest::factory()->for($citizen, 'user')->create([
+            'status' => ServiceRequest::APPROVED,
+            'permit_number' => 'PERMIT-STAFF-PRINT',
+            'approved_at' => $approvedAt,
+            'print_count' => 2,
+            'print_limit' => 2,
+        ]);
+        $fileContents = '%PDF-staff-print';
+        $filePath = 'issued-documents/staff-print.pdf';
+        Storage::disk('supabase')->put($filePath, $fileContents);
+        $issuedAt = now()->subDay();
+        $expiresAt = now()->addYear();
+        $document = $application->issuedDocuments()->create([
+            'document_uuid' => (string) Str::uuid(),
+            'document_number' => 'PERMIT-STAFF-PRINT',
+            'version' => 1,
+            'disk' => 'supabase',
+            'file_path' => $filePath,
+            'file_hash' => hash('sha256', $fileContents),
+            'issued_at' => $issuedAt,
+            'expires_at' => $expiresAt,
+            'qr_code_generated_at' => $issuedAt,
+        ]);
+        $document->blockchainRecord()->create([
+            'recorded_at' => $issuedAt,
+            'tx_hash' => '0x'.str_repeat('a', 64),
+        ]);
+        $requestBefore = (array) DB::table('service_requests')
+            ->where('id', $application->id)
+            ->first(['status', 'permit_number', 'approved_at', 'print_count', 'print_limit']);
+        $documentBefore = (array) DB::table('issued_documents')
+            ->where('id', $document->id)
+            ->first(['version', 'file_path', 'file_hash', 'issued_at', 'expires_at', 'qr_code_generated_at', 'revoked_at']);
+
+        $this->actingAs($staff)
+            ->post(route('admin.permits.print', $application))
+            ->assertDownload('PERMIT-STAFF-PRINT.pdf')
+            ->assertContent($fileContents);
+
+        $this->assertSame($requestBefore, (array) DB::table('service_requests')
+            ->where('id', $application->id)
+            ->first(['status', 'permit_number', 'approved_at', 'print_count', 'print_limit']));
+        $this->assertSame($documentBefore, (array) DB::table('issued_documents')
+            ->where('id', $document->id)
+            ->first(['version', 'file_path', 'file_hash', 'issued_at', 'expires_at', 'qr_code_generated_at', 'revoked_at']));
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'document_pdf_released',
+            'subject_type' => ServiceRequest::class,
+            'subject_id' => (string) $application->id,
+        ]);
+    }
+
+    public function test_print_limit_action_does_not_grant_official_print_access(): void
+    {
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => ['permits.review', 'permits.print-limit'],
+        ]);
+        $application = ServiceRequest::factory()->create([
+            'status' => ServiceRequest::APPROVED,
+            'print_count' => 1,
+            'print_limit' => 2,
+        ]);
+
+        $this->actingAs($staff)
+            ->patch(route('admin.permits.print-limit.update', $application), ['print_limit' => 4])
+            ->assertRedirect(route('admin.permits.show', $application))
+            ->assertSessionHas('success', 'The permit print limit was updated.');
+        $this->assertSame(4, $application->fresh()->print_limit);
+        $this->post(route('admin.permits.print', $application))->assertForbidden();
     }
 
     public function test_printing_a_legacy_document_without_a_qr_does_not_regenerate_it(): void

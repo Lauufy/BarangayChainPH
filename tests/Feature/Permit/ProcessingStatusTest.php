@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
-/** Opening a pending request moves it to "processing", and processing requests can still be decided. */
+/** Action-capable reviewers can process pending requests, while view-only reviewers remain read-only. */
 class ProcessingStatusTest extends TestCase
 {
     use RefreshDatabase;
@@ -94,7 +94,7 @@ class ProcessingStatusTest extends TestCase
             ]);
     }
 
-    public function test_a_processing_request_can_be_rejected(): void
+    public function test_staff_with_reject_permission_can_reject_a_processing_request(): void
     {
         $application = $this->makeRequest(ServiceRequest::PROCESSING);
         $citizen = $application->user;
@@ -102,15 +102,18 @@ class ProcessingStatusTest extends TestCase
             ->getJson(route('sync.version', ['scope' => 'citizen']))
             ->assertOk()
             ->json('version');
-        $admin = $this->admin();
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => ['permits.review', 'permits.reject'],
+        ]);
         Notification::fake();
 
-        $this->actingAs($admin)
+        $this->actingAs($staff)
             ->post(route('admin.permits.reject', $application), ['rejection_reason' => 'Documents are unreadable.'])
             ->assertRedirect();
 
         $this->assertSame(ServiceRequest::REJECTED, $application->fresh()->status);
-        $this->assertSame($admin->id, $application->fresh()->processed_by);
+        $this->assertSame($staff->id, $application->fresh()->processed_by);
         $this->assertNotNull($application->fresh()->processed_at);
 
         $updatedVersion = $this->actingAs($citizen)

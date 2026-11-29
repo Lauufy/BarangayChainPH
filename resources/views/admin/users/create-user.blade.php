@@ -25,7 +25,7 @@
 
                     <x-form.input light :use-old="$createFailed" name="role" label="Role" type="select" :options="[
                         'staff' => 'Staff / Employee',
-                        'admin' => 'Administrator',
+                        ...(auth()->user()->isAdmin() ? ['admin' => 'Administrator'] : []),
                         'citizen' => 'Citizen',
                     ]"
                         value="{{ $createFailed ? old('role', 'staff') : 'staff' }}" required />

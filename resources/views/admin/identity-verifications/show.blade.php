@@ -6,6 +6,16 @@
     @php
         $isPending = $verification->isPending();
         $hasSelfie = (bool) $verification->selfie_path;
+        $statusLabel = match ($verification->status) {
+            \App\Models\IdentityVerification::RESUBMISSION_REQUIRED => 'Resubmission required',
+            \App\Models\IdentityVerification::VERIFIED => 'Verified',
+            \App\Models\IdentityVerification::REJECTED => 'Rejected',
+            default => 'Pending Review',
+        };
+        $hasRetainedEvidence = filled($verification->document_path)
+            || filled($verification->document_back_key)
+            || collect($verification->revision_history ?? [])
+                ->contains(fn (array $revision): bool => filled($revision['previous_files'] ?? []));
     @endphp
 
     <div class="space-y-4">
@@ -16,8 +26,8 @@
             ['label' => 'Review Application'],
         ]">
             <x-slot:actions>
-                <x-partials.stat-badge :variant="$isPending ? 'warning' : ($verification->isVerified() ? 'success' : 'danger')">
-                    {{ $isPending ? 'Pending Review' : ucfirst($verification->status) }}
+            <x-partials.stat-badge :variant="$isPending || $verification->status === \App\Models\IdentityVerification::RESUBMISSION_REQUIRED ? 'warning' : ($verification->isVerified() ? 'success' : 'danger')">
+                {{ $statusLabel }}
                 </x-partials.stat-badge>
 
                 <a href="{{ route('admin.identity-verification.index') }}"
@@ -217,15 +227,41 @@
                     </figure>
                 </div>
 
+                @foreach ($verification->revision_history ?? [] as $index => $revision)
+                    <p class="my-2">Corrections requested {{ $revision['requested_at'] }} · {{ $revision['reason'] }}
+                        ({{ collect($revision['items'])->map(fn ($key) => \App\Models\IdentityVerification::EVIDENCE[$key])->join(', ') }})
+                        @foreach ($revision['previous_files'] ?? [] as $key => $path)
+                            @unless($verification->isVerified())
+                                <a class="underline" href="{{ route('admin.identity-verification.previous-evidence', [$verification, $index, $key]) }}">Earlier {{ \App\Models\IdentityVerification::EVIDENCE[$key] }}</a>
+                            @endunless
+                        @endforeach
+                        @if(isset($revision['resubmitted_at'])) · Resubmitted {{ $revision['resubmitted_at'] }} @endif
+                    </p>
+                @endforeach
+                @if ($isPending && auth()->user()->hasPermission('identity.resubmission'))
+                    <form method="POST" class="grid gap-2" action="{{ route('admin.identity-verification.resubmission', $verification) }}">
+                        @csrf
+                        <fieldset><legend>Items to replace</legend>
+                            @foreach (\App\Models\IdentityVerification::EVIDENCE as $key => $label)
+                                <label><input type="checkbox" name="items[]" value="{{ $key }}"> {{ $label }}</label>
+                            @endforeach
+                        </fieldset>
+                        <label>Reason <textarea required maxlength="500" name="reason"></textarea></label>
+                        <button class="rounded border px-4 py-2">Request resubmission</button>
+                    </form>
+                @endif
                 {{-- Decision buttons --}}
                 @if ($isPending)
                     <div class="mt-4 grid grid-cols-2 gap-3">
-                        <button type="button" id="open-reject"
+                        @if (auth()->user()->hasPermission('identity.reject'))
+<button type="button" id="open-reject"
                             class="rounded-md bg-red-100 px-4 py-2.5 text-sm font-bold text-red-700 transition hover:bg-red-200 dark:bg-red-500/15 dark:text-red-300 dark:hover:bg-red-500/25">
                             Reject
                         </button>
+@endif
 
-                        <form id="approve-form" method="POST"
+                        @if (auth()->user()->hasPermission('identity.approve'))
+<form id="approve-form" method="POST"
                             action="{{ route('admin.identity-verification.approve', $verification) }}">
                             @csrf
                             <button type="button" id="approve-btn"
@@ -233,18 +269,21 @@
                                 Approve
                             </button>
                         </form>
+@endif
                     </div>
                 @else
                     <div
                         class="{{ $verification->isVerified() ? 'bg-emerald-50 dark:bg-emerald-500/10' : 'bg-red-50 dark:bg-red-500/10' }} mt-4 rounded-md p-3">
                         <p
                             class="{{ $verification->isVerified() ? 'text-emerald-800 dark:text-emerald-300' : 'text-red-800 dark:text-red-300' }} text-sm font-semibold">
-                            {{ $verification->isVerified() ? 'Application approved' : 'Application rejected' }}
+                            {{ $verification->isVerified() ? 'Application approved' : ($verification->isRejected() ? 'Application rejected' : 'Resubmission required') }}
                         </p>
-                        <p class="mt-1 text-xs text-slate-600 dark:text-slate-400">
-                            by {{ $verification->reviewer?->name ?? 'a removed account' }}
-                            · {{ $verification->reviewed_at?->format('M j, Y g:i A') }}
-                        </p>
+                        @if ($verification->isVerified() || $verification->isRejected())
+                            <p class="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                                by {{ $verification->reviewer?->name ?? 'a removed account' }}
+                                · {{ $verification->reviewed_at?->format('M j, Y g:i A') }}
+                            </p>
+                        @endif
                         @if ($verification->isRejected())
                             <div class="mt-3 border-t border-red-100 pt-3 dark:border-red-500/20">
                                 <p class="text-[11px] font-semibold uppercase tracking-wide text-red-700 dark:text-red-300">
@@ -252,6 +291,12 @@
                                 <p class="mt-1 text-sm text-red-900 dark:text-red-200">
                                     {{ $verification->rejection_reason }}</p>
                             </div>
+                        @endif
+                        @if ($verification->isVerified() && $hasRetainedEvidence && auth()->user()->hasPermission('identity.approve'))
+                            <form method="POST" action="{{ route('admin.identity-verification.approve', $verification) }}" class="mt-3">
+                                @csrf
+                                <button class="rounded border px-4 py-2">Retry evidence cleanup</button>
+                            </form>
                         @endif
                     </div>
                 @endif
@@ -264,6 +309,7 @@
     {{-- REJECT MODAL (native <dialog>, no Alpine needed)             --}}
     {{-- ============================================================ --}}
     @if ($isPending)
+        @if (auth()->user()->hasPermission('identity.reject'))
         <dialog id="reject-dialog"
             class="dark:text-(--celadon-500) m-auto w-[calc(100%-2rem)] max-w-xl overflow-hidden rounded-lg bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 backdrop:backdrop-blur-sm dark:bg-slate-900 dark:ring-1 dark:ring-slate-800">
             <form id="reject-form" method="POST"
@@ -315,6 +361,7 @@
                 </div>
             </form>
         </dialog>
+        @endif
     @endif
 
     {{-- Image lightbox --}}

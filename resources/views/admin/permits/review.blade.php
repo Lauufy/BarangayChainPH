@@ -33,6 +33,35 @@
 
     <div class="min-w-0 wrap-anywhere space-y-4">
 
+        @if (auth()->user()->hasPermission('permits.update') && ($isOpen || $application->status === 'resubmission_required') && $application->issuedDocuments->isEmpty())
+            <details class="{{ $cardClass }}">
+                <summary>Update application</summary>
+                <form method="POST" action="{{ route('admin.permits.update', $application) }}" class="grid gap-3 mt-3">
+                    @csrf @method('PATCH')
+                    @foreach (\App\Services\PermitCorrectionFields::staffEditable($application) as $key => $field)
+                        <label>{{ $field['label'] }}
+                            @if (isset($field['options']) && empty($field['other']))
+                                <select name="fields[{{ $key }}]">
+                                    @foreach ($field['options'] as $option)
+                                        <option @selected($option === $field['value'])>{{ $option }}</option>
+                                    @endforeach
+                                </select>
+                            @else
+                                <input class="border rounded px-2" name="fields[{{ $key }}]" value="{{ old('fields.'.$key, $field['value']) }}">
+                            @endif
+                        </label>
+                    @endforeach
+                    <label>Reason for update <textarea required maxlength="500" name="reason">{{ old('reason') }}</textarea></label>
+                    <button class="{{ $primaryClass }}">Save update</button>
+                </form>
+            </details>
+        @endif
+        @if (auth()->user()->hasPermission('permits.print') && $hasActiveDocument && !$activeDocuments->sortByDesc('version')->first()->isExpired())
+            <form action="{{ route('admin.permits.print', $application) }}" method="POST">
+                @csrf <button class="{{ $primaryClass }}">Print official permit</button>
+            </form>
+        @endif
+
         {{-- Header --}}
         <header class="flex flex-wrap items-center justify-between gap-3">
             <div class="min-w-0">
@@ -136,19 +165,25 @@
                 {{-- Decision --}}
                 @if ($isOpen)
                     <div class="mt-4 grid grid-cols-2 gap-3">
-                        <button type="button" id="open-reject"
+                        @if (auth()->user()->hasPermission('permits.reject'))
+<button type="button" id="open-reject"
                             class="rounded-md bg-red-100 px-4 py-2.5 text-sm font-bold text-red-700 transition hover:bg-red-200 dark:bg-red-500/15 dark:text-red-300 dark:hover:bg-red-500/25">
                             Reject
                         </button>
-                        <button type="button" id="open-approve"
+@endif
+                        @if (auth()->user()->hasPermission('permits.approve'))
+<button type="button" id="open-approve"
                             class="rounded-md bg-[#0a1f6b] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#0c2788] dark:bg-blue-600 dark:hover:bg-blue-500">
                             Approve
                         </button>
+@endif
                     </div>
-                    <button type="button" id="open-corrections" aria-haspopup="dialog" aria-controls="correction-dialog"
+                    @if (auth()->user()->hasPermission('permits.resubmission'))
+<button type="button" id="open-corrections" aria-haspopup="dialog" aria-controls="correction-dialog"
                         class="mt-3 w-full rounded-md border border-slate-300 px-4 py-2.5 text-sm font-semibold hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-800">
                         Request Resubmission
                     </button>
+@endif
                 @elseif ($application->rejection_reason)
                     <div class="mt-4 rounded-md bg-red-50 p-3 dark:bg-red-500/10">
                         <p class="text-sm font-semibold text-red-800 dark:text-red-300">Application rejected</p>
@@ -195,8 +230,9 @@
                         <p class="{{ $hintClass }} mt-0.5">Manage print limits and reissue the certificate.</p>
 
                         <div class="mt-3 flex flex-col gap-2">
-                            @if ($hasActiveDocument)
-                                <button type="button" id="open-reissue" aria-haspopup="dialog"
+                            @if ($hasActiveDocument && auth()->user()->hasPermission('permits.reissue'))
+                                @if (auth()->user()->hasPermission('permits.reissue'))
+<button type="button" id="open-reissue" aria-haspopup="dialog"
                                     aria-controls="reissue-dialog"
                                     class="inline-flex w-full items-center justify-center gap-2 rounded-md border border-[#17325c] bg-white px-4 py-2.5 text-sm font-semibold text-[#17325c] transition hover:bg-slate-50 dark:border-slate-600 dark:bg-transparent dark:text-slate-100 dark:hover:bg-slate-800">
                                     <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -207,6 +243,7 @@
                                     </svg>
                                     Reissue Document
                                 </button>
+@endif
                             @endif
 
                             @if ($canPrintLimit)
@@ -313,7 +350,7 @@
     {{-- ============================================================ --}}
     {{-- CERTIFICATE MODALS (native <dialog>)                         --}}
     {{-- ============================================================ --}}
-    @if ($hasActiveDocument)
+    @if ($hasActiveDocument && auth()->user()->hasPermission('permits.reissue'))
         {{-- Reissue. The modal is closed before confirming, otherwise it would cover the confirmation. --}}
         <dialog id="reissue-dialog" aria-labelledby="reissue-title" class="{{ $dialogClass }}">
             <form method="POST" action="{{ route('admin.permits.reissue', $application) }}" class="p-3 sm:p-5"
@@ -388,9 +425,12 @@
     {{-- DECISION MODALS (native <dialog>)                            --}}
     {{-- ============================================================ --}}
     @if ($isOpen)
-        @include('admin.permits.request-corrections')
+        @if (auth()->user()->hasPermission('permits.resubmission'))
+            @include('admin.permits.request-corrections')
+        @endif
 
         {{-- Approve --}}
+        @if (auth()->user()->hasPermission('permits.approve'))
         <dialog id="approve-dialog" class="{{ $dialogClass }}">
             <form id="approve-form" method="POST" action="{{ route('admin.permits.approve', $application) }}"
                 class="p-3 sm:p-5">
@@ -423,8 +463,10 @@
                 </div>
             </form>
         </dialog>
+        @endif
 
         {{-- Reject --}}
+        @if (auth()->user()->hasPermission('permits.reject'))
         <dialog id="reject-dialog"
             class="dark:text-(--celadon-500) m-auto w-[calc(100%-2rem)] max-w-xl max-h-[90dvh] overflow-y-auto rounded-lg bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 backdrop:backdrop-blur-sm dark:bg-slate-900 dark:ring-1 dark:ring-slate-800">
             <form id="reject-form" method="POST" action="{{ route('admin.permits.reject', $application) }}"
@@ -459,6 +501,7 @@
                 </div>
             </form>
         </dialog>
+        @endif
     @endif
 
     <script @if (app()->bound('csp-nonce')) nonce="{{ app('csp-nonce') }}" @endif>

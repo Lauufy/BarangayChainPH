@@ -22,7 +22,10 @@ class PermitResubmissionTest extends TestCase
         Notification::fake();
         Storage::fake('supabase');
         $application = ServiceRequest::factory()->create(['service_type' => ServiceRequest::CERTIFICATE_OF_RESIDENCY]);
-        $admin = User::factory()->create(['role' => 'admin']);
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => ['permits.review', 'permits.resubmission'],
+        ]);
         $owner = $application->user;
         $old = UploadedFile::fake()->image('proof.jpg', 10, 10);
         $path = $old->store('service-requirements', 'supabase');
@@ -31,7 +34,7 @@ class PermitResubmissionTest extends TestCase
             'original_name' => 'proof.jpg', 'mime_type' => 'image/jpeg', 'size' => $old->getSize(),
         ]);
         $url = route('admin.permits.resubmission', $application);
-        $this->actingAs($admin)->post($url)->assertSessionHasErrors('flags');
+        $this->actingAs($staff)->post($url)->assertSessionHasErrors('flags');
         $this->post($url, ['flags' => ['address']])->assertSessionHasErrors('notes.address');
         $this->get(route('admin.permits.show', $application))->assertSee('Request Resubmission');
         $this->post($url, [
@@ -61,11 +64,11 @@ class PermitResubmissionTest extends TestCase
         $this->assertSame($application->reference_number, $application->fresh()->reference_number);
         $this->assertSame($application->address, $revision->fresh()->items['address']['old']);
         $this->assertSame('14 Rizal Street', $revision->fresh()->items['address']['new']);
-        $this->assertSame($admin->id, $revision->requested_by);
+        $this->assertSame($staff->id, $revision->requested_by);
         Storage::disk('supabase')->assertExists($document->fresh()->path);
         Storage::disk('supabase')->assertMissing($path);
         $this->get($edit)->assertRedirect(route('citizen.applications.show', $application));
-        $this->actingAs($admin)->get(route('admin.permits.show', $application))->assertOk()->assertSee('14 Rizal Street')->assertSee('Resubmission history');
+        $this->actingAs($staff)->get(route('admin.permits.show', $application))->assertOk()->assertSee('14 Rizal Street')->assertSee('Resubmission history');
         $this->post($url, ['flags' => ['address'], 'notes' => ['address' => 'Include the unit.']])->assertSessionHasNoErrors();
         $this->actingAs($owner)->get($edit)->assertRedirect();
         $this->post($submit, $payload)->assertRedirect()->assertSessionHas('warning');

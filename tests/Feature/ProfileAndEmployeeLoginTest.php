@@ -213,6 +213,9 @@ class ProfileAndEmployeeLoginTest extends TestCase
         $this->assertSame('Barangay Hall', $employee->employeeProfile->office);
         $this->assertSame('2024-01-15', $employee->employeeProfile->date_hired->toDateString());
         $this->assertSame(config('permissions.staff_defaults'), $employee->permissions);
+        foreach (array_keys(array_merge(...array_values(config('permissions.actions')))) as $action) {
+            $this->assertFalse($employee->hasPermission($action), $action);
+        }
     }
 
     public function test_admin_created_administrator_gets_employee_id(): void

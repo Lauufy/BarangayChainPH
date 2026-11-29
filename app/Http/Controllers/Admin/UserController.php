@@ -15,6 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class UserController extends Controller
@@ -200,6 +201,8 @@ class UserController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        abort_if($request->user()->isStaff() && $request->input('role') === 'admin', 403);
+
         $request->merge(['phone' => Phone::normalize($request->input('phone')) ?? $request->input('phone')]);
 
         $validated = $request->validate([
@@ -250,7 +253,7 @@ class UserController extends Controller
 
                 // New staff start with the default access. An admin can change it later.
                 if ($validated['role'] === 'staff') {
-                    $user->forceFill(['permissions' => config('permissions.staff_defaults')])->save();
+                    $user->forceFill(['permissions' => array_values(array_filter(config('permissions.staff_defaults'), auth()->user()->hasPermission(...)))])->save();
                 }
 
                 if ($validated['role'] !== 'citizen') {
@@ -281,6 +284,13 @@ class UserController extends Controller
      */
     public function update(Request $request, User $user): RedirectResponse
     {
+        if ($request->user()->isStaff()) {
+            abort_if($user->isAdmin() || $request->input('role') !== $user->role, 403);
+            if ($user->isStaff() && ! $request->user()->is($user)) {
+                abort_if($request->filled('password') || $request->input('email') !== $user->email, 403);
+            }
+        }
+
         $request->merge(['phone' => Phone::normalize($request->input('phone')) ?? $request->input('phone')]);
 
         // Named error bag so the Edit popup (not the Create popup) reopens on errors.
@@ -435,6 +445,8 @@ class UserController extends Controller
 
     public function updateStatus(Request $request, User $user): RedirectResponse
     {
+        abort_if($request->user()->isStaff() && $user->isAdmin(), 403);
+
         $validated = $request->validateWithBag('updateUserStatus', [
             'status' => ['required', Rule::in(array_keys(self::STATUSES))],
         ]);
@@ -516,15 +528,48 @@ class UserController extends Controller
 
     public function updatePermissions(Request $request, User $user): RedirectResponse
     {
+        abort_if($request->user()->is($user), 403);
+
         abort_unless($user->isStaff(), 404);
 
         // Named error bag so the Permissions popup (not the Create popup) reopens on errors.
         $data = $request->validateWithBag('updatePermissions', [
             'permissions' => ['nullable', 'array'],
-            'permissions.*' => ['string', Rule::in(array_keys(config('permissions.list')))],
+            'permissions.*' => ['string', Rule::in(array_keys(array_merge(config('permissions.list'), ...array_values(config('permissions.actions')))))],
         ]);
 
-        $user->forceFill(['permissions' => array_values($data['permissions'] ?? [])])->save();
+        DB::transaction(function () use ($request, $user, $data) {
+            $accounts = User::whereKey([$user->id, $request->user()->id])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $actor = $accounts->get($request->user()->id);
+            $user = $accounts->get($user->id);
+            abort_unless($user?->isStaff() && $actor?->hasPermission('users.manage-permissions'), 403);
+
+            $selected = array_unique($data['permissions'] ?? []);
+            foreach ($selected as $permission) {
+                abort_unless($actor->hasPermission($permission), 403);
+            }
+
+            foreach (config('permissions.actions') as $module => $actions) {
+                if (
+                    array_intersect(array_keys($actions), $selected)
+                    && ! in_array($module, $selected, true)
+                ) {
+                    throw ValidationException::withMessages([
+                        'permissions' => 'Select the module View permission before assigning its actions.',
+                    ])->errorBag('updatePermissions');
+                }
+            }
+
+            // Preserve grants outside this manager's authority unless their parent View is removed.
+            $retained = array_filter($user->permissions ?? [], fn ($key) => ! $actor->hasPermission($key));
+            $grants = array_unique(array_merge($selected, $retained));
+            foreach (config('permissions.actions') as $module => $actions) {
+                if (! in_array($module, $grants, true)) {
+                    $grants = array_diff($grants, array_keys($actions));
+                }
+            }
+            $user->forceFill(['permissions' => array_values($grants)])->save();
+        });
 
         return redirect()
             ->route('admin.users.index')

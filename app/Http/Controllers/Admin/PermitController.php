@@ -11,6 +11,7 @@ use App\Models\BlockchainRecord;
 use App\Models\IssuedDocument;
 use App\Models\ServiceRequest;
 use App\Models\ServiceRequestDocument;
+use App\Models\User;
 use App\Notifications\ServiceRequestApproved;
 use App\Notifications\ServiceRequestRejected;
 use App\Services\AuditLogger;
@@ -75,8 +76,10 @@ class PermitController extends Controller
 
     public function show(ServiceRequest $serviceRequest): View
     {
-        // The first time staff open a pending request, it becomes "processing"
-        $serviceRequest = $this->markProcessing($serviceRequest);
+        if ($serviceRequest->status === ServiceRequest::PENDING && $this->canStartProcessing(auth()->user())) {
+            $serviceRequest = $this->markProcessing($serviceRequest);
+        }
+
         $application = $serviceRequest->load(['user', 'issuedDocuments.blockchainRecord', 'documents', 'revisions' => fn ($query) => $query->latest('id')]);
         $status = $application->status;
         $isApproved = $status === ServiceRequest::APPROVED;
@@ -334,6 +337,21 @@ class PermitController extends Controller
         return $this->back($serviceRequest, 'success', 'The permit print limit was updated.');
     }
 
+    private function canStartProcessing(User $user): bool
+    {
+        if ($user->isAdmin()) {
+            return true;
+        }
+
+        foreach (['permits.approve', 'permits.reject', 'permits.resubmission', 'permits.update'] as $permission) {
+            if ($user->hasPermission($permission)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** Pending -> processing, once. Safe if two staff open it at the same time. */
     private function markProcessing(ServiceRequest $serviceRequest): ServiceRequest
     {
@@ -357,7 +375,6 @@ class PermitController extends Controller
             return $locked->fresh();
         });
 
-        // Someone else got there first
         if (! $updated) {
             return $serviceRequest->fresh();
         }

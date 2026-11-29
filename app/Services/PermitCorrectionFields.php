@@ -8,6 +8,20 @@ use Illuminate\Validation\Rule;
 
 class PermitCorrectionFields
 {
+    public static function staffEditable(ServiceRequest $application): array
+    {
+        $keys = array_column($application->serviceConfig()['fields'] ?? [], 'key');
+
+        return array_intersect_key(self::for($application), array_flip([
+            ...$keys,
+            'applicant_name',
+            'age',
+            'civil_status',
+            'address',
+            'contact_number',
+        ]));
+    }
+
     public static function for(ServiceRequest $application): array
     {
         $civilStatuses = ['Single', 'Married', 'Widowed', 'Separated', 'Divorced'];

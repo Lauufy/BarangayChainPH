@@ -48,12 +48,12 @@
         <x-tables.card :paginator="$verifications" :searchable="false" item-label="requests"
             :per-page-options="[10, 15, 25, 50]">
             <x-tables.toolbar key="identity-verifications" total-label="All Requests"
-                :total="($counts['pending'] ?? 0) + ($counts['verified'] ?? 0) + ($counts['rejected'] ?? 0)"
+                :total="$counts->sum()"
                 :search="true" search-placeholder="Search citizen, email, or status" :filters="[[
                     'name' => 'status',
                     'title' => 'Verification status',
                     'allLabel' => 'All statuses',
-                    'options' => ['pending' => 'Pending', 'verified' => 'Verified', 'rejected' => 'Rejected'],
+                    'options' => ['pending' => 'Pending', 'resubmission_required' => 'Resubmission required', 'verified' => 'Verified', 'rejected' => 'Rejected'],
                 ]]" />
 
             <div class="account-directory">
@@ -75,7 +75,7 @@
                                     default => 'warning',
                                 }">
                                     <span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span>
-                                    {{ ucfirst($verification->status) }}
+                                    {{ $verification->status === \App\Models\IdentityVerification::RESUBMISSION_REQUIRED ? 'Resubmission required' : ucfirst($verification->status) }}
                                 </x-tables.badge>
                             </td>
                             <td data-side="full">

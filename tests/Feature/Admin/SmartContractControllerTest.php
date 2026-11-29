@@ -40,6 +40,21 @@ class SmartContractControllerTest extends TestCase
             ->get(route('admin.smart-contracts.index'))->assertForbidden();
     }
 
+    public function test_staff_never_render_pause_or_recovery_controls_even_when_they_are_contract_owner(): void
+    {
+        $info = $this->deployment();
+        $this->mock(BlockchainRegistry::class)->shouldReceive('contractInfo')->once()->andReturn($info);
+        $staff = User::factory()->create(['role' => 'staff', 'permissions' => ['contracts.view']]);
+
+        $this->actingAs($staff)
+            ->get(route('admin.smart-contracts.index'))
+            ->assertOk()
+            ->assertSee('Your role has monitoring access.')
+            ->assertDontSee('data-confirm-label="Pause blockchain recording"', false)
+            ->assertDontSee('Retry failed transactions')
+            ->assertDontSee('Recover pending transactions');
+    }
+
     public function test_mismatched_or_unavailable_registry_prevents_writes_and_logs_failure(): void
     {
         $info = $this->deployment();

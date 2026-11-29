@@ -3,15 +3,38 @@
 return [
     // Every permission an admin can give to a staff member
     'list' => [
+        'users.view' => 'Users',
         'identity.review' => 'Identity Verification',
-        'permits.review' => 'Permit Management (view, approve, reject)',
-        'permits.print-limit' => 'Change permit print limit',
+        'permits.review' => 'Permit Management',
         'tickets.reply' => 'Ticket Messages',
         'documents.authenticate' => 'Document Records',
         'blockchain.view' => 'Blockchain Ledger',
         'contracts.view' => 'Contract Management',
         'reports.view' => 'Reports & Analytics',
         'audit.view' => 'Audit Logs',
+    ],
+
+    'actions' => [
+        'users.view' => [
+            'users.add' => 'Add user',
+            'users.update' => 'Update user',
+            'users.manage-permissions' => 'Manage permissions',
+            'users.change-status' => 'Change status',
+        ],
+        'permits.review' => [
+            'permits.approve' => 'Approve',
+            'permits.reject' => 'Reject',
+            'permits.resubmission' => 'Request resubmission',
+            'permits.update' => 'Update',
+            'permits.print' => 'Print',
+            'permits.reissue' => 'Reissue',
+            'permits.print-limit' => 'Change permit print limit',
+        ],
+        'identity.review' => [
+            'identity.approve' => 'Approve',
+            'identity.reject' => 'Reject',
+            'identity.resubmission' => 'Request resubmission',
+        ],
     ],
 
     // Given to new staff accounts

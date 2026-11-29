@@ -34,6 +34,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'document_back_key',
     'selfie_path',
     'id_number_hash',
+    'revision_history',
 ])]
 class IdentityVerification extends Model
 {
@@ -44,6 +45,14 @@ class IdentityVerification extends Model
 
     public const PENDING = 'pending';
 
+    public const RESUBMISSION_REQUIRED = 'resubmission_required';
+
+    public const EVIDENCE = [
+        'document_path' => 'Front of ID',
+        'document_back_key' => 'Back of ID',
+        'selfie_path' => 'Selfie',
+    ];
+
     public const VERIFIED = 'verified';
 
     public const REJECTED = 'rejected';
@@ -51,6 +60,7 @@ class IdentityVerification extends Model
     protected function casts(): array
     {
         return [
+            'revision_history' => 'array',
             'consented_at' => 'datetime',
             'submitted_at' => 'datetime',
             'reviewed_at' => 'datetime',

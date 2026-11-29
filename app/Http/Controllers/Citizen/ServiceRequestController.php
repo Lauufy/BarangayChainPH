@@ -60,10 +60,13 @@ class ServiceRequestController extends Controller
 
     public function printApplication(Request $request, ServiceRequest $serviceRequest): Response|RedirectResponse
     {
-        $this->authorizeOwner($request, $serviceRequest);
+        $staffPrint = $request->routeIs('admin.permits.print');
+        if (! $staffPrint) {
+            $this->authorizeOwner($request, $serviceRequest);
+        }
 
         try {
-            $printData = $this->recordPrint($serviceRequest);
+            $printData = $this->recordPrint($serviceRequest, $staffPrint);
         } catch (HttpException $e) {
             // Logged here because the transaction rolls back anything written inside it.
             if ($e->getStatusCode() === 409) {
@@ -149,11 +152,11 @@ class ServiceRequestController extends Controller
     }
 
     // Locks the request, checks the printable document and counts the print.
-    private function recordPrint(ServiceRequest $serviceRequest): ?array
+    private function recordPrint(ServiceRequest $serviceRequest, bool $staffPrint): ?array
     {
-        return DB::transaction(function () use ($serviceRequest) {
+        return DB::transaction(function () use ($serviceRequest, $staffPrint) {
             $locked = $this->lock($serviceRequest);
-            $printData = $this->printableDocument($locked);
+            $printData = $this->printableDocument($locked, $staffPrint);
 
             if ($printData === null) {
                 app(AuditLogger::class)->log(
@@ -165,12 +168,14 @@ class ServiceRequestController extends Controller
                 return null;
             }
 
-            $locked->increment('print_count');
+            if (! $staffPrint) {
+                $locked->increment('print_count');
+            }
 
             app(AuditLogger::class)->log(
                 'document_pdf_released',
                 $locked,
-                note: 'PDF download #'.$locked->print_count.' of '.$printData['document']->document_number
+                note: $staffPrint ? 'Staff print of '.$printData['document']->document_number : 'PDF download #'.$locked->print_count.' of '.$printData['document']->document_number
             );
 
             return $printData;
@@ -178,10 +183,10 @@ class ServiceRequestController extends Controller
     }
 
     // Returns the latest active PDF after checking status, print limit, file and hash.
-    private function printableDocument(ServiceRequest $serviceRequest): ?array
+    private function printableDocument(ServiceRequest $serviceRequest, bool $staffPrint = false): ?array
     {
         abort_unless($serviceRequest->status === ServiceRequest::APPROVED, 404);
-        abort_unless($serviceRequest->canPrint(), 403, 'This permit has reached its PDF download limit.');
+        abort_unless($staffPrint || $serviceRequest->canPrint(), 403, 'This permit has reached its PDF download limit.');
 
         $document = $serviceRequest->issuedDocuments()
             ->whereNull('revoked_at')
@@ -196,6 +201,8 @@ class ServiceRequestController extends Controller
         ) {
             return null;
         }
+
+        abort_if($staffPrint && $document->isExpired(), 409, 'This permit is no longer valid.');
 
         $fileContents = Storage::disk($document->disk)->get($document->file_path);
 

@@ -13,8 +13,10 @@ use App\Http\Controllers\Admin\ProfileController as AdminProfileController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\SmartContractController;
 use App\Http\Controllers\Admin\TicketInboxController;
+use App\Http\Controllers\Admin\UpdatePermitController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Citizen\ServiceRequestController;
 use App\Http\Controllers\Shared\PermitResubmissionController;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -53,25 +55,28 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
         Route::post('/notifications/{id}/read', [AdminNotificationController::class, 'read'])
             ->name('notifications.read');
 
-        // User management (admin role only).
-        Route::middleware('role:admin')->group(function () {
+        // User management.
+        Route::middleware('permission:users.view')->group(function () {
             // List, create, update, and delete users.
-            Route::resource('users', UserController::class)->only(['index', 'store', 'update', 'destroy']);
+            Route::resource('users', UserController::class)->only(['index', 'store', 'update', 'destroy'])
+                ->middlewareFor('store', 'permission:users.add')
+                ->middlewareFor('update', 'permission:users.update')
+                ->middlewareFor('destroy', 'role:admin');
 
             // Change a user's account status.
             Route::patch('/users/{user}/status', [UserController::class, 'updateStatus'])
-                ->name('users.status');
+                ->middleware('permission:users.change-status')->name('users.status');
 
             // Show a user's permissions.
             Route::get('/users/{user}/permissions', [UserController::class, 'permissions'])
-                ->name('users.permissions');
+                ->middleware('permission:users.manage-permissions')->name('users.permissions');
 
             // Save a user's permissions.
             Route::put('/users/{user}/permissions', [UserController::class, 'updatePermissions'])
-                ->name('users.permissions.update');
+                ->middleware('permission:users.manage-permissions')->name('users.permissions.update');
 
             // Legacy users export URL, forwards to the shared export route as CSV.
-            Route::get('/users/export', fn(Request $request) => redirect()->route(
+            Route::get('/users/export', fn (Request $request) => redirect()->route(
                 'admin.exports.show',
                 ['module' => 'users', 'format' => 'csv'] + $request->query()
             ))->name('users.export');
@@ -88,18 +93,23 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
         Route::middleware('permission:permits.review')
             ->controller(PermitController::class)
             ->group(function () {
-                Route::post('/permits/{serviceRequest}/resubmission', [PermitResubmissionController::class, 'requestCorrections'])->name('permits.resubmission');
+                Route::post('/permits/{serviceRequest}/resubmission', [PermitResubmissionController::class, 'requestCorrections'])->middleware('permission:permits.resubmission')->name('permits.resubmission');
+
+                Route::post('/permits/{serviceRequest}/print', [ServiceRequestController::class, 'printApplication'])
+                    ->middleware('permission:permits.print')->name('permits.print');
+                Route::patch('/permits/{serviceRequest}', UpdatePermitController::class)
+                    ->middleware('permission:permits.update')->name('permits.update');
 
                 // List permit requests.
                 Route::get('/permits', 'index')->name('permits.index');
                 // Show one permit request.
                 Route::get('/permits/{serviceRequest}', 'show')->name('permits.show');
                 // Approve a permit request.
-                Route::post('/permits/{serviceRequest}/approve', 'approve')->name('permits.approve');
+                Route::post('/permits/{serviceRequest}/approve', 'approve')->middleware('permission:permits.approve')->name('permits.approve');
                 // Reissue an approved permit.
-                Route::post('/permits/{serviceRequest}/reissue', 'reissue')->name('permits.reissue');
+                Route::post('/permits/{serviceRequest}/reissue', 'reissue')->middleware('permission:permits.reissue')->name('permits.reissue');
                 // Reject a permit request.
-                Route::post('/permits/{serviceRequest}/reject', 'reject')->name('permits.reject');
+                Route::post('/permits/{serviceRequest}/reject', 'reject')->middleware('permission:permits.reject')->name('permits.reject');
                 // Retry the failed blockchain record, limited to 10 per minute.
                 Route::post('/permits/{serviceRequest}/blockchain-retry', 'retryBlockchain')
                     ->middleware(['role:admin', 'throttle:10,1'])
@@ -119,7 +129,7 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
         // Citizen ticket inbox (needs the tickets.reply permission).
         Route::middleware('permission:tickets.reply')->group(function () {
             // Old tickets list URL now forwards to the combined Communications page.
-            Route::get('/tickets', fn(Request $request) => redirect()->route(
+            Route::get('/tickets', fn (Request $request) => redirect()->route(
                 'admin.contact-messages.index',
                 $request->query()
             ))->name('tickets.index');
@@ -182,12 +192,12 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
                 // Report exports (admin only).
                 Route::middleware('role:admin')->group(function () {
                     // Legacy CSV export URL, forwards to the shared export route.
-                    Route::get('/reports/export.csv', fn(Request $request) => redirect()->route(
+                    Route::get('/reports/export.csv', fn (Request $request) => redirect()->route(
                         'admin.exports.show',
                         ['module' => 'reports', 'format' => 'csv'] + $request->query()
                     ))->name('reports.export.csv');
                     // Legacy PDF export URL, forwards to the shared export route.
-                    Route::get('/reports/export.pdf', fn(Request $request) => redirect()->route(
+                    Route::get('/reports/export.pdf', fn (Request $request) => redirect()->route(
                         'admin.exports.show',
                         ['module' => 'reports', 'format' => 'pdf'] + $request->query()
                     ))->name('reports.export.pdf');
@@ -215,12 +225,15 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff', 'permission:identity.r
         Route::get('/{verification}/document', 'document')->name('document');
         // Serve the back of the submitted ID.
         Route::get('/{verification}/document-back', 'documentBack')->name('document-back');
+        Route::get('/{verification}/revisions/{revision}/{item}', 'previousEvidence')
+            ->whereNumber('revision')->name('previous-evidence');
         // Serve the submitted selfie.
         Route::get('/{verification}/selfie', 'selfie')->name('selfie');
+        Route::post('/{verification}/resubmission', 'requestResubmission')->middleware('permission:identity.resubmission')->name('resubmission');
         // Approve the submission.
-        Route::post('/{verification}/approve', 'approve')->name('approve');
+        Route::post('/{verification}/approve', 'approve')->middleware('permission:identity.approve')->name('approve');
         // Reject the submission.
-        Route::post('/{verification}/reject', 'reject')->name('reject');
+        Route::post('/{verification}/reject', 'reject')->middleware('permission:identity.reject')->name('reject');
     });
 
 // ===== Logout =====

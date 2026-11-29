@@ -239,7 +239,7 @@
             // Role: citizens stay citizens, staff/admin switch between each other,
             // and nobody can change their own role.
             const isCitizen = u.role === 'citizen';
-            const locked = u.is_self || isCitizen;
+            const locked = u.is_self || isCitizen || !@json(auth()->user()->isAdmin());
             const role = $('editUser_role');
             [...role.options].forEach((opt) => {
                 opt.hidden = opt.disabled = opt.value === '' || (isCitizen ? opt.value !== 'citizen' :

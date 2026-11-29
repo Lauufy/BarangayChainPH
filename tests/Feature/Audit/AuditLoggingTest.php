@@ -34,8 +34,8 @@ class AuditLoggingTest extends TestCase
         $this->assertCount(4, $logs);
         $this->assertSame('service_requests.created', $logs[0]->action);
         $this->assertSame('service_requests.updated', $logs[1]->action);
-        $this->assertSame(['purpose' => 'Employment'], $logs[1]->old_values);
-        $this->assertSame(['purpose' => 'Housing'], $logs[1]->new_values);
+        $this->assertSame(['purpose' => '[redacted]'], $logs[1]->old_values);
+        $this->assertSame(['purpose' => '[redacted]'], $logs[1]->new_values);
         $this->assertSame('status_changed', $logs[2]->action);
         $this->assertSame(['status' => ServiceRequest::PENDING], $logs[2]->old_values);
         $this->assertSame(['status' => ServiceRequest::PROCESSING], $logs[2]->new_values);
@@ -191,7 +191,7 @@ class AuditLoggingTest extends TestCase
 
         $staff = User::factory()->create([
             'role' => 'staff',
-            'permissions' => ['permits.review'],
+            'permissions' => ['permits.review', 'permits.approve'],
         ]);
         $serviceRequest = $this->createServiceRequest();
 
@@ -216,7 +216,7 @@ class AuditLoggingTest extends TestCase
     {
         $staff = User::factory()->create([
             'role' => 'staff',
-            'permissions' => ['permits.review'],
+            'permissions' => ['permits.review', 'permits.reject'],
         ]);
         $serviceRequest = $this->createServiceRequest();
 

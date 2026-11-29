@@ -21,6 +21,7 @@ class EnforceRetention extends Command
     public function handle(DataErasureService $erasure, SupabaseStorage $storage): int
     {
         $live = (bool) $this->option('force');
+        $retentionFailed = false;
         $rules = config('privacy.retention');
 
         $this->info($live ? 'LIVE RUN: data will be deleted.' : 'DRY RUN: nothing will change.');
@@ -68,26 +69,58 @@ class EnforceRetention extends Command
 
         $verifications = IdentityVerification::where('status', IdentityVerification::VERIFIED)
             ->where('reviewed_at', '<', $idCutoff)
-            ->where(fn ($q) => $q->whereNotNull('selfie_path')
+            ->where(fn ($query) => $query->whereNotNull('document_path')
                 ->orWhereNotNull('document_back_key')
-                ->orWhere(fn ($q) => $q->whereNotNull('document_path')->where('document_path', '!=', '')))
-            ->get();
+                ->orWhereNotNull('selfie_path')
+                ->orWhereNotNull('revision_history'))
+            ->get()
+            ->filter(fn (IdentityVerification $verification): bool => collect([
+                $verification->document_path,
+                $verification->document_back_key,
+                $verification->selfie_path,
+            ])->contains(fn (?string $path): bool => filled($path))
+                || collect($verification->revision_history ?? [])
+                    ->contains(fn (array $revision): bool => filled($revision['previous_files'] ?? [])))
+            ->values();
 
         $this->line("Identity files to delete: {$verifications->count()}");
 
         if ($live) {
             foreach ($verifications as $verification) {
-                foreach (['document_path', 'document_back_key', 'selfie_path'] as $column) {
-                    if (filled($verification->{$column})) {
-                        $storage->delete($verification->{$column});
+                $attributes = [];
+                $history = $verification->revision_history ?? [];
+
+                foreach ($history as $revisionIndex => $revision) {
+                    foreach ($revision['previous_files'] ?? [] as $item => $path) {
+                        if ($storage->delete($path)) {
+                            unset($history[$revisionIndex]['previous_files'][$item]);
+                        } else {
+                            $retentionFailed = true;
+                        }
                     }
                 }
 
-                $verification->forceFill([
-                    'document_path' => null,
-                    'document_back_key' => null,
-                    'selfie_path' => null,
-                ])->save();
+                foreach (['document_path', 'document_back_key', 'selfie_path'] as $column) {
+                    if (filled($verification->{$column})) {
+                        if ($storage->delete($verification->{$column})) {
+                            $attributes[$column] = null;
+                        } else {
+                            $retentionFailed = true;
+                        }
+                    }
+                }
+
+                if ($history !== ($verification->revision_history ?? [])) {
+                    $attributes['revision_history'] = $history;
+                }
+
+                if ($attributes) {
+                    $verification->forceFill($attributes)->save();
+                }
+            }
+
+            if ($retentionFailed) {
+                $this->error('One or more identity files could not be deleted; their references were retained for a later retry.');
             }
         }
 
@@ -106,6 +139,6 @@ class EnforceRetention extends Command
             }
         }
 
-        return self::SUCCESS;
+        return $retentionFailed ? self::FAILURE : self::SUCCESS;
     }
 }

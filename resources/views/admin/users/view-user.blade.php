@@ -109,7 +109,8 @@
                 $('viewUserPermissionCount').textContent = u.permission_count;
 
                 // Permissions button: staff only, and nobody manages their own
-                const showPerms = u.is_staff && !u.is_self;
+                $('viewUserEditBtn').classList.toggle('hidden', !@json(auth()->user()->hasPermission('users.update')) || (u.role === 'admin' && !@json(auth()->user()->isAdmin())));
+                const showPerms = @json(auth()->user()->hasPermission('users.manage-permissions')) && u.is_staff && !u.is_self;
                 $('viewUserPermissionsBtn').classList.toggle('hidden', !showPerms);
                 $('viewUserPermissionsBtn').classList.toggle('inline-flex', showPerms);
 

@@ -27,17 +27,21 @@ class SupabaseStorage
         return $path;
     }
 
-    /** Deletes a file. Failures are reported but never break the request. */
-    public function delete(?string $path): void
+    /** Deletes a file and reports whether the storage adapter completed the operation. */
+    public function delete(?string $path): bool
     {
         if (! $path) {
-            return;
+            return true;
         }
 
         try {
-            $this->disk()->delete($path);
+            $disk = $this->disk();
+
+            return ! $disk->exists($path) || $disk->delete($path);
         } catch (\Throwable $e) {
             report($e);
+
+            return false;
         }
     }
 

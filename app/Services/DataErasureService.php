@@ -7,6 +7,7 @@ use App\Models\ServiceRequest;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
 
@@ -29,15 +30,33 @@ class DataErasureService
         $paths = [];
         $deleted = 0;
         $kept = 0;
+        $identityFilesDeleted = 0;
 
-        DB::transaction(function () use ($user, $actor, &$paths, &$deleted, &$kept): void {
-            // Remember every file first, delete them after the database work succeeds.
-            $paths[] = $user->citizenProfile?->photo_path;
+        DB::transaction(function () use ($user, $actor, &$paths, &$deleted, &$kept, &$identityFilesDeleted): void {
+            $lockedUser = User::query()->lockForUpdate()->findOrFail($user->id);
+            // Identity file paths remain in the database until all private evidence is deleted.
+            $paths[] = $lockedUser->citizenProfile?->photo_path;
 
-            foreach ($user->identityVerifications as $verification) {
-                $paths[] = $verification->document_path;
-                $paths[] = $verification->document_back_key;
-                $paths[] = $verification->selfie_path;
+            $identityPaths = [];
+            foreach ($lockedUser->identityVerifications()->lockForUpdate()->get() as $verification) {
+                $identityPaths[] = $verification->document_path;
+                $identityPaths[] = $verification->document_back_key;
+                $identityPaths[] = $verification->selfie_path;
+                foreach ($verification->revision_history ?? [] as $revision) {
+                    $identityPaths = array_merge($identityPaths, array_values($revision['previous_files'] ?? []));
+                }
+            }
+
+            foreach (array_unique(array_filter($identityPaths)) as $path) {
+                if (! Storage::disk('supabase')->exists($path)) {
+                    continue;
+                }
+
+                if (! $this->storage->delete($path)) {
+                    throw new RuntimeException('Identity evidence could not be deleted. The erasure can be retried.');
+                }
+
+                $identityFilesDeleted++;
             }
 
             foreach (ServiceRequest::where('user_id', $user->id)->get() as $request) {
@@ -53,8 +72,8 @@ class DataErasureService
                 $deleted++;
             }
 
-            $user->identityVerifications()->delete();
-            $user->citizenProfile()->delete();
+            $lockedUser->identityVerifications()->delete();
+            $lockedUser->citizenProfile()->delete();
 
             if (Schema::hasTable('notifications')) {
                 DB::table('notifications')
@@ -68,9 +87,9 @@ class DataErasureService
             }
 
             // The account stays as an empty shell so old records still point somewhere.
-            $user->forceFill([
-                'name' => 'Erased User '.$user->id,
-                'email' => "erased+{$user->id}@invalid.local",
+            $lockedUser->forceFill([
+                'name' => 'Erased User '.$lockedUser->id,
+                'email' => "erased+{$lockedUser->id}@invalid.local",
                 'email_verified_at' => null,
                 'phone' => null,
                 'phone_verified_at' => null,
@@ -84,7 +103,7 @@ class DataErasureService
                 'erased_at' => now(),
             ])->save();
 
-            DataSubjectRequest::where('user_id', $user->id)
+            DataSubjectRequest::where('user_id', $lockedUser->id)
                 ->where('type', 'erasure')
                 ->whereIn('status', ['pending', 'in_review'])
                 ->update([
@@ -96,7 +115,7 @@ class DataErasureService
                 ]);
         });
 
-        $files = $this->deleteFiles($paths);
+        $files = $identityFilesDeleted + $this->deleteFiles($paths);
 
         try {
             app(AuditLogger::class)->log(
