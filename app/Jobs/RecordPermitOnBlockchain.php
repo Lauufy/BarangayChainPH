@@ -10,6 +10,7 @@ use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Throwable;
@@ -37,7 +38,7 @@ class RecordPermitOnBlockchain implements ShouldBeUnique, ShouldQueue
 
     public function handle(BlockchainRegistry $registry): void
     {
-        Cache::lock('permit-issuance:'.$this->issuedDocumentId, 300)->get(fn () => $this->record($registry));
+        Cache::lock('permit-issuance:'.$this->issuedDocumentId, 300)->block(2, fn () => $this->record($registry));
     }
 
     private function record(BlockchainRegistry $registry): void
@@ -184,15 +185,19 @@ class RecordPermitOnBlockchain implements ShouldBeUnique, ShouldQueue
     // Save the chain details in the permit's blockchain record (creates it if missing)
     private function save(IssuedDocument $document, array $values): void
     {
-        BlockchainRecord::updateOrCreate(
+        DB::transaction(fn () => BlockchainRecord::updateOrCreate(
             ['issued_document_id' => $document->id],
             $values + ['network' => $document->blockchainRecord?->anchorNetwork() ?? config('blockchain.network'), 'error' => null]
-        );
+        ));
     }
 
     // Runs after all tries fail. Save the reason so you can see it later.
     public function failed(Throwable $e): void
     {
+        Log::error('Permit blockchain recording exhausted its retries.', [
+            'issued_document_id' => $this->issuedDocumentId,
+            'exception_type' => $e::class,
+        ]);
         // The permit row could be gone, so check first
         if (IssuedDocument::whereKey($this->issuedDocumentId)->exists()) {
             BlockchainRecord::updateOrCreate(

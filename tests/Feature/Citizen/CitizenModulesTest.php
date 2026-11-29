@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Citizen;
 
+use App\Models\IssuedDocument;
+use App\Models\ServiceRequest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -9,6 +11,27 @@ use Tests\TestCase;
 class CitizenModulesTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_review_shows_confirmation_only_for_the_current_confirmed_document(): void
+    {
+        $citizen = User::factory()->create(['role' => 'citizen']);
+        $application = ServiceRequest::factory()->for($citizen)->create(['status' => ServiceRequest::APPROVED]);
+        $document = IssuedDocument::factory()->for($application)->create();
+        $record = $document->blockchainRecord()->create(['tx_hash' => '0x'.str_repeat('a', 64)]);
+        $url = route('citizen.applications.show', $application);
+
+        $this->actingAs($citizen)->get($url)->assertOk()
+            ->assertSeeText('being prepared')->assertDontSeeText('Blockchain confirmed')
+            ->assertDontSeeText('View on Documents Page');
+
+        $record->update(['recorded_at' => now()]);
+        $this->get($url)->assertOk()->assertSeeText('Blockchain confirmed')
+            ->assertSeeText('View on Documents Page')->assertSee('href="'.route('citizen.documents').'"', false)
+            ->assertDontSeeText('being prepared');
+
+        IssuedDocument::factory()->for($application)->create(['version' => 2]);
+        $this->get($url)->assertOk()->assertSeeText('being prepared')->assertDontSeeText('View on Documents Page');
+    }
 
     public function test_citizen_can_render_each_portal_module(): void
     {

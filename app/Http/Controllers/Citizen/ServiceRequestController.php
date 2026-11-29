@@ -44,9 +44,14 @@ class ServiceRequestController extends Controller
         $this->authorizeOwner($request, $serviceRequest);
 
         $ticket = $serviceRequest->ticket;
+        $record = $serviceRequest->status === ServiceRequest::APPROVED
+            ? $serviceRequest->issuedDocuments()->whereNull('revoked_at')->latest('version')
+                ->with('blockchainRecord')->first()?->blockchainRecord
+            : null;
 
         return view('citizen.applications.review', [
             'application' => $serviceRequest,
+            'blockchainConfirmed' => $record?->recorded_at !== null && $record->revoked_at === null,
             'documentTitle' => $serviceRequest->serviceTitle(),
             'ticket' => $ticket,
             'recentMessages' => $ticket?->messages()->latest()->take(3)->get()->reverse(),
