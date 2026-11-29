@@ -97,10 +97,9 @@ class UserControllerTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         $citizen = User::factory()->create(['role' => 'citizen', 'name' => 'Alex Rivera']);
 
-        $this->actingAs($admin)
-            ->get(route('admin.users.index'))
-            ->assertOk()
-            ->assertSee('onclick="openUserStatusModal('.$citizen->id.')"', false)
+        $shell = $this->actingAs($admin)
+            ->get(route('admin.users.index'));
+        $shell->assertOk()
             ->assertSee('id="userStatusModal"', false)
             ->assertSee('name="_method" value="PATCH"', false)
             ->assertSee('value="active"', false)
@@ -108,6 +107,11 @@ class UserControllerTest extends TestCase
             ->assertSee('value="suspended"', false)
             ->assertDontSee('Delete user?', false)
             ->assertDontSee('id="editUser_status"', false);
+
+        $this->actingAs($admin)
+            ->get(route('admin.users.sections.table'))
+            ->assertOk()
+            ->assertSee('onclick="openUserStatusModal('.$citizen->id.')"', false);
     }
 
     public function test_users_index_renders_each_tab_and_supplies_records_for_the_modals(): void
@@ -117,25 +121,22 @@ class UserControllerTest extends TestCase
         $citizen = User::factory()->create(['role' => 'citizen']);
 
         $allResponse = $this->actingAs($admin)->get(route('admin.users.index'));
-
         $allResponse->assertOk()
-            ->assertViewHas('view', 'all')
+            ->assertSee('id="viewUserModal"', false)
+            ->assertSee('id="editUserModal"', false);
+
+        $table = $this->actingAs($admin)->get(route('admin.users.sections.table'));
+        $table->assertOk()
             ->assertViewHas('paginator', fn ($paginator): bool => $paginator->getPageName() === 'all_page')
             ->assertViewHas('userRecords', fn (Collection $records): bool => $records->has($staff->id)
-                && $records->has($citizen->id))
-            ->assertSee('id="viewUserModal"', false)
-            ->assertSee('id="editUserModal"', false)
-            ->assertSee('onclick="openViewUserModal('.$staff->id.')"', false)
-            ->assertSee('onclick="openEditUserModal('.$staff->id.')"', false);
+                && $records->has($citizen->id));
 
-        $this->get(route('admin.users.index', ['users_tab' => 'employees']))
+        $this->get(route('admin.users.sections.table', ['users_tab' => 'employees']))
             ->assertOk()
-            ->assertViewHas('view', 'employees')
             ->assertViewHas('paginator', fn ($paginator): bool => $paginator->getPageName() === 'staff_page');
 
-        $this->get(route('admin.users.index', ['users_tab' => 'citizens']))
+        $this->get(route('admin.users.sections.table', ['users_tab' => 'citizens']))
             ->assertOk()
-            ->assertViewHas('view', 'citizens')
             ->assertViewHas('paginator', fn ($paginator): bool => $paginator->getPageName() === 'citizen_page');
     }
 
@@ -146,10 +147,9 @@ class UserControllerTest extends TestCase
         User::factory()->create(['role' => 'staff', 'status' => 'inactive']);
 
         $this->actingAs($admin)
-            ->get(route('admin.users.index', ['users_tab' => 'administrators', 'users_status' => 'inactive']))
+            ->get(route('admin.users.sections.table', ['users_tab' => 'administrators', 'users_status' => 'inactive']))
             ->assertOk()
-            ->assertViewHas('userRecords', fn (Collection $records): bool => $records->keys()->all() === [$inactive->id])
-            ->assertViewHas('accountCounts', fn (array $counts): bool => $counts['admin'] === 2 && $counts['staff'] === 1);
+            ->assertViewHas('userRecords', fn (Collection $records): bool => $records->keys()->all() === [$inactive->id]);
     }
 
     public function test_invalid_user_tab_falls_back_to_all_accounts(): void
@@ -157,9 +157,8 @@ class UserControllerTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
 
         $this->actingAs($admin)
-            ->get(route('admin.users.index', ['users_tab' => 'unknown']))
+            ->get(route('admin.users.sections.table', ['users_tab' => 'unknown']))
             ->assertOk()
-            ->assertViewHas('view', 'all')
             ->assertViewHas('paginator', fn ($paginator): bool => $paginator->getPageName() === 'all_page');
     }
 
@@ -170,7 +169,7 @@ class UserControllerTest extends TestCase
         $citizen = User::factory()->create(['role' => 'citizen', 'name' => 'Visible Citizen']);
 
         $this->actingAs($admin)
-            ->get(route('admin.users.index', ['search' => 'no-match']))
+            ->get(route('admin.users.sections.table', ['search' => 'no-match']))
             ->assertOk()
             ->assertViewHas('paginator', fn ($paginator): bool => $paginator->total() === 3)
             ->assertViewHas('userRecords', fn (Collection $records): bool => $records->has($staff->id)

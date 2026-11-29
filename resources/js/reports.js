@@ -669,6 +669,14 @@ document.addEventListener("admin:content-swapped", () => {
     }
 });
 
+document.addEventListener("lazy:loaded", (event) => {
+    const container = event.detail?.container;
+
+    if (container instanceof Element) {
+        initializeReportContent(container);
+    }
+});
+
 function initializeReportContent(container) {
     initializeCharts(container);
     initializeSortableTables(container);

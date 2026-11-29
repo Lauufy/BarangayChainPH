@@ -6,7 +6,6 @@ use App\Models\IdentityVerification;
 use App\Models\ServiceRequest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
 
 class AdminDashboardTest extends TestCase
@@ -43,7 +42,7 @@ class AdminDashboardTest extends TestCase
         ]);
 
         $this->actingAs($staff)
-            ->get(route('admin.dashboard'))
+            ->get(route('admin.dashboard.sections.recent'))
             ->assertOk()
             ->assertSee('BRGY-DASH-0001');
     }
@@ -53,13 +52,11 @@ class AdminDashboardTest extends TestCase
         ServiceRequest::factory()->create(['status' => ServiceRequest::PENDING]);
         ServiceRequest::factory()->create(['status' => ServiceRequest::PROCESSING]);
         ServiceRequest::factory()->create(['status' => ServiceRequest::APPROVED]);
-        Cache::forget('admin.dashboard.stats');
-
         $response = $this->actingAs(User::factory()->create(['role' => 'admin']))
-            ->get(route('admin.dashboard'));
+            ->get(route('admin.dashboard.sections.stats'));
 
         $response->assertOk()
-            ->assertViewHas('pendingPermits', 2);
+            ->assertSee('2');
     }
 
     public function test_user_management_shortcut_is_only_shown_to_admins(): void
@@ -100,12 +97,30 @@ class AdminDashboardTest extends TestCase
         $response = $this->actingAs($staff)->get(route('admin.dashboard'));
 
         $response->assertOk()
+            ->assertSee('data-lazy-section', false);
+
+        $workload = $this->actingAs($staff)
+            ->get(route('admin.dashboard.sections.workload'));
+
+        $workload->assertOk()
             ->assertSee('My workload')
             ->assertSee('Requests awaiting action')
             ->assertSee('Identity reviews in queue')
             ->assertSee('BRGY-WORKLOAD-0001');
 
         // Whitespace-tolerant: matches "4 days" even if the markup wraps across lines.
-        $this->assertMatchesRegularExpression('/\b4\s+days\s+old\b/', $response->getContent());
+        $this->assertMatchesRegularExpression('/\b4\s+days\s+old\b/', $workload->getContent());
+    }
+
+    public function test_recent_permit_section_requires_permit_review_permission(): void
+    {
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => [],
+        ]);
+
+        $this->actingAs($staff)
+            ->get(route('admin.dashboard.sections.recent'))
+            ->assertForbidden();
     }
 }

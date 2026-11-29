@@ -55,7 +55,7 @@ class AdminDocumentAuthenticationTest extends TestCase
         $document = $this->issuePermit('PERMIT-AUTH-1', 'Maria Santos');
 
         $this->actingAs($this->staff())
-            ->get(route('admin.document-authentication.index'))
+            ->get(route('admin.document-authentication.sections.table'))
             ->assertOk()
             ->assertSee(route('admin.document-authentication.show', $document))
             ->assertSee('PERMIT-AUTH-1')
@@ -101,12 +101,11 @@ class AdminDocumentAuthenticationTest extends TestCase
         $this->issuePermit('PERMIT-AUTH-2', 'Pedro Reyes');
 
         $this->actingAs($this->staff())
-            ->get(route('admin.document-authentication.index', ['search' => 'not-in-record']))
+            ->get(route('admin.document-authentication.sections.table', ['search' => 'not-in-record']))
             ->assertOk()
             ->assertSee('PERMIT-AUTH-1')
             ->assertSee('PERMIT-AUTH-2')
             ->assertSee('data-table-key="document-authentication"', false)
-            ->assertSee('placeholder="Search by permit number or name"', false)
-            ;
+            ->assertSee('placeholder="Search by permit number or name"', false);
     }
 }

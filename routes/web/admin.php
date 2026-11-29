@@ -31,6 +31,10 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
 
         // Admin and staff home dashboard.
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+        Route::get('/dashboard/sections/stats', [DashboardController::class, 'stats'])->name('dashboard.sections.stats');
+        Route::get('/dashboard/sections/workload', [DashboardController::class, 'workload'])->name('dashboard.sections.workload');
+        Route::get('/dashboard/sections/charts', [DashboardController::class, 'charts'])->name('dashboard.sections.charts');
+        Route::get('/dashboard/sections/recent', [DashboardController::class, 'recent'])->name('dashboard.sections.recent');
 
         // Show the admin profile.
         Route::get('/profile', [AdminProfileController::class, 'show'])->name('profile');
@@ -46,6 +50,7 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
 
         // Show the notifications list.
         Route::get('/notifications', [AdminNotificationController::class, 'index'])->name('notifications.index');
+        Route::get('/notifications/sections/list', [AdminNotificationController::class, 'section'])->name('notifications.sections.list');
 
         // Mark all notifications as read.
         Route::post('/notifications/read-all', [AdminNotificationController::class, 'readAll'])
@@ -62,6 +67,10 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
                 ->middlewareFor('store', 'permission:users.add')
                 ->middlewareFor('update', 'permission:users.update')
                 ->middlewareFor('destroy', 'role:admin');
+            Route::get('/users/sections/stats', [UserController::class, 'sectionStats'])
+                ->name('users.sections.stats');
+            Route::get('/users/sections/table', [UserController::class, 'sectionTable'])
+                ->name('users.sections.table');
 
             // Change a user's account status.
             Route::patch('/users/{user}/status', [UserController::class, 'updateStatus'])
@@ -102,6 +111,8 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
 
                 // List permit requests.
                 Route::get('/permits', 'index')->name('permits.index');
+                Route::get('/permits/sections/stats', 'sectionStats')->name('permits.sections.stats');
+                Route::get('/permits/sections/table', 'sectionTable')->name('permits.sections.table');
                 // Show one permit request.
                 Route::get('/permits/{serviceRequest}', 'show')->name('permits.show');
                 // Approve a permit request.
@@ -148,6 +159,7 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
             ->controller(ContactMessageController::class)
             ->group(function () {
                 Route::get('/', 'index')->name('index');
+                Route::get('/sections/table', 'sectionTable')->name('sections.table');
                 Route::get('/{contactMessage}', 'show')->name('show');
                 Route::post('/{contactMessage}/reply', 'reply')
                     ->middleware('throttle:30,1')
@@ -158,6 +170,12 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
         Route::get('/document-authentication', [DocumentAuthenticationController::class, 'index'])
             ->middleware('permission:documents.authenticate')
             ->name('document-authentication.index');
+        Route::get('/document-authentication/sections/stats', [DocumentAuthenticationController::class, 'sectionStats'])
+            ->middleware('permission:documents.authenticate')
+            ->name('document-authentication.sections.stats');
+        Route::get('/document-authentication/sections/table', [DocumentAuthenticationController::class, 'sectionTable'])
+            ->middleware('permission:documents.authenticate')
+            ->name('document-authentication.sections.table');
         Route::get('/document-authentication/{document}', [DocumentAuthenticationController::class, 'show'])
             ->middleware('permission:documents.authenticate')
             ->name('document-authentication.show');
@@ -166,6 +184,12 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
         Route::get('/blockchain-ledger', [BlockchainLedgerController::class, 'index'])
             ->middleware('permission:blockchain.view')
             ->name('blockchain-ledger.index');
+        Route::get('/blockchain-ledger/sections/stats', [BlockchainLedgerController::class, 'sectionStats'])
+            ->middleware('permission:blockchain.view')
+            ->name('blockchain-ledger.sections.stats');
+        Route::get('/blockchain-ledger/sections/table', [BlockchainLedgerController::class, 'sectionTable'])
+            ->middleware('permission:blockchain.view')
+            ->name('blockchain-ledger.sections.table');
 
         // Smart contracts page (needs the contracts.view permission).
         Route::get('/smart-contracts', [SmartContractController::class, 'index'])
@@ -188,6 +212,9 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
             ->group(function () {
                 // Show the reports page.
                 Route::get('/reports', 'index')->name('reports.index');
+                Route::get('/reports/sections/pulse', 'section')
+                    ->middleware('role:admin')
+                    ->name('reports.sections.pulse');
                 Route::get('/reports/tabs/{tab}', 'tab')
                     ->whereIn('tab', ['requests', 'citizens', 'verification', 'staff'])
                     ->middleware('role:admin')
@@ -212,6 +239,9 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
         Route::get('/audit-logs', [AuditLogController::class, 'index'])
             ->middleware('permission:audit.view')
             ->name('audit-logs.index');
+        Route::get('/audit-logs/sections/table', [AuditLogController::class, 'sectionTable'])
+            ->middleware('permission:audit.view')
+            ->name('audit-logs.sections.table');
     });
 
 // ===== Identity verification review (admin and staff with identity.review) =====
@@ -223,6 +253,8 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff', 'permission:identity.r
     ->group(function () {
         // List identity verification submissions.
         Route::get('/', 'index')->name('index');
+        Route::get('/sections/stats', 'sectionStats')->name('sections.stats');
+        Route::get('/sections/table', 'sectionTable')->name('sections.table');
         // Show one submission.
         Route::get('/{verification}', 'show')->name('show');
         // Serve the submitted ID document.

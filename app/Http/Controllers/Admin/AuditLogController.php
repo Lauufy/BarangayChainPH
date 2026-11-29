@@ -13,6 +13,11 @@ class AuditLogController extends Controller
     /** Show filtered audit records so authorized staff can review changes. */
     public function index(Request $request, AuditLogsExport $export): View
     {
+        return view('admin.audit-logs.index');
+    }
+
+    public function sectionTable(Request $request, AuditLogsExport $export): View
+    {
         $filters = $export->filters($request);
         $perPage = $request->integer('per_page', 20);
         $perPage = in_array($perPage, [10, 15, 20, 25, 50], true) ? $perPage : 20;
@@ -23,7 +28,7 @@ class AuditLogController extends Controller
             return compact('date', 'user', 'action', 'record', 'changes');
         }));
 
-        return view('admin.audit-logs.index', [
+        return view('admin.audit-logs.partials.table', [
             'logs' => $logs,
             'userFilter' => $filters['user_id'] ?? '',
             'actionFilter' => $filters['action'] ?? '',

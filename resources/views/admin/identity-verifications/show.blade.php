@@ -12,30 +12,59 @@
             \App\Models\IdentityVerification::REJECTED => 'Rejected',
             default => 'Pending Review',
         };
+        $statusVariant = match (true) {
+            $verification->isVerified() => 'success',
+            $isPending || $verification->status === \App\Models\IdentityVerification::RESUBMISSION_REQUIRED => 'warning',
+            default => 'danger',
+        };
+        $badgeClass = match ($statusVariant) {
+            'success' => 'bg-emerald-500/20 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-300',
+            'danger' => 'bg-red-200 text-red-800 dark:bg-red-500/20 dark:text-red-300',
+            'warning' => 'bg-amber-200 text-amber-900 dark:bg-amber-500/20 dark:text-amber-300',
+            default => 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200',
+        };
         $hasRetainedEvidence = filled($verification->document_path)
             || filled($verification->document_back_key)
             || collect($verification->revision_history ?? [])
                 ->contains(fn (array $revision): bool => filled($revision['previous_files'] ?? []));
     @endphp
 
-    <div class="space-y-4">
+    <div class="wrap-anywhere dark:bg-(--blue-860) min-w-0 space-y-4 rounded-lg bg-white p-3 sm:p-6">
 
         {{-- Header --}}
-        <x-admin.detail-header :title="$user->name" :subtitle="$user->email . ' · Submitted ' . $verification->submitted_at->format('M j, Y g:i A')" :crumbs="[
-            ['label' => 'Identity Verification', 'href' => route('admin.identity-verification.index')],
-            ['label' => 'Review Application'],
-        ]">
-            <x-slot:actions>
-            <x-partials.stat-badge :variant="$isPending || $verification->status === \App\Models\IdentityVerification::RESUBMISSION_REQUIRED ? 'warning' : ($verification->isVerified() ? 'success' : 'danger')">
-                {{ $statusLabel }}
-                </x-partials.stat-badge>
+        <header class="flex flex-wrap items-center justify-between gap-3">
+            <div class="min-w-0">
+                <nav aria-label="Breadcrumb"
+                    class="flex items-center gap-1 text-[11px] font-medium text-slate-700 dark:text-slate-300">
+                    <a href="{{ route('admin.identity-verification.index') }}" class="hover:underline">Identity
+                        Verification</a>
+                    <span aria-hidden="true">›</span>
+                    <span aria-current="page">Review Application</span>
+                </nav>
+
+                <h1
+                    class="mt-0.5 text-xl font-extrabold uppercase leading-tight tracking-tight text-slate-950 sm:text-2xl dark:text-white">
+                    {{ $user->name }}
+                </h1>
+
+                <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    {{ $user->email }} · Submitted {{ $verification->submitted_at->format('M j, Y g:i A') }}
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3">
+                <span
+                    class="{{ $badgeClass }} inline-flex items-center gap-2 rounded-md px-4 py-2.5 text-xs font-semibold">
+                    <span class="size-2 rounded-full bg-current" aria-hidden="true"></span>
+                    {{ $statusLabel }}
+                </span>
 
                 <a href="{{ route('admin.identity-verification.index') }}"
-                    class="px-15 dark:border-(--blue-900) dark:bg-(--blue-900) dark:text-(--celadon-500) dark:hover:bg-(--celadon-500) dark:hover:text-(--blue-850) inline-flex items-center justify-center rounded-md border border-slate-200 bg-white py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
+                    class="inline-flex items-center justify-center rounded-md bg-[#000c47] px-8 py-2 text-sm font-semibold text-white transition hover:bg-[#0a1f6b] dark:bg-blue-600 dark:hover:bg-blue-500">
                     Back
                 </a>
-            </x-slot:actions>
-        </x-admin.detail-header>
+            </div>
+        </header>
 
         <x-feedbacks.form-errors />
 

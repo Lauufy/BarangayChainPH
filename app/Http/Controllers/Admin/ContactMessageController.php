@@ -17,6 +17,11 @@ class ContactMessageController extends Controller
 {
     public function index(Request $request, TicketsExport $export): View
     {
+        return view('admin.tickets.index');
+    }
+
+    public function sectionTable(Request $request, TicketsExport $export): View
+    {
         $perPage = $request->integer('per_page', 15);
         $perPage = in_array($perPage, [10, 15, 25, 50], true) ? $perPage : 15;
 
@@ -44,7 +49,12 @@ class ContactMessageController extends Controller
             ->paginate($perPage, ['*'], 'communications_page')
             ->appends($request->except('communications_page'));
 
-        return view('admin.tickets.index', compact('tickets', 'contactMessages'));
+        return view('admin.tickets.partials.table', [
+            'tickets' => $tickets,
+            'contactMessages' => $contactMessages,
+            'activeCommunication' => $onInquiries ? 'inquiries' : 'tickets',
+            'showingTickets' => ! $onInquiries,
+        ]);
     }
 
     public function show(ContactMessage $contactMessage): View

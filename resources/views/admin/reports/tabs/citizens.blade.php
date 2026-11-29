@@ -1,5 +1,4 @@
-<div class="space-y-4 py-5">
-    <h2 class="{{ $heading }}">Citizens &amp; KYC</h2>
+<div class="mt-2 space-y-4 py-5 px-3 sm:px-6 rounded-lg bg-white dark:bg-slate-900">
     <div class="grid grid-cols-1 gap-3 lg:grid-cols-3" aria-label="Registered citizen metrics">
         <x-admin.stat-card label="Registered citizens" :value="$citizens['total']"
             subtitle="Citizen accounts in the system" />

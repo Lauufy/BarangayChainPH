@@ -3,13 +3,20 @@
 @section('title', 'Review Permit Application')
 
 @section('content')
-    @if (session('registry_notice')) <p role="status" class="mb-3 text-sm">{{ session('registry_notice') }}</p> @endif
+    @if (session('registry_notice'))
+        <p role="status" class="mb-3 text-sm">{{ session('registry_notice') }}</p>
+    @endif
     @php
-        $reviewInputClass = 'field-sizing-content min-h-14! wrap-anywhere read-only:cursor-text! read-only:opacity-100!';
+        $reviewInputClass =
+            'field-sizing-content min-h-14! wrap-anywhere read-only:cursor-text! read-only:opacity-100!';
         $isApproved = $isApproved ?? false;
         $canPrintLimit = $isApproved && auth()->user()->hasPermission('permits.print-limit');
         $hasActiveDocument = $isApproved && $activeDocuments->isNotEmpty();
         $hasTools = $canPrintLimit || $hasActiveDocument;
+        $canDownload =
+            auth()->user()->hasPermission('permits.print') &&
+            $hasActiveDocument &&
+            !$activeDocuments->sortByDesc('version')->first()->isExpired();
         $expiryPresets = [3 => '3 months', 6 => '6 months', 12 => '1 year'];
         $cardClass =
             'min-w-0 shadow-xs rounded-lg border border-slate-200/80 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900';
@@ -24,19 +31,21 @@
         $primaryClass =
             'rounded-md bg-[#0a1f6b] px-6 py-2 text-sm font-bold text-white transition hover:bg-[#0c2788] disabled:opacity-60 dark:bg-blue-600 dark:hover:bg-blue-500';
         $badgeClass = match ($statusVariant) {
-            'success', 'green' => 'bg-emerald-300/80 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-300',
+            'success', 'green' => 'bg-emerald-500/20  text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-300',
             'danger', 'red' => 'bg-red-200 text-red-800 dark:bg-red-500/20 dark:text-red-300',
             'warning', 'amber', 'yellow' => 'bg-amber-200 text-amber-900 dark:bg-amber-500/20 dark:text-amber-300',
             default => 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200',
         };
     @endphp
 
-    <div class="min-w-0 wrap-anywhere space-y-4">
+    <div class="wrap-anywhere dark:bg-(--blue-860) min-w-0 space-y-4 rounded-lg bg-white p-3 sm:p-6">
 
-        @if (auth()->user()->hasPermission('permits.update') && ($isOpen || $application->status === 'resubmission_required') && $application->issuedDocuments->isEmpty())
+        @if (auth()->user()->hasPermission('permits.update') &&
+                ($isOpen || $application->status === 'resubmission_required') &&
+                $application->issuedDocuments->isEmpty())
             <details class="{{ $cardClass }}">
                 <summary>Update application</summary>
-                <form method="POST" action="{{ route('admin.permits.update', $application) }}" class="grid gap-3 mt-3">
+                <form method="POST" action="{{ route('admin.permits.update', $application) }}" class="mt-3 grid gap-3">
                     @csrf @method('PATCH')
                     @foreach (\App\Services\PermitCorrectionFields::staffEditable($application) as $key => $field)
                         <label>{{ $field['label'] }}
@@ -47,19 +56,17 @@
                                     @endforeach
                                 </select>
                             @else
-                                <input class="border rounded px-2" name="fields[{{ $key }}]" value="{{ old('fields.'.$key, $field['value']) }}">
+                                <input class="rounded border px-2" name="fields[{{ $key }}]"
+                                    value="{{ old('fields.' . $key, $field['value']) }}">
                             @endif
                         </label>
                     @endforeach
-                    <label>Reason for update <textarea required maxlength="500" name="reason">{{ old('reason') }}</textarea></label>
+                    <label>Reason for update
+                        <textarea required maxlength="500" name="reason">{{ old('reason') }}</textarea>
+                    </label>
                     <button class="{{ $primaryClass }}">Save update</button>
                 </form>
             </details>
-        @endif
-        @if (auth()->user()->hasPermission('permits.print') && $hasActiveDocument && !$activeDocuments->sortByDesc('version')->first()->isExpired())
-            <form action="{{ route('admin.permits.print', $application) }}" method="POST">
-                @csrf <button class="{{ $primaryClass }}">Print official permit</button>
-            </form>
         @endif
 
         {{-- Header --}}
@@ -73,7 +80,7 @@
                 </nav>
 
                 <h1
-                    class="mt-0.5 text-xl sm:text-2xl font-extrabold uppercase leading-tight tracking-tight text-slate-950 dark:text-white">
+                    class="mt-0.5 text-xl font-extrabold uppercase leading-tight tracking-tight text-slate-950 sm:text-2xl dark:text-white">
                     {{ $application->serviceTitle() }}
                 </h1>
 
@@ -84,10 +91,26 @@
 
             <div class="flex flex-wrap items-center gap-3">
                 <span
-                    class="inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-semibold {{ $badgeClass }}">
-                    <span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span>
-                    {{ $statusLabel }}
+                    class="{{ $badgeClass }} inline-flex items-center gap-2 rounded-md px-4 py-2.5 text-xs font-semibold">
+                    <span class="size-2 rounded-full bg-current" aria-hidden="true"></span>
+                    {{ $statusVariant === 'success' ? 'Approved' : Str::headline($application->status) }}
                 </span>
+
+                @if ($canDownload)
+                    <form action="{{ route('admin.permits.print', $application) }}" method="POST">
+                        @csrf
+                        <button type="submit"
+                            class="inline-flex items-center justify-center gap-2 rounded-md bg-[#0a1f6b] px-6 py-2 text-sm font-semibold text-white transition hover:bg-[#0c2788] dark:bg-blue-600 dark:hover:bg-blue-500">
+                            <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                <polyline points="7 10 12 15 17 10" />
+                                <line x1="12" y1="15" x2="12" y2="3" />
+                            </svg>
+                            Download
+                        </button>
+                    </form>
+                @endif
 
                 <a href="{{ route('admin.permits.index') }}"
                     class="inline-flex items-center justify-center rounded-md bg-[#000c47] px-8 py-2 text-sm font-semibold text-white transition hover:bg-[#0a1f6b] dark:bg-blue-600 dark:hover:bg-blue-500">
@@ -111,8 +134,8 @@
 
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     @foreach ($details as $label => $value)
-                        <x-form.input type="textarea" rows="1" :name="'ro_' . Str::slug($label, '_')" :label="$label"
-                            :value="$value" :use-old="false" light raised readonly placeholder="Not provided" :class="$reviewInputClass" />
+                        <x-form.input type="textarea" rows="1" :name="'ro_' . Str::slug($label, '_')" :label="$label" :value="$value"
+                            :use-old="false" light raised readonly placeholder="Not provided" :class="$reviewInputClass" />
                     @endforeach
                     <div class="sm:col-span-2">
                         <x-form.input type="textarea" rows="1" name="ro_address" label="Address" :value="$application->address"
@@ -166,30 +189,32 @@
                 @if ($isOpen)
                     <div class="mt-4 grid grid-cols-2 gap-3">
                         @if (auth()->user()->hasPermission('permits.reject'))
-<button type="button" id="open-reject"
-                            class="rounded-md bg-red-100 px-4 py-2.5 text-sm font-bold text-red-700 transition hover:bg-red-200 dark:bg-red-500/15 dark:text-red-300 dark:hover:bg-red-500/25">
-                            Reject
-                        </button>
-@endif
+                            <button type="button" id="open-reject"
+                                class="rounded-md bg-red-100 px-4 py-2.5 text-sm font-bold text-red-700 transition hover:bg-red-200 dark:bg-red-500/15 dark:text-red-300 dark:hover:bg-red-500/25">
+                                Reject
+                            </button>
+                        @endif
                         @if (auth()->user()->hasPermission('permits.approve'))
-<button type="button" id="open-approve"
-                            class="rounded-md bg-[#0a1f6b] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#0c2788] dark:bg-blue-600 dark:hover:bg-blue-500">
-                            Approve
-                        </button>
-@endif
+                            <button type="button" id="open-approve"
+                                class="rounded-md bg-[#0a1f6b] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#0c2788] dark:bg-blue-600 dark:hover:bg-blue-500">
+                                Approve
+                            </button>
+                        @endif
                     </div>
                     @if (auth()->user()->hasPermission('permits.resubmission'))
-<button type="button" id="open-corrections" aria-haspopup="dialog" aria-controls="correction-dialog"
-                        class="mt-3 w-full rounded-md border border-slate-300 px-4 py-2.5 text-sm font-semibold hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-800">
-                        Request Resubmission
-                    </button>
-@endif
+                        <button type="button" id="open-corrections" aria-haspopup="dialog"
+                            aria-controls="correction-dialog"
+                            class="mt-3 w-full rounded-md border border-slate-300 px-4 py-2.5 text-sm font-semibold hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-800">
+                            Request Resubmission
+                        </button>
+                    @endif
                 @elseif ($application->rejection_reason)
                     <div class="mt-4 rounded-md bg-red-50 p-3 dark:bg-red-500/10">
                         <p class="text-sm font-semibold text-red-800 dark:text-red-300">Application rejected</p>
                         <div class="mt-3 border-t border-red-100 pt-3 dark:border-red-500/20">
                             <p class="text-[11px] font-semibold text-red-700 dark:text-red-300">Reason</p>
-                            <p class="mt-1 text-sm text-red-900 dark:text-red-200">{{ $application->rejection_reason }}</p>
+                            <p class="mt-1 text-sm text-red-900 dark:text-red-200">{{ $application->rejection_reason }}
+                            </p>
                         </div>
                     </div>
                 @elseif ($isApproved)
@@ -209,9 +234,13 @@
                 @if (count($requestDetails))
                     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         @foreach ($requestDetails as $label => $value)
-                            <div @class(['min-w-0', 'sm:col-span-2' => Str::contains(Str::lower($label), 'purpose')])>
+                            <div @class([
+                                'min-w-0',
+                                'sm:col-span-2' => Str::contains(Str::lower($label), 'purpose'),
+                            ])>
                                 <x-form.input type="textarea" rows="1" :name="'rd_' . Str::slug($label, '_')" :label="$label"
-                                    :value="$value" :use-old="false" light raised readonly placeholder="Not provided" :class="$reviewInputClass" />
+                                    :value="$value" :use-old="false" light raised readonly placeholder="Not provided"
+                                    :class="$reviewInputClass" />
                             </div>
                         @endforeach
                     </div>
@@ -232,18 +261,18 @@
                         <div class="mt-3 flex flex-col gap-2">
                             @if ($hasActiveDocument && auth()->user()->hasPermission('permits.reissue'))
                                 @if (auth()->user()->hasPermission('permits.reissue'))
-<button type="button" id="open-reissue" aria-haspopup="dialog"
-                                    aria-controls="reissue-dialog"
-                                    class="inline-flex w-full items-center justify-center gap-2 rounded-md border border-[#17325c] bg-white px-4 py-2.5 text-sm font-semibold text-[#17325c] transition hover:bg-slate-50 dark:border-slate-600 dark:bg-transparent dark:text-slate-100 dark:hover:bg-slate-800">
-                                    <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                        stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"
-                                        aria-hidden="true">
-                                        <path
-                                            d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Zm0 0v5h5M9 13h6M9 17h4" />
-                                    </svg>
-                                    Reissue Document
-                                </button>
-@endif
+                                    <button type="button" id="open-reissue" aria-haspopup="dialog"
+                                        aria-controls="reissue-dialog"
+                                        class="inline-flex w-full items-center justify-center gap-2 rounded-md border border-[#17325c] bg-white px-4 py-2.5 text-sm font-semibold text-[#17325c] transition hover:bg-slate-50 dark:border-slate-600 dark:bg-transparent dark:text-slate-100 dark:hover:bg-slate-800">
+                                        <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                            stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"
+                                            aria-hidden="true">
+                                            <path
+                                                d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Zm0 0v5h5M9 13h6M9 17h4" />
+                                        </svg>
+                                        Reissue Document
+                                    </button>
+                                @endif
                             @endif
 
                             @if ($canPrintLimit)
@@ -260,9 +289,10 @@
                             $txHash = $currentRecord?->tx_hash;
                             $isRecorded = (bool) $currentRecord?->recorded_at;
                             $isConfirmed = $isRecorded && $txHash;
-                            $shortHash = $txHash && strlen($txHash) > 40
-                                ? substr($txHash, 0, 32) . '...' . substr($txHash, -4)
-                                : $txHash;
+                            $shortHash =
+                                $txHash && strlen($txHash) > 40
+                                    ? substr($txHash, 0, 32) . '...' . substr($txHash, -4)
+                                    : $txHash;
                         @endphp
 
                         <section class="{{ $cardClass }} flex flex-1 flex-col">
@@ -308,7 +338,8 @@
                                         </div>
                                         <p class="mt-2 text-xs text-emerald-800 dark:text-emerald-300">
                                             Anchored on
-                                            <span class="font-semibold">{{ $currentRecord->recorded_at->timezone(config('app.timezone'))->format('M j, Y · g:i A') }}</span>
+                                            <span
+                                                class="font-semibold">{{ $currentRecord->recorded_at->timezone(config('app.timezone'))->format('M j, Y · g:i A') }}</span>
                                         </p>
                                     </div>
                                 @else
@@ -384,7 +415,8 @@
 
                 <div class="mt-4 flex items-center justify-end gap-3">
                     <button type="button" data-close-dialog class="{{ $cancelClass }}">Cancel</button>
-                    <x-form.button type="submit" loadingText="Reissuing..." color="blue" class="w-[50%]">Reissue</x-form.button>
+                    <x-form.button type="submit" loadingText="Reissuing..." color="blue"
+                        class="w-[50%]">Reissue</x-form.button>
                 </div>
             </form>
         </dialog>
@@ -405,8 +437,9 @@
                 </p>
 
                 <div class="mt-3 space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800">
-                    <x-form.input light id="print_limit" name="print_limit" type="number" label="Allowed printable PDF copies"
-                        required max="1000" min="{{ $application->print_count }}" :value="old('print_limit', $application->effectivePrintLimit())" />
+                    <x-form.input light id="print_limit" name="print_limit" type="number"
+                        label="Allowed printable PDF copies" required max="1000"
+                        min="{{ $application->print_count }}" :value="old('print_limit', $application->effectivePrintLimit())" />
 
                     @error('print_limit')
                         <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
@@ -415,7 +448,8 @@
 
                 <div class="mt-4 flex items-center justify-end gap-3">
                     <button type="button" data-close-dialog class="{{ $cancelClass }}">Cancel</button>
-                    <x-form.button type="submit" loadingText="Updating..." color="blue" class="w-[50%]">Update</x-form.button>
+                    <x-form.button type="submit" loadingText="Updating..." color="blue"
+                        class="w-[50%]">Update</x-form.button>
                 </div>
             </form>
         </dialog>
@@ -431,76 +465,78 @@
 
         {{-- Approve --}}
         @if (auth()->user()->hasPermission('permits.approve'))
-        <dialog id="approve-dialog" class="{{ $dialogClass }}">
-            <form id="approve-form" method="POST" action="{{ route('admin.permits.approve', $application) }}"
-                class="p-3 sm:p-5">
-                @csrf
+            <dialog id="approve-dialog" class="{{ $dialogClass }}">
+                <form id="approve-form" method="POST" action="{{ route('admin.permits.approve', $application) }}"
+                    class="p-3 sm:p-5">
+                    @csrf
 
-                <h3 class="dark:text-(--celadon-500) text-base font-semibold text-slate-900">Approve application</h3>
-                <p class="{{ $hintClass }} mt-0.5">
-                    Choose how long the permit stays valid. The citizen can then print it.
-                </p>
+                    <h3 class="dark:text-(--celadon-500) text-base font-semibold text-slate-900">Approve application</h3>
+                    <p class="{{ $hintClass }} mt-0.5">
+                        Choose how long the permit stays valid. The citizen can then print it.
+                    </p>
 
-                <div class="mt-3 space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800">
-                    <x-form.input light id="approve_expires_at" name="expires_at" type="date" label="Valid until"
-                        required min="{{ now()->addDay()->toDateString() }}" />
+                    <div class="mt-3 space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800">
+                        <x-form.input light id="approve_expires_at" name="expires_at" type="date" label="Valid until"
+                            required min="{{ now()->addDay()->toDateString() }}" />
 
-                    @error('expires_at')
-                        <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
-                    @enderror
+                        @error('expires_at')
+                            <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                        @enderror
 
-                    <div class="flex flex-wrap gap-2">
-                        @foreach ($expiryPresets as $months => $label)
-                            <button type="button" data-expiry-months="{{ $months }}"
-                                class="{{ $presetClass }}">{{ $label }}</button>
-                        @endforeach
+                        <div class="flex flex-wrap gap-2">
+                            @foreach ($expiryPresets as $months => $label)
+                                <button type="button" data-expiry-months="{{ $months }}"
+                                    class="{{ $presetClass }}">{{ $label }}</button>
+                            @endforeach
+                        </div>
                     </div>
-                </div>
 
-                <div class="mt-4 flex items-center w-full gap-3">
-                    <button type="button" data-close-dialog class="{{ $cancelClass }}">Cancel</button>
-                    <x-form.button type="button" id="confirm-approve" loadingText="Approving..." color="blue" class="w-[50%]">Approve</x-form.button>
-                </div>
-            </form>
-        </dialog>
+                    <div class="mt-4 flex w-full items-center gap-3">
+                        <button type="button" data-close-dialog class="{{ $cancelClass }}">Cancel</button>
+                        <x-form.button type="button" id="confirm-approve" loadingText="Approving..." color="blue"
+                            class="w-[50%]">Approve</x-form.button>
+                    </div>
+                </form>
+            </dialog>
         @endif
 
         {{-- Reject --}}
         @if (auth()->user()->hasPermission('permits.reject'))
-        <dialog id="reject-dialog"
-            class="dark:text-(--celadon-500) m-auto w-[calc(100%-2rem)] max-w-xl max-h-[90dvh] overflow-y-auto rounded-lg bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 backdrop:backdrop-blur-sm dark:bg-slate-900 dark:ring-1 dark:ring-slate-800">
-            <form id="reject-form" method="POST" action="{{ route('admin.permits.reject', $application) }}"
-                class="p-3 sm:p-5" novalidate>
-                @csrf
+            <dialog id="reject-dialog"
+                class="dark:text-(--celadon-500) m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-lg bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 backdrop:backdrop-blur-sm dark:bg-slate-900 dark:ring-1 dark:ring-slate-800">
+                <form id="reject-form" method="POST" action="{{ route('admin.permits.reject', $application) }}"
+                    class="p-3 sm:p-5" novalidate>
+                    @csrf
 
-                <h3 class="dark:text-(--celadon-500) text-base font-semibold text-slate-900">Reject application</h3>
-                <p class="{{ $hintClass }} mt-0.5">The citizen will see this reason.</p>
+                    <h3 class="dark:text-(--celadon-500) text-base font-semibold text-slate-900">Reject application</h3>
+                    <p class="{{ $hintClass }} mt-0.5">The citizen will see this reason.</p>
 
-                <div class="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
-                    <label for="rejection_reason"
-                        class="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                        Reason for rejection <span class="text-red-500">*</span>
-                    </label>
-                    <textarea id="rejection_reason" name="rejection_reason" rows="4" minlength="5" maxlength="500"
-                        placeholder="Explain why this application is being rejected..."
-                        class="dark:text-(--celadon-500) w-full rounded-md border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-800 dark:placeholder:text-slate-500 dark:hover:border-slate-600 dark:focus:border-blue-500 dark:focus:ring-blue-500/30">{{ old('rejection_reason') }}</textarea>
-                    <p id="reason-error"
-                        class="{{ $errors->has('rejection_reason') ? '' : 'hidden' }} mt-1 text-xs text-red-600 dark:text-red-400">
-                        {{ $errors->first('rejection_reason') ?: 'Enter a reason of at least 5 characters.' }}
-                    </p>
-                </div>
+                    <div class="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
+                        <label for="rejection_reason"
+                            class="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            Reason for rejection <span class="text-red-500">*</span>
+                        </label>
+                        <textarea id="rejection_reason" name="rejection_reason" rows="4" minlength="5" maxlength="500"
+                            placeholder="Explain why this application is being rejected..."
+                            class="dark:text-(--celadon-500) w-full rounded-md border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-800 dark:placeholder:text-slate-500 dark:hover:border-slate-600 dark:focus:border-blue-500 dark:focus:ring-blue-500/30">{{ old('rejection_reason') }}</textarea>
+                        <p id="reason-error"
+                            class="{{ $errors->has('rejection_reason') ? '' : 'hidden' }} mt-1 text-xs text-red-600 dark:text-red-400">
+                            {{ $errors->first('rejection_reason') ?: 'Enter a reason of at least 5 characters.' }}
+                        </p>
+                    </div>
 
-                <div class="mt-4 flex items-center justify-end gap-3">
-                    <button type="button" data-close-dialog
-                        class="w-[50%] rounded-md bg-slate-100 px-6 py-3.5 text-sm font-bold text-red-600 transition hover:bg-slate-300 dark:bg-slate-800 dark:text-red-300 dark:hover:bg-slate-700">
-                        Cancel
-                    </button>
-                    <x-form.button type="button" id="confirm-reject" loadingText="Rejecting..." color="red" class="w-[50%]">
-                        Reject
-                    </x-form.button>
-                </div>
-            </form>
-        </dialog>
+                    <div class="mt-4 flex items-center justify-end gap-3">
+                        <button type="button" data-close-dialog
+                            class="w-[50%] rounded-md bg-slate-100 px-6 py-3.5 text-sm font-bold text-red-600 transition hover:bg-slate-300 dark:bg-slate-800 dark:text-red-300 dark:hover:bg-slate-700">
+                            Cancel
+                        </button>
+                        <x-form.button type="button" id="confirm-reject" loadingText="Rejecting..." color="red"
+                            class="w-[50%]">
+                            Reject
+                        </x-form.button>
+                    </div>
+                </form>
+            </dialog>
         @endif
     @endif
 
@@ -605,7 +641,9 @@
                     }, function() {
                         label.textContent = 'Copy failed';
                     }).then(function() {
-                        setTimeout(function() { label.textContent = 'Copy'; }, 2000);
+                        setTimeout(function() {
+                            label.textContent = 'Copy';
+                        }, 2000);
                     });
                     return;
                 }

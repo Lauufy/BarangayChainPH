@@ -14,9 +14,7 @@ class ReportController extends Controller
 {
     public function index(
         ReportFilterRequest $request,
-        ReportDataService $reportData,
-        ReportService $reports,
-        InsightService $insights
+        ReportService $reports
     ): View {
         $filters = $request->filters();
         $user = $request->user();
@@ -30,24 +28,37 @@ class ReportController extends Controller
             ]);
         }
 
+        return view('admin.reports.index', [
+            ...$this->reportPageStyles(),
+            'filters' => $filters,
+            'exportQuery' => $this->exportQuery($filters),
+            'isStaff' => false,
+        ]);
+    }
+
+    public function section(
+        ReportFilterRequest $request,
+        ReportDataService $reportData,
+        InsightService $insights
+    ): View {
+        abort_unless($request->user()?->isAdmin(), 403);
+
+        $filters = $request->filters();
         $pulse = Cache::remember(
-            $this->reportCacheKey('pulse', $filters, $user->role),
+            $this->reportCacheKey('pulse', $filters, $request->user()->role),
             now()->addSeconds(60),
             fn (): array => $reportData->pulse($filters)
         );
         $insightItems = Cache::remember(
-            $this->reportCacheKey('insights', $filters, $user->role),
+            $this->reportCacheKey('insights', $filters, $request->user()->role),
             now()->addSeconds(60),
             fn (): array => $insights->insights($filters)
         );
 
-        return view('admin.reports.index', [
+        return view('admin.reports.partials.pulse', [
             ...$this->reportPageStyles(),
-            'filters' => $filters,
             'pulse' => $pulse,
             'insights' => $insightItems,
-            'exportQuery' => $this->exportQuery($filters),
-            'isStaff' => false,
         ]);
     }
 

@@ -23,7 +23,7 @@ class AdminNotificationTest extends TestCase
             ],
         ]);
 
-        $response = $this->actingAs($admin)->get(route('admin.dashboard'));
+        $response = $this->actingAs($admin)->get(route('admin.notifications.sections.list'));
 
         $response->assertOk()
             ->assertSee('Application approved')

@@ -8,6 +8,7 @@ use App\Models\EmployeeProfile;
 use App\Models\ServiceRequest;
 use App\Models\User;
 use App\Services\SupabaseStorage;
+use App\Support\CacheVersion;
 use App\Support\Phone;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
@@ -25,9 +26,9 @@ class UserController extends Controller
     // Same folder the admin profile page uses.
     private const PHOTO_FOLDER = 'admin-profile-photos';
 
-    private const STATUSES = ['active' => 'Active', 'inactive' => 'Inactive', 'suspended' => 'Suspended'];
+    public const STATUSES = ['active' => 'Active', 'inactive' => 'Inactive', 'suspended' => 'Suspended'];
 
-    private const EMPLOYMENT_TYPES = ['full_time' => 'Full-time', 'part_time' => 'Part-time', 'contract' => 'Contract'];
+    public const EMPLOYMENT_TYPES = ['full_time' => 'Full-time', 'part_time' => 'Part-time', 'contract' => 'Contract'];
 
     private const STATUS_VARIANTS = ['active' => 'success', 'inactive' => 'neutral', 'suspended' => 'danger'];
 
@@ -41,105 +42,6 @@ class UserController extends Controller
         $view = $this->usersExport->tab($request);
         $status = $request->query('users_status');
         $status = is_string($status) && isset(self::STATUSES[$status]) ? $status : null;
-        $perPage = $request->integer('per_page', 10);
-        $perPage = in_array($perPage, [5, 10, 15, 25], true) ? $perPage : 10;
-        $pageName = match ($view) {
-            'employees' => 'staff_page',
-            'citizens' => 'citizen_page',
-            'administrators' => 'admin_page',
-            default => 'all_page',
-        };
-        $directoryQuery = array_filter(['users_tab' => $view, 'users_status' => $status, 'per_page' => $perPage]);
-        $paginator = $this->usersExport->query($request)->paginate($perPage, ['*'], $pageName)->appends($directoryQuery);
-
-        // One grouped query for the stat cards
-        $roleStats = User::query()
-            ->selectRaw('role, count(*) as total, max(created_at) as last_created')
-            ->groupBy('role')
-            ->get()
-            ->keyBy('role');
-
-        $accountCounts = [
-            'total' => $roleStats->sum('total'),
-            'citizen' => $roleStats['citizen']->total ?? 0,
-            'staff' => $roleStats['staff']->total ?? 0,
-            'admin' => $roleStats['admin']->total ?? 0,
-        ];
-
-        $accountLatest = [
-            'total' => $roleStats->max('last_created'),
-            'staff' => $roleStats['staff']->last_created ?? null,
-            'admin' => $roleStats['admin']->last_created ?? null,
-        ];
-
-        $detailFields = [
-            'status_label' => ['Account Status', null],
-            'employee_id' => ['Employee ID', 'staff'],
-            'employment_type_label' => ['Employment Type', 'staff'],
-            'department' => ['Department', 'staff'],
-            'position' => ['Position', 'staff'],
-            'office' => ['Office', 'staff'],
-            'phone' => ['Phone', null],
-            'date_hired_label' => ['Date Hired', 'staff'],
-            'gender' => ['Gender', 'citizen'],
-            'birth_label' => ['Date of Birth', 'citizen'],
-            'civil_status' => ['Civil Status', 'citizen'],
-            'nationality' => ['Nationality', 'citizen'],
-            'place_of_birth' => ['Place of Birth', 'citizen'],
-            'religion' => ['Religion', 'citizen'],
-            'occupation' => ['Occupation', 'citizen'],
-            'address' => ['Address', 'citizen'],
-            'created' => ['Account Created', null],
-            'updated' => ['Last Updated', null],
-        ];
-        $userRecords = $paginator->getCollection()->mapWithKeys(function (User $user) use ($request): array {
-            $employee = $user->employeeProfile;
-            $citizen = $user->citizenProfile;
-
-            return [
-                $user->id => [
-                    'id' => $user->id,
-                    'name' => $user->name,
-                    'email' => $user->email,
-                    'role' => $user->role,
-                    'status' => $user->status,
-                    'status_label' => self::STATUSES[$user->status] ?? ucfirst($user->status),
-                    'is_self' => $request->user()->is($user),
-                    'is_staff' => $user->isStaff(),
-                    'permission_count' => count($user->permissions ?? []),
-                    'permissions' => array_values($user->permissions ?? []),
-                    'permissions_url' => route('admin.users.permissions.update', $user),
-                    'status_url' => route('admin.users.status', $user),
-                    'avatar_url' => $user->avatar_url,
-                    'phone' => $user->phone,
-                    'employee_id' => $employee?->employee_id,
-                    'employment_type' => $employee?->employment_type,
-                    'employment_type_label' => self::EMPLOYMENT_TYPES[$employee?->employment_type] ?? null,
-                    'department' => $employee?->department,
-                    'position' => $employee?->position,
-                    'office' => $employee?->office,
-                    'date_hired' => $employee?->date_hired?->toDateString(),
-                    'date_hired_label' => $employee?->date_hired?->format('M j, Y'),
-                    'has_citizen' => (bool) $citizen,
-                    'gender' => $citizen?->gender,
-                    'birth_label' => $citizen?->date_of_birth?->format('M j, Y'),
-                    'civil_status' => $citizen?->civil_status,
-                    'nationality' => $citizen?->nationality,
-                    'place_of_birth' => $citizen?->place_of_birth,
-                    'religion' => $citizen?->religion,
-                    'occupation' => $citizen?->occupation,
-                    'house_number' => $citizen?->house_number,
-                    'barangay' => $citizen?->barangay,
-                    'city_municipality' => $citizen?->city_municipality,
-                    'province' => $citizen?->province,
-                    'zip_code' => $citizen?->zip_code,
-                    'address' => $citizen?->full_address,
-                    'created' => $user->created_at->format('M j, Y'),
-                    'updated' => $user->updated_at->format('M j, Y g:i A'),
-                    'update_url' => route('admin.users.update', $user),
-                ],
-            ];
-        });
 
         $errors = $request->session()->get('errors');
         $createFailed = $errors !== null && $errors->getBag('default')->hasAny([
@@ -173,12 +75,29 @@ class UserController extends Controller
         $statusVariants = self::STATUS_VARIANTS;
         $employmentTypes = self::EMPLOYMENT_TYPES;
         $nextEmployeeId = $this->nextEmployeeId();
+        $detailFields = [
+            'status_label' => ['Account Status', null],
+            'employee_id' => ['Employee ID', 'staff'],
+            'employment_type_label' => ['Employment Type', 'staff'],
+            'department' => ['Department', 'staff'],
+            'position' => ['Position', 'staff'],
+            'office' => ['Office', 'staff'],
+            'phone' => ['Phone', null],
+            'date_hired_label' => ['Date Hired', 'staff'],
+            'gender' => ['Gender', 'citizen'],
+            'birth_label' => ['Date of Birth', 'citizen'],
+            'civil_status' => ['Civil Status', 'citizen'],
+            'nationality' => ['Nationality', 'citizen'],
+            'place_of_birth' => ['Place of Birth', 'citizen'],
+            'religion' => ['Religion', 'citizen'],
+            'occupation' => ['Occupation', 'citizen'],
+            'address' => ['Address', 'citizen'],
+            'created' => ['Account Created', null],
+            'updated' => ['Last Updated', null],
+        ];
 
         return view('admin.users.index', compact(
             'status',
-            'directoryQuery',
-            'accountCounts',
-            'accountLatest',
             'createFailed',
             'reopenId',
             'editOld',
@@ -189,14 +108,134 @@ class UserController extends Controller
             'oldPermissions',
             'permissionsUserId',
             'view',
-            'paginator',
-            'detailFields',
-            'userRecords',
             'statuses',
             'statusVariants',
             'employmentTypes',
             'nextEmployeeId',
+            'detailFields',
         ));
+    }
+
+    public function sectionStats(): View
+    {
+        $stats = CacheVersion::remember('admin.users', 'admin.users.stats', 60, function (): array {
+            $roleStats = User::query()
+                ->selectRaw('role, count(*) as total, max(created_at) as last_created')
+                ->groupBy('role')
+                ->get()
+                ->keyBy('role');
+
+            return [
+                'counts' => [
+                    'total' => $roleStats->sum('total'),
+                    'citizen' => $roleStats['citizen']->total ?? 0,
+                    'staff' => $roleStats['staff']->total ?? 0,
+                    'admin' => $roleStats['admin']->total ?? 0,
+                ],
+                'latest' => [
+                    'total' => $roleStats->max('last_created'),
+                    'staff' => $roleStats['staff']->last_created ?? null,
+                    'admin' => $roleStats['admin']->last_created ?? null,
+                ],
+            ];
+        });
+
+        return view('admin.users.partials.stats', $stats);
+    }
+
+    public function sectionTable(Request $request): View
+    {
+        $view = $this->usersExport->tab($request);
+        $status = $request->query('users_status');
+        $status = is_string($status) && isset(self::STATUSES[$status]) ? $status : null;
+        $perPage = $request->integer('per_page', 10);
+        $perPage = in_array($perPage, [5, 10, 15, 25], true) ? $perPage : 10;
+        $pageName = match ($view) {
+            'employees' => 'staff_page',
+            'citizens' => 'citizen_page',
+            'administrators' => 'admin_page',
+            default => 'all_page',
+        };
+        $directoryQuery = array_filter(['users_tab' => $view, 'users_status' => $status, 'per_page' => $perPage]);
+        $paginator = $this->usersExport->query($request)->paginate($perPage, ['*'], $pageName)->appends($directoryQuery);
+
+        $detailFields = [
+            'status_label' => ['Account Status', null],
+            'employee_id' => ['Employee ID', 'staff'],
+            'employment_type_label' => ['Employment Type', 'staff'],
+            'department' => ['Department', 'staff'],
+            'position' => ['Position', 'staff'],
+            'office' => ['Office', 'staff'],
+            'phone' => ['Phone', null],
+            'date_hired_label' => ['Date Hired', 'staff'],
+            'gender' => ['Gender', 'citizen'],
+            'birth_label' => ['Date of Birth', 'citizen'],
+            'civil_status' => ['Civil Status', 'citizen'],
+            'nationality' => ['Nationality', 'citizen'],
+            'place_of_birth' => ['Place of Birth', 'citizen'],
+            'religion' => ['Religion', 'citizen'],
+            'occupation' => ['Occupation', 'citizen'],
+            'address' => ['Address', 'citizen'],
+            'created' => ['Account Created', null],
+            'updated' => ['Last Updated', null],
+        ];
+
+        $userRecords = $paginator->getCollection()->mapWithKeys(function (User $user) use ($request): array {
+            $employee = $user->employeeProfile;
+            $citizen = $user->citizenProfile;
+
+            return [$user->id => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'role' => $user->role,
+                'status' => $user->status,
+                'status_label' => self::STATUSES[$user->status] ?? ucfirst($user->status),
+                'is_self' => $request->user()->is($user),
+                'is_staff' => $user->isStaff(),
+                'permission_count' => count($user->permissions ?? []),
+                'permissions' => array_values($user->permissions ?? []),
+                'permissions_url' => route('admin.users.permissions.update', $user),
+                'status_url' => route('admin.users.status', $user),
+                'avatar_url' => $user->avatar_url,
+                'phone' => $user->phone,
+                'employee_id' => $employee?->employee_id,
+                'employment_type' => $employee?->employment_type,
+                'employment_type_label' => self::EMPLOYMENT_TYPES[$employee?->employment_type] ?? null,
+                'department' => $employee?->department,
+                'position' => $employee?->position,
+                'office' => $employee?->office,
+                'date_hired' => $employee?->date_hired?->toDateString(),
+                'date_hired_label' => $employee?->date_hired?->format('M j, Y'),
+                'has_citizen' => (bool) $citizen,
+                'gender' => $citizen?->gender,
+                'birth_label' => $citizen?->date_of_birth?->format('M j, Y'),
+                'civil_status' => $citizen?->civil_status,
+                'nationality' => $citizen?->nationality,
+                'place_of_birth' => $citizen?->place_of_birth,
+                'religion' => $citizen?->religion,
+                'occupation' => $citizen?->occupation,
+                'house_number' => $citizen?->house_number,
+                'barangay' => $citizen?->barangay,
+                'city_municipality' => $citizen?->city_municipality,
+                'province' => $citizen?->province,
+                'zip_code' => $citizen?->zip_code,
+                'address' => $citizen?->full_address,
+                'created' => $user->created_at->format('M j, Y'),
+                'updated' => $user->updated_at->format('M j, Y g:i A'),
+                'update_url' => route('admin.users.update', $user),
+            ]];
+        });
+
+        return view('admin.users.partials.table', [
+            'paginator' => $paginator,
+            'detailFields' => $detailFields,
+            'userRecords' => $userRecords,
+            'statuses' => self::STATUSES,
+            'statusVariants' => self::STATUS_VARIANTS,
+            'view' => $view,
+            'status' => $status,
+        ]);
     }
 
     public function store(Request $request): RedirectResponse

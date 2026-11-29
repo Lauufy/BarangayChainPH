@@ -1,6 +1,7 @@
 import './global/table-details';
 import './global/form-validation';
 import './global/data-loading';
+import './global/lazy-loading';
 import './global/password-strength';
 import './global/password-toggle';
 import './global/theme';

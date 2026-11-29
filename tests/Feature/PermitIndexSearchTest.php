@@ -25,7 +25,16 @@ class PermitIndexSearchTest extends TestCase
 
         ServiceRequest::factory()->create(['applicant_name' => 'Unrelated Applicant']);
 
-        $response = $this->actingAs($admin)->get(route('admin.permits.index', [
+        $shell = $this->actingAs($admin)->get(route('admin.permits.index', [
+            'search' => 'Needle',
+            'per_page' => 10,
+        ]));
+
+        $shell->assertOk()
+            ->assertSee('data-lazy-section', false)
+            ->assertSee('/admin/permits/sections/table', false);
+
+        $response = $this->actingAs($admin)->get(route('admin.permits.sections.table', [
             'search' => 'Needle',
             'per_page' => 10,
         ]));

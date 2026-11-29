@@ -58,14 +58,14 @@
 
         <div class="mt-4 flex items-center justify-between text-sm">
             <a href="{{ route('password.request') }}"
-               class="text-(--gray-600) underline hover:text-(--gray-900) dark:text-(--gray-300) dark:hover:text-(--gray-50)">
+               class="text-(--gray-600) text-sm underline transition hover:text-(--gray-900) dark:text-(--gray-300) dark:hover:text-(--gray-50)">
                 Forgot your password?
             </a>
 
             <form action="{{ route('google.link.cancel') }}" method="POST">
                 @csrf
                 <button type="submit"
-                        class="text-(--gray-600) underline hover:text-(--gray-900) dark:text-(--gray-300) dark:hover:text-(--gray-50)">
+                        class="text-(--gray-600) text-sm underline transition hover:text-(--gray-900) dark:text-(--gray-300) dark:hover:text-(--gray-50)">
                     Cancel
                 </button>
             </form>

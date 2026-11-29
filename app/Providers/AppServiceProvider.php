@@ -2,7 +2,13 @@
 
 namespace App\Providers;
 
+use App\Models\BlockchainRecord;
+use App\Models\IdentityVerification;
+use App\Models\IssuedDocument;
+use App\Models\ServiceRequest;
+use App\Models\User;
 use App\Services\AuditLogger;
+use App\Support\CacheVersion;
 use App\Support\SyncVersion;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
@@ -84,6 +90,46 @@ class AppServiceProvider extends ServiceProvider
 
         DatabaseNotification::saved($bumpSync);
         DatabaseNotification::deleted($bumpSync);
+
+        $bumpDashboard = function (): void {
+            CacheVersion::bump('admin.dashboard');
+        };
+
+        foreach ([User::class, ServiceRequest::class, IdentityVerification::class, IssuedDocument::class] as $model) {
+            $model::saved($bumpDashboard);
+            $model::deleted($bumpDashboard);
+        }
+
+        $bumpPermits = function (): void {
+            CacheVersion::bump('admin.permits');
+        };
+
+        ServiceRequest::saved($bumpPermits);
+        ServiceRequest::deleted($bumpPermits);
+
+        $bumpIdentityVerifications = function (): void {
+            CacheVersion::bump('admin.identity-verifications');
+        };
+
+        IdentityVerification::saved($bumpIdentityVerifications);
+        IdentityVerification::deleted($bumpIdentityVerifications);
+
+        $bumpAdminLists = function (): void {
+            CacheVersion::bump('admin.document-authentication');
+            CacheVersion::bump('admin.blockchain-ledger');
+        };
+
+        IssuedDocument::saved($bumpAdminLists);
+        IssuedDocument::deleted($bumpAdminLists);
+        BlockchainRecord::saved($bumpAdminLists);
+        BlockchainRecord::deleted($bumpAdminLists);
+
+        $bumpUsers = function (): void {
+            CacheVersion::bump('admin.users');
+        };
+
+        User::saved($bumpUsers);
+        User::deleted($bumpUsers);
 
         if (app()->environment('production')) {
             URL::forceScheme('https');

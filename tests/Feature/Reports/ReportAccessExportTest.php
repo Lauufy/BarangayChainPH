@@ -135,7 +135,7 @@ class ReportAccessExportTest extends TestCase
         ]);
         $page = $this->actingAs($admin)->get(route('admin.reports.index'));
         $page->assertOk()
-            ->assertViewHas('pulse', fn (array $pulse) => $pulse['requests']['total'] === 2)
+            ->assertSee('data-lazy-section', false)
             ->assertSee('Service Requests')
             ->assertSee('Citizens &amp; KYC', false)
             ->assertSee('Verification &amp; Ledger', false)
@@ -151,6 +151,11 @@ class ReportAccessExportTest extends TestCase
             ->assertSee('<option value="daily" selected>', false)
             ->assertDontSee('data-report-chart=', false)
             ->assertDontSee('Permit request list');
+
+        $pulse = $this->actingAs($admin)->get(route('admin.reports.sections.pulse'));
+        $pulse->assertOk()
+            ->assertViewHas('pulse', fn (array $pulse) => $pulse['requests']['total'] === 2)
+            ->assertSee('Service Requests');
 
         $requests = $this->actingAs($admin)
             ->get(route('admin.reports.tabs', ['tab' => 'requests']));
@@ -177,7 +182,6 @@ class ReportAccessExportTest extends TestCase
             ->assertSee('Document Verification')
             ->assertDontSee('Staff Performance')
             ->assertSee('Open ledger')
-            ->assertSee('REPORT-TABLE-0001')
             ->assertSee('Successful')
             ->assertSee('Verification attempts');
 

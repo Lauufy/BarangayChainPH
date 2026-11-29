@@ -6,6 +6,7 @@ use App\Exports\DocumentAuthenticationExport;
 use App\Http\Controllers\Controller;
 use App\Models\IssuedDocument;
 use App\Models\ServiceRequest;
+use App\Support\CacheVersion;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
@@ -37,6 +38,32 @@ class DocumentAuthenticationController extends Controller
 
     public function index(Request $request, DocumentAuthenticationExport $export): View
     {
+        return view('admin.document-authentication.index');
+    }
+
+    public function sectionStats(): View
+    {
+        $stats = CacheVersion::remember('admin.document-authentication', 'admin.document-authentication.stats', 60, function (): array {
+            $open = ServiceRequest::query()->whereIn('status', [ServiceRequest::PENDING, ServiceRequest::PROCESSING]);
+            $active = IssuedDocument::query()->whereNull('revoked_at');
+
+            $toDate = fn ($value) => $value ? Carbon::parse($value) : null;
+
+            return [
+                'submitted' => ServiceRequest::count(),
+                'pending' => (clone $open)->count(),
+                'authenticated' => (clone $active)->count(),
+                'submittedLatest' => $toDate(ServiceRequest::max('created_at')),
+                'pendingLatest' => $toDate((clone $open)->min('created_at')),
+                'authenticatedLatest' => $toDate((clone $active)->max('issued_at')),
+            ];
+        });
+
+        return view('admin.document-authentication.partials.stats', $stats);
+    }
+
+    public function sectionTable(Request $request, DocumentAuthenticationExport $export): View
+    {
         $perPage = min(max($request->integer('per_page', 10), 5), 50);
 
         $status = $request->query('document-authentication_status');
@@ -56,21 +83,9 @@ class DocumentAuthenticationController extends Controller
             ->paginate($perPage)
             ->appends($request->except('search'));
 
-        $open = ServiceRequest::whereIn('status', [ServiceRequest::PENDING, ServiceRequest::PROCESSING]);
-        $active = IssuedDocument::whereNull('revoked_at');
-
-        $toDate = fn ($value) => $value ? Carbon::parse($value) : null;
-
-        return view('admin.document-authentication.index', [
+        return view('admin.document-authentication.partials.table', [
             'documents' => $documents,
             'totalDocuments' => IssuedDocument::count(),
-            'submitted' => ServiceRequest::count(),
-            'pending' => (clone $open)->count(),
-            'authenticated' => (clone $active)->count(),
-
-            'submittedLatest' => $toDate(ServiceRequest::max('created_at')),
-            'pendingLatest' => $toDate((clone $open)->min('created_at')),
-            'authenticatedLatest' => $toDate((clone $active)->max('issued_at')),
         ]);
     }
 }

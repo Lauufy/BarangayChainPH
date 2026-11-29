@@ -21,6 +21,7 @@ Route::middleware(['auth', 'nocache', 'role:citizen'])
 
         // Citizen home dashboard.
         Route::get('/dashboard', [CitizenDashboardController::class, 'index'])->name('dashboard');
+        Route::get('/dashboard/sections/recent', [CitizenDashboardController::class, 'recentRequests'])->name('dashboard.sections.recent');
 
         // Services list page (it loads its own data).
         Route::view('/services', 'citizen.services.index')->name('services');

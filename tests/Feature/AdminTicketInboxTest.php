@@ -73,7 +73,7 @@ class AdminTicketInboxTest extends TestCase
         ]);
         $otherTicket->forceFill(['updated_at' => now()->addMinute()])->save();
 
-        $response = $this->actingAs($admin)->followingRedirects()->get(route('admin.tickets.index', [
+        $response = $this->actingAs($admin)->get(route('admin.contact-messages.sections.table', [
             'search' => 'Needle',
             'per_page' => 10,
         ]));

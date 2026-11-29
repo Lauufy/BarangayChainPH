@@ -18,21 +18,11 @@
              On phones the title text is hidden while the stepper shows; the action bar stays. --}}
     @unless ($status === 'verified')
         <header
-            class="border-(--gray-200) dark:border-(--gray-700) {{ in_array($status, ['pending', 'verified']) ? 'space-y-2 border-b' : '' }} pb-4 sm:space-y-2 sm:border-b">
-            <nav @class([
-                'items-center gap-2 text-xs text-(--gray-500) dark:text-(--gray-400)',
-                'flex' => in_array($status, ['pending', 'verified']),
-                'hidden sm:flex' => !in_array($status, ['pending', 'verified']),
-            ]) aria-label="Breadcrumb">
-                <a href="{{ route('citizen.dashboard') }}"
-                    class="hover:text-(--blue-700) dark:hover:text-(--blue-300)">Home</a>
-                <span aria-hidden="true">›</span>
-                <span class="text-(--blue-700) dark:text-(--blue-300) font-semibold">Identity Verification</span>
-            </nav>
+            class="border-(--gray-200) dark:border-(--gray-700) {{ in_array($status, ['pending', 'verified']) ? 'space-y-2 border-b' : '' }} pb-0 sm:pb-4 sm:space-y-2 sm:border-b">
 
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="hidden sm:block">
-                    <h1 class="text-(--blue-900) dark:text-(--blue-300) text-2xl font-bold tracking-tight sm:text-3xl">
+                    <h1 class="text-(--blue-900) dark:text-(--celadon-500) text-2xl font-bold tracking-tight sm:text-3xl">
                         Identity Verification</h1>
                     <p class="text-(--gray-600) dark:text-(--gray-300) mt-1 text-sm">
                         Verify your identity to request barangay services and edit your profile.</p>
@@ -47,15 +37,14 @@
                                 class="border-(--gray-300) bg-(--white) text-(--gray-700) hover:bg-(--gray-50) focus-visible:ring-(--blue-300) dark:border-(--gray-600) dark:bg-(--gray-800) dark:text-(--gray-200) dark:hover:bg-(--gray-700) inline-flex flex-1 items-center justify-center rounded-md border px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 sm:flex-none sm:py-2">Cancel</a>
                             <button type="submit" form="details-form"
                                 class="flex-2 bg-(--blue-600) text-(--white) hover:bg-(--blue-700) focus-visible:ring-(--blue-600) inline-flex w-full items-center justify-center rounded-md px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 sm:w-auto sm:min-w-44 sm:flex-none sm:py-2">Save
-                                and continue <span class="ml-1.5" aria-hidden="true">›</span></button>
+                                and continue</button>
                         @else
                             <button type="button" id="back-button"
                                 class="border-(--gray-300) bg-(--white) text-(--gray-700) hover:bg-(--gray-50) focus-visible:ring-(--blue-300) dark:border-(--gray-600) dark:bg-(--gray-800) dark:text-(--gray-200) dark:hover:bg-(--gray-700) inline-flex flex-1 items-center justify-center rounded-md border px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 sm:flex-none sm:py-2">Back</button>
 
                             <div id="next-wrap" class="flex-2 {{ $step === 4 ? 'hidden' : '' }} sm:flex-none">
                                 <button type="button" id="next-button"
-                                    class="bg-(--blue-600) text-(--white) hover:bg-(--blue-700) focus-visible:ring-(--blue-600) inline-flex w-full items-center justify-center rounded-md px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 sm:w-auto sm:min-w-36 sm:py-2">Next
-                                    <span class="ml-1.5" aria-hidden="true">›</span></button>
+                                    class="bg-(--blue-600) text-(--white) hover:bg-(--blue-700) focus-visible:ring-(--blue-600) inline-flex w-full items-center justify-center rounded-md px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 sm:w-auto sm:min-w-36 sm:py-2">Next</button>
                             </div>
 
                             <div id="submit-wrap" class="flex-2 {{ $step === 4 ? '' : 'hidden' }} sm:flex-none">

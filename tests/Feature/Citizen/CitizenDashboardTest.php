@@ -33,7 +33,7 @@ class CitizenDashboardTest extends TestCase
         ]);
 
         $this->actingAs($citizen)
-            ->get(route('citizen.dashboard'))
+            ->get(route('citizen.dashboard.sections.recent'))
             ->assertOk()
             ->assertSee('Corrections required')
             ->assertSee('OWN-REQUEST-1001')
@@ -46,7 +46,7 @@ class CitizenDashboardTest extends TestCase
         $citizen = User::factory()->create(['role' => 'citizen']);
 
         $this->actingAs($citizen)
-            ->get(route('citizen.dashboard'))
+            ->get(route('citizen.dashboard.sections.recent'))
             ->assertOk()
             ->assertSee('No applications yet')
             ->assertSee('Request a document to get started');

@@ -26,7 +26,7 @@ class AdminAuditLogTest extends TestCase
 
         $this->assertSame('pending', $updatedLog->old_values['status']);
         $this->assertSame('processing', $updatedLog->new_values['status']);
-        $this->get(route('admin.audit-logs.index', [
+        $this->get(route('admin.audit-logs.sections.table', [
             'user_id' => $admin->id,
             'action' => 'status_changed',
             'date' => now()->toDateString(),
@@ -60,7 +60,7 @@ class AdminAuditLogTest extends TestCase
             'created_at' => now()->addMinute(),
         ]);
 
-        $response = $this->actingAs($admin)->get(route('admin.audit-logs.index', [
+        $response = $this->actingAs($admin)->get(route('admin.audit-logs.sections.table', [
             'search' => 'needle',
             'per_page' => 10,
         ]));
@@ -70,7 +70,7 @@ class AdminAuditLogTest extends TestCase
             ->assertSee('Unrelated Event')
             ->assertSee('data-table-key="audit-logs"', false)
             ->assertSee('placeholder="Search user, action, or record"', false)
-            
+
             ->assertSee('aria-label="Pagination"', false)
             ->assertDontSee('name="search"', false)
             ->assertDontSee('search=')

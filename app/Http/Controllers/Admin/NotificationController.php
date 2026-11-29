@@ -13,6 +13,11 @@ class NotificationController extends Controller
     // List page (All / Unread, 10 per page).
     public function index(Request $request): View
     {
+        return view('admin.notifications.index', ['filter' => $request->query('filter') === 'unread' ? 'unread' : 'all']);
+    }
+
+    public function section(Request $request): View
+    {
         $user = $request->user();
         $filter = $request->query('filter') === 'unread' ? 'unread' : 'all';
 
@@ -20,7 +25,7 @@ class NotificationController extends Controller
             ? $user->unreadNotifications()
             : $user->notifications();
 
-        return view('admin.notifications.index', [
+        return view('admin.notifications.partials.list', [
             'notifications' => $query->paginate(10)->withQueryString(),
             'unreadCount' => $user->unreadNotifications()->count(),
             'filter' => $filter,

@@ -10,13 +10,18 @@ class DashboardController extends Controller
 {
     public function index(): View
     {
+        return view('citizen.dashboard.index');
+    }
+
+    public function recentRequests(): View
+    {
         $requests = ServiceRequest::query()
             ->where('user_id', auth()->id())
             ->latest()
             ->limit(5)
             ->get();
 
-        return view('citizen.dashboard.index', [
+        return view('citizen.dashboard.partials.recent-requests', [
             'recentRequests' => $requests,
         ]);
     }

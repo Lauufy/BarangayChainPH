@@ -18,6 +18,7 @@ use App\Services\AuditLogger;
 use App\Services\BlockchainRegistry;
 use App\Services\DocumentIssuer;
 use App\Services\PermitCorrectionFields;
+use App\Support\CacheVersion;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -36,42 +37,56 @@ class PermitController extends Controller
 
     public function index(Request $request, PermitsExport $export): View
     {
+        return view('admin.permits.index');
+    }
+
+    public function sectionStats(): View
+    {
+        $stats = CacheVersion::remember('admin.permits', 'admin.permits.stats', 60, function (): array {
+            $byStatus = ServiceRequest::query()
+                ->selectRaw('
+                    status,
+                    COUNT(*) AS total,
+                    MIN(created_at) AS oldest_submitted,
+                    MAX(created_at) AS latest_submitted,
+                    MAX(COALESCE(processed_at, updated_at)) AS latest_activity
+                ')
+                ->groupBy('status')
+                ->get()
+                ->keyBy('status');
+
+            $toDate = fn ($value) => $value ? Carbon::parse($value) : null;
+
+            return [
+                'counts' => [
+                    'total' => $byStatus->sum('total'),
+                    'pending' => ($byStatus[ServiceRequest::PENDING]->total ?? 0)
+                        + ($byStatus[ServiceRequest::PROCESSING]->total ?? 0),
+                    'processing' => $byStatus[ServiceRequest::PROCESSING]->total ?? 0,
+                    'completed' => $byStatus[ServiceRequest::APPROVED]->total ?? 0,
+                ],
+                'latest' => [
+                    'total' => $toDate($byStatus->max('latest_submitted')),
+                    'pending' => $toDate($byStatus
+                        ->only([ServiceRequest::PENDING, ServiceRequest::PROCESSING])
+                        ->min('oldest_submitted')),
+                    'processing' => $toDate($byStatus[ServiceRequest::PROCESSING]->latest_activity ?? null),
+                    'completed' => $toDate($byStatus[ServiceRequest::APPROVED]->latest_activity ?? null),
+                ],
+            ];
+        });
+
+        return view('admin.permits.partials.stats', $stats);
+    }
+
+    public function sectionTable(Request $request, PermitsExport $export): View
+    {
         $perPage = $request->integer('per_page', 10);
         $perPage = in_array($perPage, [10, 15, 25, 50], true) ? $perPage : 10;
         $requests = $export->query($request)->paginate($perPage)->appends($request->except('search'));
+        $total = $export->query($request)->count();
 
-        // One query for all status counts and dates
-        $byStatus = ServiceRequest::selectRaw('
-            status,
-            COUNT(*) AS total,
-            MIN(created_at) AS oldest_submitted,
-            MAX(created_at) AS latest_submitted,
-            MAX(COALESCE(processed_at, updated_at)) AS latest_activity
-        ')
-            ->groupBy('status')
-            ->get()
-            ->keyBy('status');
-
-        $requestCounts = [
-            'total' => $byStatus->sum('total'),
-            'pending' => ($byStatus[ServiceRequest::PENDING]->total ?? 0)
-                + ($byStatus[ServiceRequest::PROCESSING]->total ?? 0),
-            'processing' => $byStatus[ServiceRequest::PROCESSING]->total ?? 0,
-            'completed' => $byStatus[ServiceRequest::APPROVED]->total ?? 0,
-        ];
-
-        $toDate = fn ($value) => $value ? Carbon::parse($value) : null;
-
-        $requestLatest = [
-            'total' => $toDate($byStatus->max('latest_submitted')),
-            'pending' => $toDate($byStatus
-                ->only([ServiceRequest::PENDING, ServiceRequest::PROCESSING])
-                ->min('oldest_submitted')),
-            'processing' => $toDate($byStatus[ServiceRequest::PROCESSING]->latest_activity ?? null),
-            'completed' => $toDate($byStatus[ServiceRequest::APPROVED]->latest_activity ?? null),
-        ];
-
-        return view('admin.permits.index', compact('requests', 'requestCounts', 'requestLatest'));
+        return view('admin.permits.partials.table', compact('requests', 'total'));
     }
 
     public function show(ServiceRequest $serviceRequest): View

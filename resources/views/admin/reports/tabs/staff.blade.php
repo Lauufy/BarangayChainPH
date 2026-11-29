@@ -1,5 +1,4 @@
-<section class="space-y-4 py-5" data-report-staff-panel>
-    <h2 class="{{ $heading }}">Staff Performance</h2>
+<section class="mt-2 space-y-4 py-5 px-3 sm:px-6 rounded-lg bg-white dark:bg-slate-900" data-report-staff-panel>
     <h3 class="{{ $heading }}">Performance Comparison</h3>
     @php $totals = $staff_performance['totals']; @endphp
     <div class="{{ $statBox }} lg:grid-cols-4">

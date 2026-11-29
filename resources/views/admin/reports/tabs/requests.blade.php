@@ -1,5 +1,4 @@
-<div class="space-y-4 py-5">
-    <h2 class="{{ $heading }}">Service Requests</h2>
+<div class="mt-2 space-y-4 py-5 px-3 sm:px-6 rounded-lg bg-white dark:bg-slate-900">
     <h3 class="{{ $heading }}">Permit request list</h3>
     <div class="{{ $statBox }} lg:grid-cols-4">
         @foreach ($metricCards as [$metricLabel, $metricValue, $comparisonLabel])

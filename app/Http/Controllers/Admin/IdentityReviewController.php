@@ -8,10 +8,12 @@ use App\Models\IdentityVerification;
 use App\Notifications\CitizenSubmissionReceived;
 use App\Notifications\IdentityVerificationReviewed;
 use App\Services\SupabaseStorage;
+use App\Support\CacheVersion;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\View\View;
 
 /** Reviews citizen identity verification submissions. */
 class IdentityReviewController extends Controller
@@ -21,25 +23,38 @@ class IdentityReviewController extends Controller
     // List all applications with counts and latest dates
     public function index(Request $request, IdentityVerificationsExport $export)
     {
-        $perPage = $request->integer('per_page', 10);
-        $perPage = in_array($perPage, [10, 15, 25, 50], true) ? $perPage : 10;
-        $stats = IdentityVerification::query()
-            ->where('status', '!=', IdentityVerification::DRAFT)
-            ->selectRaw('status, count(*) as total, max(submitted_at) as last_submitted, max(reviewed_at) as last_reviewed')
-            ->groupBy('status')
-            ->get()
-            ->keyBy('status');
+        return view('admin.identity-verifications.index');
+    }
 
-        return view('admin.identity-verifications.index', [
-            'counts' => $stats->pluck('total', 'status'),
+    public function sectionStats(): View
+    {
+        $stats = CacheVersion::remember('admin.identity-verifications', 'admin.identity-verifications.stats', 60, function () {
+            return IdentityVerification::query()
+                ->where('status', '!=', IdentityVerification::DRAFT)
+                ->selectRaw('status, count(*) as total, max(submitted_at) as last_submitted, max(reviewed_at) as last_reviewed')
+                ->groupBy('status')
+                ->get()
+                ->keyBy('status');
+        });
 
-            // Date each count last changed: pending = newest submission, others = newest review
+        $counts = $stats->pluck('total', 'status');
+
+        return view('admin.identity-verifications.partials.stats', [
+            'counts' => $counts,
             'latest' => [
                 'pending' => $stats[IdentityVerification::PENDING]->last_submitted ?? null,
                 'verified' => $stats[IdentityVerification::VERIFIED]->last_reviewed ?? null,
                 'rejected' => $stats[IdentityVerification::REJECTED]->last_reviewed ?? null,
             ],
+        ]);
+    }
 
+    public function sectionTable(Request $request, IdentityVerificationsExport $export)
+    {
+        $perPage = $request->integer('per_page', 10);
+        $perPage = in_array($perPage, [10, 15, 25, 50], true) ? $perPage : 10;
+
+        return view('admin.identity-verifications.partials.table', [
             'verifications' => $export->query($request)->paginate($perPage)->appends($request->except('search')),
         ]);
     }
