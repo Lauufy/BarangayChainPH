@@ -1,6 +1,8 @@
 @extends('layouts.help')
 
 @section('title', 'Submit a Help Request')
+@section('back_url', route('citizen.help.index'))
+@section('back_title', 'Help requests')
 
 @section('help-intro')
     <p class="text-sm text-white/90">Need some help?</p>
@@ -14,7 +16,7 @@
     @endphp
 
     <form method="POST" action="{{ route('citizen.help.store') }}"
-        class="border-(--gray-200) bg-(--white)/30 dark:border-(--blue-870) dark:bg-(--blue-860) mx-auto max-w-xl space-y-4 rounded-lg border px-4 py-6 shadow-sm sm:p-5 dark:shadow-none">
+        class="border-(--gray-200) bg-(--white)/30 dark:border-(--blue-870) dark:bg-(--blue-860) mx-auto max-w-xl space-y-4 rounded-lg border px-3 py-6 shadow-sm sm:p-5 dark:shadow-none">
         @csrf
 
         <div class="grid gap-4 sm:grid-cols-2">

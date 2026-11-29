@@ -44,7 +44,7 @@
         <form action="{{ route('google.password.cancel') }}" method="POST" class="mt-4">
             @csrf
             <button type="submit"
-                class="text-(--gray-600) hover:text-(--gray-900) dark:text-(--gray-300) dark:hover:text-(--gray-50) text-sm underline transition">
+                class="text-(--gray-600) text-sm underline transition hover:text-(--gray-900) dark:text-(--gray-300) dark:hover:text-(--gray-50)">
                 Cancel and return to login
             </button>
         </form>

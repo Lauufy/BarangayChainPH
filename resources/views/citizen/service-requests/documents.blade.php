@@ -4,11 +4,8 @@
         Upload clear PDF, JPG, JPEG, or PNG files up to {{ $maxMb }} MB each.
     </p>
 
-    <div @class([
-        'mt-3 grid gap-4',
-        'sm:grid-cols-2' => count($service['requirements']) > 1,
-    ])>
-        @foreach ($service['requirements'] as $key => $label)
+    <div @class(['mt-3 grid gap-4', 'sm:grid-cols-2' => $requirements->count() > 1])>
+        @foreach ($requirements as $key => $label)
             @php
                 $rule = $service['requirement_rules'][$key] ?? 'required';
                 $isRenewalOnly = $rule === 'required_if:application_type,Renewal';
@@ -25,7 +22,7 @@
                 :name="'requirements[' . $key . ']'"
                 :label="$label . ' (' . $note . ')'"
                 :max-mb="$maxMb"
-                :data-error-message="'Upload the required document: '.$label.'.'"
+                :data-error-message="'Upload the required document: ' . $label . '.'"
                 :required="$rule === 'required'"
                 :data-required-for-renewal="$isRenewalOnly ? 'true' : null"
             />

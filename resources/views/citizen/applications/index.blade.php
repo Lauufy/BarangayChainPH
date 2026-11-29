@@ -18,25 +18,16 @@
     @endphp
 
     <div class="space-y-6">
-        {{-- Header --}}
-        <header class="border-(--gray-200) dark:border-(--gray-700) space-y-2 border-b pb-4">
-            <nav class="text-(--gray-500) dark:text-(--gray-400) flex items-center gap-2 text-xs" aria-label="Breadcrumb">
-                <a href="{{ route('citizen.services') }}"
-                    class="hover:text-(--blue-700) dark:hover:text-(--blue-300)">Services</a>
-                <span aria-hidden="true">›</span>
-                <span class="text-(--blue-700) dark:text-(--blue-300) font-semibold">My applications</span>
-            </nav>
 
-            <div>
-                <h1 class="text-(--blue-900) dark:text-(--blue-300) text-2xl font-bold tracking-tight sm:text-3xl">My
+        {{-- Header --}}
+        <header class="border-(--gray-200) dark:border-(--gray-700) space-y-1 border-b pb-2">
+            <h1 class="text-(--blue-900) dark:text-(--blue-300) text-2xl font-bold tracking-tight sm:text-3xl">My
                     applications</h1>
                 <p class="text-(--gray-600) dark:text-(--gray-300) mt-1 text-sm">Track the progress of your barangay service
                     requests in one place.</p>
-            </div>
         </header>
 
-        <x-tables.card title="Service requests" description="Review your submitted requests and their current status."
-            :paginator="$applications->hasPages() ? $applications : null" :searchable="false" :per-page-options="[]">
+        <x-tables.card :searchable="false" :per-page-options="[]">
             <x-tables.table :heads="[
                 'Reference',
                 'Service',

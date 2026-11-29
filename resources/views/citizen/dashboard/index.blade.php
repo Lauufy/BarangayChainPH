@@ -42,21 +42,21 @@
             [
                 'name' => 'Barangay Clearance',
                 'description' =>
-                    'Official clearance for local employment, business permits, police/NBI clearance, and government transactions.',
+                    'Official clearance for local employment, business permits, police/NBI clearance, and other government transactions.',
                 'requirements' => ['Valid Gov ID', 'Proof of San Luis Address'],
                 'tag' => 'QR-verifiable',
             ],
             [
                 'name' => 'Certificate of Residency',
                 'description' =>
-                    'Official certification confirming your current residential address within Barangay San Luis, Antipolo City.',
+                    'Proof that you live in the barangay, used for school enrollment, job applications, and other government or private requirements.',
                 'requirements' => ['Valid Gov ID', 'Utility Bill or Lease'],
                 'tag' => 'QR-verifiable',
             ],
             [
                 'name' => 'Certificate of Indigency',
                 'description' =>
-                    'Issued to qualified residents applying for medical, educational, burial, legal, or DSWD social assistance.',
+                    'Certifies that you or your family has limited income, used to apply for financial, medical, legal, or educational assistance programs.',
                 'requirements' => ['Valid Gov ID', 'Purpose Details'],
                 'tag' => 'Free of charge',
             ],

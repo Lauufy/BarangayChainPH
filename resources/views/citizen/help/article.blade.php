@@ -1,30 +1,31 @@
 @extends('layouts.help')
 
 @section('title', $article->title)
+@section('back_url', route('citizen.help.category', $article->category->slug))
+@section('back_title', $article->category->name)
 
 @section('help-content')
-    <div class="mx-auto max-w-3xl space-y-6 rounded-xl bg-(--off-white)/95 p-5 sm:p-8 dark:bg-(--blue-850)/95">
-        <nav class="text-sm text-slate-500">
-            <a href="{{ route('citizen.help.index') }}" class="hover:underline">Help Center</a>
-            <span class="mx-1">/</span>
-            <a href="{{ route('citizen.help.category', $article->category->slug) }}" class="hover:underline">{{ $article->category->name }}</a>
-        </nav>
+    <div class="mx-auto max-w-3xl space-y-6">
+        <article class="dark:bg-(--blue-850) rounded-lg border border-slate-200 bg-white p-5 shadow-sm sm:p-8 dark:border-slate-700">
+            <p class="text-(--blue-700) dark:text-(--blue-200) text-xs font-semibold uppercase tracking-wide">
+                {{ $article->category->name }}
+            </p>
+            <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">{{ $article->summary }}</p>
 
-        <article>
-            <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">{{ $article->summary }}</p>
-
-            @include('citizen.help.partials.article-body')
+            <div class="mt-5 border-t border-slate-100 pt-5 dark:border-slate-700">
+                @include('citizen.help.partials.article-body')
+            </div>
         </article>
 
-        <div class="rounded-xl border border-slate-200 p-4 text-sm dark:border-slate-700">
+        <div class="bg-(--blue-50) dark:bg-(--blue-850) rounded-lg border border-slate-200 p-4 text-sm dark:border-slate-700">
             Didn't find what you need?
-            <a href="{{ route('citizen.help.create') }}" class="font-semibold underline">Open a ticket</a>
+            <a href="{{ route('citizen.help.create') }}" class="text-(--blue-700) dark:text-(--blue-200) font-semibold underline">Open a ticket</a>
             and the barangay will reply.
         </div>
 
         @if ($related->isNotEmpty())
             <section>
-                <h2 class="text-sm font-semibold">Related articles</h2>
+                <h2 class="text-lg font-bold">Related articles</h2>
                 <div class="mt-3 space-y-3">
                     @foreach ($related as $item)
                         @include('citizen.help.partials.article-row', ['article' => $item])

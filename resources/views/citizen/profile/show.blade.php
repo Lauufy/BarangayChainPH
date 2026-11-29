@@ -5,12 +5,14 @@
 @section('content')
     @php
         // Shared look (theme tokens follow the light / dark toggle)
-        $card = 'rounded-lg border border-(--gray-200) bg-(--white) shadow-sm dark:border-(--gray-700) dark:bg-(--gray-800)';
+        $card =
+            'rounded-lg border border-(--gray-200) bg-(--white) shadow-sm dark:border-(--gray-700) dark:bg-(--gray-800)';
         $line = 'border-(--gray-100) dark:border-(--gray-700)';
         $title = 'text-(--gray-900) dark:text-(--gray-50)';
         $muted = 'text-(--gray-500) dark:text-(--gray-400)';
         $primary = 'bg-[#17325c] text-white hover:bg-[#10244a] dark:bg-(--blue-600) dark:hover:bg-(--blue-700)';
-        $outline = 'border border-(--gray-300) text-(--gray-700) hover:bg-(--gray-50) dark:border-(--gray-600) dark:text-(--gray-200) dark:hover:bg-(--gray-700)';
+        $outline =
+            'border border-(--gray-300) text-(--gray-700) hover:bg-(--gray-50) dark:border-(--gray-600) dark:text-(--gray-200) dark:hover:bg-(--gray-700)';
         $tile = 'rounded-md bg-(--gray-50) p-4 dark:bg-(--gray-900)';
 
         // Two-factor errors are shown inside their own card, not in the page summary.
@@ -20,22 +22,6 @@
     @endphp
 
     <div class="space-y-6">
-        {{-- Header --}}
-        <header class="border-(--gray-200) dark:border-(--gray-700) space-y-2 border-b pb-4">
-            <nav class="text-(--gray-500) dark:text-(--gray-400) flex items-center gap-2 text-xs" aria-label="Breadcrumb">
-                <a href="{{ route('citizen.services') }}"
-                    class="hover:text-(--blue-700) dark:hover:text-(--blue-300)">Services</a>
-                <span aria-hidden="true">›</span>
-                <span class="text-(--blue-700) dark:text-(--blue-300) font-semibold">My profile</span>
-            </nav>
-
-            <div>
-                <h1 class="text-(--blue-900) dark:text-(--blue-300) text-2xl font-bold tracking-tight sm:text-3xl">My profile
-                </h1>
-                <p class="text-(--gray-600) dark:text-(--gray-300) mt-1 text-sm">Review the account and contact information
-                    tied to your citizen portal.</p>
-            </div>
-        </header>
 
         @unless ($verified)
             <x-partials.citizen-notice type="amber" title="Profile editing is locked">
@@ -84,10 +70,10 @@
                     @if ($profile?->photo_path)
                         <img src="{{ route('citizen.profile.photo.show') }}?v={{ $profile->updated_at?->timestamp }}"
                             alt="Profile photo"
-                            class="relative z-10 -mt-12 h-24 w-24 shrink-0 rounded-full border-4 border-(--white) object-cover sm:-mt-14 sm:h-28 sm:w-28 dark:border-(--gray-800)">
+                            class="border-(--white) dark:border-(--gray-800) relative z-10 -mt-12 h-24 w-24 shrink-0 rounded-full border-4 object-cover sm:-mt-14 sm:h-28 sm:w-28">
                     @else
                         <span
-                            class="relative z-10 -mt-12 flex h-24 w-24 shrink-0 items-center justify-center rounded-full border-4 border-(--white) bg-(--gray-100) text-3xl font-bold text-[#17325c] sm:-mt-14 sm:h-28 sm:w-28 sm:text-4xl dark:border-(--gray-800) dark:bg-(--gray-700) dark:text-(--blue-300)">
+                            class="border-(--white) bg-(--gray-100) dark:border-(--gray-800) dark:bg-(--gray-700) dark:text-(--blue-300) relative z-10 -mt-12 flex h-24 w-24 shrink-0 items-center justify-center rounded-full border-4 text-3xl font-bold text-[#17325c] sm:-mt-14 sm:h-28 sm:w-28 sm:text-4xl">
                             {{ strtoupper(substr($user->name, 0, 1)) }}
                         </span>
                     @endif
@@ -140,30 +126,32 @@
             @method('PUT')
 
             <fieldset>
-                <h2 class="{{ $line }} {{ $title }} border-b pb-2 text-lg font-semibold">Account Information</h2>
+                <h2 class="{{ $line }} {{ $title }} border-b pb-2 text-lg font-semibold">Account
+                    Information</h2>
 
                 {{-- Verified details (checked against your ID, so not editable) --}}
                 <div class="mt-4">
                     <h3 class="{{ $title }} text-sm font-semibold">Verified details</h3>
-                    <p class="{{ $muted }} mt-0.5 text-sm">These are checked against your ID, so they cannot be edited.
+                    <p class="{{ $muted }} mt-0.5 text-sm">These are checked against your ID, so they cannot be
+                        edited.
                     </p>
 
                     <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-3">
                         <div class="{{ $tile }}">
                             <dt class="{{ $muted }}">Date of birth</dt>
-                            <dd class="mt-1 font-medium text-(--gray-800) dark:text-(--gray-100)">
+                            <dd class="text-(--gray-800) dark:text-(--gray-100) mt-1 font-medium">
                                 {{ $profile?->date_of_birth?->format('M j, Y') ?: 'Not added' }}</dd>
                         </div>
 
                         <div class="{{ $tile }}">
                             <dt class="{{ $muted }}">Gender</dt>
-                            <dd class="mt-1 font-medium text-(--gray-800) dark:text-(--gray-100)">
+                            <dd class="text-(--gray-800) dark:text-(--gray-100) mt-1 font-medium">
                                 {{ $profile?->gender ?: 'Not added' }}</dd>
                         </div>
 
                         <div class="{{ $tile }}">
                             <dt class="{{ $muted }}">Place of birth</dt>
-                            <dd class="mt-1 font-medium text-(--gray-800) dark:text-(--gray-100)">
+                            <dd class="text-(--gray-800) dark:text-(--gray-100) mt-1 font-medium">
                                 {{ $profile?->place_of_birth ?: 'Not added' }}</dd>
                         </div>
                     </dl>
@@ -194,7 +182,8 @@
             </fieldset>
 
             <fieldset>
-                <legend class="{{ $line }} {{ $title }} border-b pb-2 text-sm font-semibold">Contact and address
+                <legend class="{{ $line }} {{ $title }} border-b pb-2 text-sm font-semibold">Contact and
+                    address
                 </legend>
 
                 <div class="mt-4 grid gap-4 sm:grid-cols-2">
@@ -221,7 +210,8 @@
                             class="{{ $outline }} w-full rounded-md px-5 py-2.5 text-sm font-semibold">
                             Cancel
                         </button>
-                        <button type="submit" class="{{ $primary }} w-full rounded-md px-5 py-2.5 text-sm font-semibold">
+                        <button type="submit"
+                            class="{{ $primary }} w-full rounded-md px-5 py-2.5 text-sm font-semibold">
                             Save
                         </button>
                     </div>
@@ -237,7 +227,9 @@
             </p>
 
             <div class="{{ $title }} mt-4">
-                @include('components.partials.two-factor-form', ['action' => route('citizen.profile.two-factor')])
+                @include('components.partials.two-factor-form', [
+                    'action' => route('citizen.profile.two-factor'),
+                ])
             </div>
         </section>
     </div>
