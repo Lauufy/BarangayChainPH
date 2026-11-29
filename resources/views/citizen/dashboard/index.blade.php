@@ -191,11 +191,10 @@
                                 <div class="flex items-center justify-between gap-4 border-b border-white/10 pb-4">
                                     <div>
                                         <p class="{{ $eyebrowDark }}">Account Readiness</p>
-                                        <h2 class="mt-1 text-lg font-bold">Complete before you apply</h2>
+                                        <h2 class="mt-1 text-lg font-bold">Complete First</h2>
                                     </div>
                                     <span
-                                        class="text-(--celadon-500) rounded-full bg-white/10 px-3 py-1 text-xs font-bold tabular-nums">{{ $doneCount }}/2
-                                        Done</span>
+                                        class="text-(--celadon-500) rounded-full bg-white/10 px-3 py-1 text-xs font-bold tabular-nums">{{ $doneCount }}/2</span>
                                 </div>
 
                                 <ol class="mt-5 space-y-4">

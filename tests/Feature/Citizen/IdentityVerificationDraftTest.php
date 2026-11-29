@@ -54,6 +54,21 @@ class IdentityVerificationDraftTest extends TestCase
             ->assertSee('name="document_back"', false);
     }
 
+    public function test_selfie_step_requires_a_camera_capture_without_an_upload_option(): void
+    {
+        $citizen = $this->citizenWithCompleteDetails();
+        Storage::fake('supabase');
+        $this->saveId($citizen);
+
+        $this->actingAs($citizen)
+            ->get(route('citizen.identity-verification', ['step' => 3]))
+            ->assertOk()
+            ->assertSee('id="open-camera"', false)
+            ->assertSeeText('Take a selfie using your camera')
+            ->assertDontSee('id="tab-upload"', false)
+            ->assertDontSee('>Upload photo</button>', false);
+    }
+
     public function test_intermediate_steps_keep_details_and_uploads_out_of_application_tables(): void
     {
         $citizen = User::factory()->create([
@@ -158,12 +173,36 @@ class IdentityVerificationDraftTest extends TestCase
                 'agree_privacy' => '1',
             ])
             ->assertUnprocessable()
-            ->assertJsonPath('errors.selfie.0', 'Please save your selfie before submitting.')
+            ->assertJsonPath('errors.selfie.0', 'Please take a selfie before submitting.')
             ->assertSessionHas('identity_verification.draft');
 
         $this->assertDatabaseCount('identity_verifications', 0);
         Storage::disk('supabase')->assertExists($draft['document_path']);
         Storage::disk('supabase')->assertExists($draft['document_back_key']);
+    }
+
+    public function test_final_submission_rejects_a_selfie_not_marked_as_camera_captured(): void
+    {
+        $citizen = $this->citizenWithCompleteDetails();
+        Storage::fake('supabase');
+        $this->saveId($citizen);
+        $this->saveSelfie($citizen);
+
+        $draft = session('identity_verification.draft');
+        $draft['selfie_source'] = 'upload';
+        session()->put('identity_verification.draft', $draft);
+
+        $this->actingAs($citizen)
+            ->postJson(route('citizen.identity-verification.document'), [
+                'agree_truth' => '1',
+                'agree_privacy' => '1',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.selfie.0', 'Please take your selfie using your camera before submitting.')
+            ->assertSessionHas('identity_verification.draft');
+
+        $this->assertDatabaseCount('identity_verifications', 0);
+        Storage::disk('supabase')->assertExists($draft['selfie_path']);
     }
 
     public function test_review_returns_to_id_upload_when_the_saved_back_is_missing(): void
@@ -191,7 +230,7 @@ class IdentityVerificationDraftTest extends TestCase
         $this->assertDatabaseCount('identity_verifications', 0);
     }
 
-    public function test_invalid_selfie_upload_does_not_change_the_session_draft(): void
+    public function test_invalid_selfie_image_does_not_change_the_session_draft(): void
     {
         $citizen = $this->citizenWithCompleteDetails();
         Storage::fake('supabase');
@@ -202,10 +241,29 @@ class IdentityVerificationDraftTest extends TestCase
         $this->actingAs($citizen)
             ->postJson(route('citizen.identity-verification.selfie'), [
                 'selfie' => UploadedFile::fake()->create('selfie.pdf', 10, 'application/pdf'),
-                'selfie_source' => 'upload',
+                'selfie_source' => 'camera',
             ])
             ->assertUnprocessable()
             ->assertJsonPath('errors.selfie.0', 'The selfie must be a JPG or PNG photo.');
+
+        $this->assertSame($before, session('identity_verification.draft'));
+        $this->assertDatabaseCount('identity_verifications', 0);
+    }
+
+    public function test_uploaded_selfie_source_is_rejected_without_changing_the_session_draft(): void
+    {
+        $citizen = $this->citizenWithCompleteDetails();
+        Storage::fake('supabase');
+        $this->saveId($citizen);
+        $before = session('identity_verification.draft');
+
+        $this->actingAs($citizen)
+            ->postJson(route('citizen.identity-verification.selfie'), [
+                'selfie' => UploadedFile::fake()->image('selfie.jpg'),
+                'selfie_source' => 'upload',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.selfie_source.0', 'The selfie must be captured with your camera.');
 
         $this->assertSame($before, session('identity_verification.draft'));
         $this->assertDatabaseCount('identity_verifications', 0);
@@ -304,7 +362,7 @@ class IdentityVerificationDraftTest extends TestCase
             ->assertJsonPath('ok', true);
         $this->actingAs($citizen)
             ->postJson(route('citizen.identity-verification.selfie'), [
-                'selfie_source' => 'upload',
+                'selfie_source' => 'camera',
             ])
             ->assertOk()
             ->assertJsonPath('ok', true);
@@ -359,7 +417,7 @@ class IdentityVerificationDraftTest extends TestCase
         $this->actingAs($citizen)
             ->postJson(route('citizen.identity-verification.selfie'), [
                 'selfie' => UploadedFile::fake()->image($fileName),
-                'selfie_source' => 'upload',
+                'selfie_source' => 'camera',
             ])
             ->assertOk()
             ->assertJsonPath('ok', true);

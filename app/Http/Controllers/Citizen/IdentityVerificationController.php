@@ -272,7 +272,7 @@ class IdentityVerificationController extends Controller
             if (blank($draft['document_path'] ?? null) || blank($draft['document_back_key'] ?? null)) {
                 $this->discardFiles([$selfiePath]);
 
-                return $this->endpointError($request, 'document', 'Save both sides of your ID before uploading a selfie.');
+                return $this->endpointError($request, 'document', 'Save both sides of your ID before taking a selfie.');
             }
 
             if ($selfiePath) {
@@ -324,12 +324,16 @@ class IdentityVerificationController extends Controller
             if (blank($draft[$key] ?? null)) {
                 $message = match ($field) {
                     'document_back' => 'Please save the back of your ID before submitting.',
-                    'selfie' => 'Please save your selfie before submitting.',
+                    'selfie' => 'Please take a selfie before submitting.',
                     default => 'Please save the front of your ID before submitting.',
                 };
 
                 return $this->endpointError($request, $field, $message);
             }
+        }
+
+        if (($draft['selfie_source'] ?? null) !== 'camera') {
+            return $this->endpointError($request, 'selfie', 'Please take your selfie using your camera before submitting.');
         }
 
         if (! $this->hasCompleteDetails($details) || blank($draft['document_type'] ?? null)) {
@@ -375,7 +379,7 @@ class IdentityVerificationController extends Controller
                     $message = match ($key) {
                         'document_path' => 'The saved front of your ID is missing. Upload it again to continue.',
                         'document_back_key' => 'The saved back of your ID is missing. Upload it again to continue.',
-                        'selfie_path' => 'Your saved selfie is missing. Take or upload it again to continue.',
+                        'selfie_path' => 'Your saved selfie is missing. Take it again to continue.',
                     };
 
                     if ($request->expectsJson()) {
@@ -425,7 +429,7 @@ class IdentityVerificationController extends Controller
                     'document_path' => $finalPaths['document_path'],
                     'document_back_key' => $finalPaths['document_back_key'],
                     'selfie_path' => $finalPaths['selfie_path'],
-                    'selfie_source' => $draft['selfie_source'] ?? 'upload',
+                    'selfie_source' => $draft['selfie_source'] ?? 'camera',
                     'consented_at' => now(),
                     'submitted_at' => now(),
                 ];

@@ -18,13 +18,12 @@
     @endphp
 
     <div class="space-y-6">
-
         {{-- Header --}}
         <header class="border-(--gray-200) dark:border-(--gray-700) space-y-1 border-b pb-2">
-            <h1 class="text-(--blue-900) dark:text-(--blue-300) text-2xl font-bold tracking-tight sm:text-3xl">My
-                    applications</h1>
-                <p class="text-(--gray-600) dark:text-(--gray-300) mt-1 text-sm">Track the progress of your barangay service
-                    requests in one place.</p>
+            <h1 class="text-(--blue-900) dark:text-(--celadon-500) text-2xl font-bold tracking-tight sm:text-3xl">My
+                applications</h1>
+            <p class="text-(--gray-600) dark:text-(--gray-300) text-xs sm:text-sm">your barangay service
+                requests in one place.</p>
         </header>
 
         <x-tables.card :searchable="false" :per-page-options="[]">

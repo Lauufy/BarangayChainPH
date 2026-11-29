@@ -64,8 +64,8 @@
         // Blockchain step only applies to the approved path
         if (! $isRejected && ! $isCancelled) {
             $steps[] = [
-                'label' => 'Authenticated',
-                'hint' => 'PDF ready to download',
+                'label' => $confirmed ? 'Blockchain confirmed' : 'Authenticated',
+                'hint' => $confirmed ? 'PDF ready to download' : 'Awaiting blockchain confirmation',
                 'state' => $confirmed ? 'done' : ($isApproved ? 'current' : 'upcoming'),
             ];
         }

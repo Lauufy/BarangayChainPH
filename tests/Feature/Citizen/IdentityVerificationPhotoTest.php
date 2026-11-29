@@ -126,7 +126,7 @@ class IdentityVerificationPhotoTest extends TestCase
         $this->actingAs($citizen)
             ->post(route('citizen.identity-verification.selfie'), [
                 'selfie' => UploadedFile::fake()->image('selfie.jpg'),
-                'selfie_source' => 'upload',
+                'selfie_source' => 'camera',
             ])
             ->assertRedirect(route('citizen.identity-verification'));
 
@@ -237,7 +237,7 @@ class IdentityVerificationPhotoTest extends TestCase
         $this->actingAs($citizen)
             ->post(route('citizen.identity-verification.selfie'), [
                 'selfie' => UploadedFile::fake()->image('selfie.jpg'),
-                'selfie_source' => 'upload',
+                'selfie_source' => 'camera',
             ])
             ->assertRedirect(route('citizen.identity-verification'));
 

@@ -21,12 +21,15 @@ class StoreIdentityVerificationSelfieRequest extends FormRequest
 
         return [
             'selfie' => [
-                Rule::requiredIf(! filled($draft['selfie_path'] ?? null)),
+                Rule::requiredIf(
+                    ! filled($draft['selfie_path'] ?? null)
+                    || ($draft['selfie_source'] ?? null) !== 'camera'
+                ),
                 'file',
                 'mimes:jpg,jpeg,png',
                 'max:5120',
             ],
-            'selfie_source' => ['required', Rule::in(['camera', 'upload'])],
+            'selfie_source' => ['required', Rule::in(['camera'])],
         ];
     }
 
@@ -38,6 +41,7 @@ class StoreIdentityVerificationSelfieRequest extends FormRequest
         return [
             'selfie.mimes' => 'The selfie must be a JPG or PNG photo.',
             'selfie.max' => 'The selfie must not be larger than 5 MB.',
+            'selfie_source.in' => 'The selfie must be captured with your camera.',
         ];
     }
 }

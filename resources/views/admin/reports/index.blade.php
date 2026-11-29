@@ -178,6 +178,7 @@
 
                 {{-- ───────── Service Requests ───────── --}}
                 <h2 class="{{ $heading }} pt-2">Service Requests</h2>
+                <h3 class="{{ $heading }}">Permit request list</h3>
                 <div class="{{ $statBox }} lg:grid-cols-4">
                             @foreach ($metricCards as [$metricLabel, $metricValue, $comparisonLabel])
                                 <x-admin.stat-card :label="$metricLabel" :value="$metricValue" :subtitle="$comparisonLabel"
@@ -237,6 +238,14 @@
 
                 {{-- ───────── Citizens ───────── --}}
                 <h2 class="{{ $heading }} pt-2">Citizens</h2>
+                <div class="grid grid-cols-1 gap-3 lg:grid-cols-3" aria-label="Registered citizen metrics">
+                    <x-admin.stat-card label="Registered citizens" :value="$citizens['total']" subtitle="Citizen accounts in the system" />
+                    <x-admin.stat-card label="Identity Review Rates" :value="$citizens['review_count'] ? number_format($citizens['approval_rate'], 1) . '%' : 'No decisions'"
+                        subtitle="Identity verification decisions" />
+                    <x-admin.stat-card label="Verification completion"
+                        :value="$citizens['total'] ? number_format((($citizens['verified'] / $citizens['total']) * 100), 1) . '%' : '0.0%'"
+                        subtitle="Registered citizens marked verified" />
+                </div>
                 <div class="grid grid-cols-1 gap-3 lg:grid-cols-12">
                             <article class="{{ $card }} min-w-0 lg:col-span-4">
                                 <div class="flex flex-wrap items-center justify-between gap-2">
@@ -269,15 +278,16 @@
                 </div>
                 <div class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
                     <x-admin.stat-card label="Identity approval rate"
-                        :value="$citizens['review_count'] ? number_format($citizens['approval_rate'], 1) . '%' : '—'"
-                        :subtitle="$citizens['review_period_label'] . ' · ' . $citizens['review_count'] . ' reviewed decisions'" />
+                        :value="$citizens['review_count'] ? number_format($citizens['approval_rate'], 1) . '%' : 'No decisions'"
+                        :subtitle="$citizens['review_count'] ? $citizens['review_period_label'] . ' · ' . $citizens['review_count'] . ' reviewed decisions' : $citizens['review_period_label']" />
                 </div>
 
                 {{-- ───────── Verification ───────── --}}
                 <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
-                    <h2 class="{{ $heading }}">Verification</h2>
+                    <h2 class="{{ $heading }}">Blockchain Transactions</h2>
                     <a href="{{ route('admin.blockchain-ledger.index') }}" class="{{ $focus }} {{ $ledgerBtn }}">Open ledger</a>
                 </div>
+                <h3 class="{{ $heading }}">Document Verification</h3>
                 <div class="{{ $statBox }} lg:grid-cols-5">
                                     <x-admin.stat-card label="Documents Issued" subtitle="Issued in the selected period" :value="$documents['documents_issued']" />
                                     <x-admin.stat-card label="Verification attempts" subtitle="Logged submissions in the period" :value="$documents['verification_attempts']" />
@@ -317,9 +327,27 @@
                                     @endisset
                     </article>
                 </div>
+                <div class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+                    <div class="border-b border-slate-200 px-5 py-4 dark:border-slate-700">
+                        <h3 class="{{ $heading }}">Recent blockchain transactions</h3>
+                    </div>
+                    @if (empty($blockchain['recent']))
+                        <p class="{{ $muted }} px-5 py-4">No transactions in this period.</p>
+                    @else
+                        <div class="divide-y divide-slate-200 dark:divide-slate-700">
+                            @foreach ($blockchain['recent'] as $transaction)
+                                <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
+                                    <span class="font-semibold text-slate-900 dark:text-slate-100">{{ $transaction['reference_number'] }}</span>
+                                    <span class="{{ $muted }}">{{ $transaction['status'] }}</span>
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
+                </div>
 
                 {{-- ───────── Staff Performance ───────── --}}
                 <h2 class="{{ $heading }} pt-2">Staff Performance</h2>
+                <h3 class="{{ $heading }}">Performance Comparison</h3>
                 @isset($staff_performance['totals'])
                             @php $totals = $staff_performance['totals']; @endphp
                             <div class="{{ $statBox }} lg:grid-cols-4">
