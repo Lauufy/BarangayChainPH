@@ -188,6 +188,10 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
             ->group(function () {
                 // Show the reports page.
                 Route::get('/reports', 'index')->name('reports.index');
+                Route::get('/reports/tabs/{tab}', 'tab')
+                    ->whereIn('tab', ['requests', 'citizens', 'verification', 'staff'])
+                    ->middleware('role:admin')
+                    ->name('reports.tabs');
 
                 // Report exports (admin only).
                 Route::middleware('role:admin')->group(function () {

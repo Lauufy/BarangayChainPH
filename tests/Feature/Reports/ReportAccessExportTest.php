@@ -59,6 +59,9 @@ class ReportAccessExportTest extends TestCase
             ->assertDontSee('Blockchain Transactions')
             ->assertDontSee('Export');
         $this->actingAs($staff)
+            ->get(route('admin.reports.tabs', ['tab' => 'requests']))
+            ->assertForbidden();
+        $this->actingAs($staff)
             ->get(route('admin.exports.show', ['module' => 'reports', 'format' => 'csv']))
             ->assertForbidden();
         $this->actingAs($staff)
@@ -100,6 +103,14 @@ class ReportAccessExportTest extends TestCase
                 'grouping' => 'weekly',
             ]))
             ->assertSessionHasErrors('grouping');
+
+        $this->actingAs($admin)
+            ->get(route('admin.reports.tabs', [
+                'tab' => 'citizens',
+                'from' => '2026-11-10',
+                'to' => '2026-11-09',
+            ]))
+            ->assertSessionHasErrors('to');
     }
 
     public function test_report_page_uses_default_daily_filters_and_displays_all_report_tabs(): void
@@ -118,61 +129,61 @@ class ReportAccessExportTest extends TestCase
         ]);
         $admin = User::factory()->create(['role' => 'admin']);
 
-        // Service Requests tab (default)
         ServiceRequest::factory()->create([
             'status' => ServiceRequest::RESUBMISSION_REQUIRED,
             'created_at' => Carbon::parse('2026-11-12 08:00:00'),
         ]);
-        $service = $this->actingAs($admin)->get(route('admin.reports.index'));
-        $service->assertOk()
-            ->assertViewHas('summary', fn (array $summary) => $summary['resubmission_required'] === 1)
-            ->assertSee('Corrections required')
+        $page = $this->actingAs($admin)->get(route('admin.reports.index'));
+        $page->assertOk()
+            ->assertViewHas('pulse', fn (array $pulse) => $pulse['requests']['total'] === 2)
+            ->assertSee('Service Requests')
+            ->assertSee('Citizens &amp; KYC', false)
+            ->assertSee('Verification &amp; Ledger', false)
+            ->assertSee('Staff Performance')
+            ->assertSee('Reports &amp; Analytics', false)
+            ->assertSee('Filters')
+            ->assertSee('CSV (opens in Excel)')
+            ->assertSee('PDF')
             ->assertSee('value="2026-10-15"', false)
             ->assertSee('value="2026-11-13"', false)
             ->assertSee('data-report-preset="month"', false)
             ->assertSee('data-report-preset="last30"', false)
-            ->assertSee('data-report-preset="today"', false)
-            ->assertSee('data-report-preset="week"', false)
-            ->assertDontSee('name="status"', false)
-            ->assertDontSee('name="purok"', false)
-            ->assertSee('Filters')
             ->assertSee('<option value="daily" selected>', false)
-            ->assertSee('Service Requests')
-            ->assertSee('Citizens')
-            ->assertSee('Verification')
-            ->assertSee('CSV (opens in Excel)')
-            ->assertSee('PDF')
+            ->assertDontSee('data-report-chart=', false)
+            ->assertDontSee('Permit request list');
+
+        $requests = $this->actingAs($admin)
+            ->get(route('admin.reports.tabs', ['tab' => 'requests']));
+        $requests->assertOk()
+            ->assertSee('Corrections required')
             ->assertSee('Permit request list')
             ->assertSee('Average Processing Time')
-            ->assertSee('In Progress')
             ->assertSee('Application Trends')
             ->assertSee('Most Requested Services');
-        $this->assertGreaterThanOrEqual(2, substr_count($service->getContent(), 'data-report-chart='));
+        $this->assertGreaterThanOrEqual(2, substr_count($requests->getContent(), 'data-report-chart='));
 
-        // Citizens tab
         $citizens = $this->actingAs($admin)
-            ->get(route('admin.reports.index', ['report_tab' => 'citizens']));
+            ->get(route('admin.reports.tabs', ['tab' => 'citizens']));
         $citizens->assertOk()
             ->assertSee('Registered citizens')
             ->assertSee('Identity Status')
             ->assertSee('Identity Review Rates')
             ->assertSee('Verification completion');
-        $this->assertGreaterThanOrEqual(1, substr_count($citizens->getContent(), 'data-report-chart='));
 
-        // Verification tab
-        $this->actingAs($admin)
-            ->get(route('admin.reports.index', ['report_tab' => 'verification']))
-            ->assertOk()
+        $verification = $this->actingAs($admin)
+            ->get(route('admin.reports.tabs', ['tab' => 'verification']));
+        $verification->assertOk()
             ->assertSee('Blockchain Transactions')
             ->assertSee('Document Verification')
-            ->assertSee('Staff Performance')
+            ->assertDontSee('Staff Performance')
             ->assertSee('Open ledger')
             ->assertSee('REPORT-TABLE-0001')
             ->assertSee('Successful')
             ->assertSee('Verification attempts');
 
-        $this->get(route('admin.reports.index', ['report_tab' => 'staff']))
-            ->assertOk()
+        $staff = $this->actingAs($admin)
+            ->get(route('admin.reports.tabs', ['tab' => 'staff']));
+        $staff->assertOk()
             ->assertSee('Performance Comparison')
             ->assertSee('report-staff-performance');
     }
@@ -181,30 +192,73 @@ class ReportAccessExportTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'admin']);
 
-        // Service Requests tab: charts show the empty message
         $this->actingAs($admin)
             ->get(route('admin.reports.index'))
+            ->assertOk()
+            ->assertDontSee('No data in this period.');
+
+        $this->actingAs($admin)
+            ->get(route('admin.reports.tabs', ['tab' => 'requests']))
             ->assertOk()
             ->assertSee('No data in this period.');
 
         $this->actingAs($admin)
-            ->get(route('admin.reports.index', ['report_tab' => 'citizens']))
+            ->get(route('admin.reports.tabs', ['tab' => 'citizens']))
             ->assertOk()
             ->assertSee('No decisions');
 
-        // Verification tab: tables show their empty states
         $this->actingAs($admin)
-            ->get(route('admin.reports.index', ['report_tab' => 'verification']))
+            ->get(route('admin.reports.tabs', ['tab' => 'verification']))
             ->assertOk()
             ->assertSee('No transactions in this period.')
             ->assertSee('No attempts');
 
-        $this->get(route('admin.reports.index', ['report_tab' => 'staff']))
+        $this->actingAs($admin)
+            ->get(route('admin.reports.tabs', ['tab' => 'staff']))
             ->assertOk()
             ->assertSee('No staff data in this period.')
             ->assertSee('data-table-search', false)
             ->assertSee('data-table-key="report-staff-performance"', false)
             ->assertSee('placeholder="Search staff..."', false);
+    }
+
+    public function test_report_tab_filters_are_applied_and_cached_separately(): void
+    {
+        ServiceRequest::factory()->create([
+            'service_type' => ServiceRequest::BARANGAY_CLEARANCE,
+            'created_at' => Carbon::parse('2026-11-12 08:00:00'),
+        ]);
+        ServiceRequest::factory()->count(2)->create([
+            'service_type' => ServiceRequest::CERTIFICATE_OF_RESIDENCY,
+            'created_at' => Carbon::parse('2026-11-12 09:00:00'),
+        ]);
+        ServiceRequest::factory()->create([
+            'service_type' => ServiceRequest::CERTIFICATE_OF_RESIDENCY,
+            'created_at' => Carbon::parse('2026-10-31 23:59:59'),
+        ]);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $baseFilters = [
+            'from' => '2026-11-01',
+            'to' => '2026-11-13',
+            'grouping' => 'monthly',
+        ];
+
+        $clearance = $this->actingAs($admin)->get(route('admin.reports.tabs', [
+            'tab' => 'requests',
+            ...$baseFilters,
+            'permit_type' => ServiceRequest::BARANGAY_CLEARANCE,
+        ]));
+        $clearance->assertOk()
+            ->assertViewHas('summary', fn (array $summary) => $summary['total'] === 1)
+            ->assertSee('Monthly applications');
+
+        $residency = $this->actingAs($admin)->get(route('admin.reports.tabs', [
+            'tab' => 'requests',
+            ...$baseFilters,
+            'permit_type' => ServiceRequest::CERTIFICATE_OF_RESIDENCY,
+        ]));
+        $residency->assertOk()
+            ->assertViewHas('summary', fn (array $summary) => $summary['total'] === 2);
     }
 
     public function test_dashboard_comparison_badges_use_the_equal_length_previous_period(): void
@@ -214,7 +268,8 @@ class ReportAccessExportTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
 
         $this->actingAs($admin)
-            ->get(route('admin.reports.index', [
+            ->get(route('admin.reports.tabs', [
+                'tab' => 'requests',
                 'from' => '2026-11-01',
                 'to' => '2026-11-13',
             ]))

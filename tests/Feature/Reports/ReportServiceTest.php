@@ -47,6 +47,8 @@ class ReportServiceTest extends TestCase
             'rejection_rate' => 0.0,
             'decisions' => 0,
             'average_processing_hours' => null,
+            'overdue' => 0,
+            'oldest_pending' => null,
         ], $reports->summary($filters));
         $this->assertCount(30, $reports->byPeriod($filters)['labels']);
         $this->assertSame(array_fill(0, 30, 0), $reports->byPeriod($filters)['values']);
@@ -55,6 +57,67 @@ class ReportServiceTest extends TestCase
             'pending' => 0,
             'failed' => 0,
         ], $reports->blockchainActivity($filters));
+    }
+
+    public function test_pulse_aggregates_report_metrics_using_the_selected_period(): void
+    {
+        $request = ServiceRequest::factory()->create([
+            'service_type' => ServiceRequest::BARANGAY_CLEARANCE,
+            'status' => ServiceRequest::APPROVED,
+            'created_at' => Carbon::parse('2026-11-12 08:00:00'),
+            'processed_at' => Carbon::parse('2026-11-12 10:00:00'),
+        ]);
+        ServiceRequest::factory()->create([
+            'status' => ServiceRequest::PENDING,
+            'created_at' => Carbon::parse('2026-10-31 23:59:59'),
+        ]);
+        $verifiedCitizen = User::factory()->create(['role' => 'citizen']);
+        $pendingCitizen = User::factory()->create(['role' => 'citizen']);
+        $this->createIdentity($verifiedCitizen, IdentityVerification::VERIFIED, Carbon::parse('2026-11-12'));
+        $this->createIdentity($pendingCitizen, IdentityVerification::PENDING, null);
+        $document = IssuedDocument::factory()->create([
+            'service_request_id' => $request->id,
+            'issued_at' => Carbon::parse('2026-11-12 10:00:00'),
+        ]);
+        VerificationLog::query()->create([
+            'service_request_id' => $request->id,
+            'result' => 'valid',
+            'created_at' => Carbon::parse('2026-11-12 11:00:00'),
+        ]);
+        BlockchainRecord::factory()->create([
+            'issued_document_id' => $document->id,
+            'recorded_at' => Carbon::parse('2026-11-12 12:00:00'),
+            'created_at' => Carbon::parse('2026-11-12 12:00:00'),
+        ]);
+
+        $pulse = app(ReportService::class)->pulse($this->filters('2026-11-01', '2026-11-13'));
+
+        $this->assertSame([
+            'requests' => [
+                'total' => 1,
+                'approved_rate' => 100.0,
+                'average_processing_hours' => 2.0,
+            ],
+            'citizens' => [
+                'verified' => 1,
+                'pending' => 1,
+            ],
+            'documents' => [
+                'issued' => 1,
+                'verification_attempts' => 1,
+                'valid' => 1,
+                'valid_rate' => 100.0,
+                'revoked' => 0,
+                'without_verification' => 0,
+            ],
+            'blockchain' => [
+                'total' => 1,
+                'confirmed' => 1,
+                'failed' => 0,
+                'pending' => 0,
+                'revoked' => 0,
+            ],
+        ], $pulse);
     }
 
     public function test_filters_include_both_date_boundaries_and_pending_includes_processing(): void

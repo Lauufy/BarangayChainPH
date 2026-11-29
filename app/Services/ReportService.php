@@ -10,12 +10,159 @@ use App\Models\User;
 use App\Models\VerificationLog;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class ReportService
 {
     /**
      * @param  array<string, mixed>  $filters
-     * @return array<string, int|float|null>
+     * @return array{
+     *   requests: array{total: int, approved_rate: float, average_processing_hours: ?float},
+     *   citizens: array{verified: int, pending: int},
+     *   documents: array{issued: int, verification_attempts: int, valid: int, valid_rate: float, revoked: int, without_verification: int},
+     *   blockchain: array{total: int, confirmed: int, failed: int, pending: int, revoked: int}
+     * }
+     */
+    public function pulse(array $filters): array
+    {
+        $requestStats = $this->requestQuery($filters)
+            ->selectRaw('COUNT(*) AS total')
+            ->selectRaw(
+                'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS approved',
+                [ServiceRequest::APPROVED]
+            )
+            ->selectRaw(
+                'SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) AS decisions',
+                [ServiceRequest::APPROVED, ServiceRequest::REJECTED]
+            )
+            ->selectRaw(
+                'AVG(CASE WHEN status IN (?, ?) AND processed_at IS NOT NULL AND processed_at >= created_at THEN '.$this->durationExpression('created_at', 'processed_at').' ELSE NULL END) AS average_processing_hours',
+                [ServiceRequest::APPROVED, ServiceRequest::REJECTED]
+            )
+            ->first();
+        $approved = (int) ($requestStats->approved ?? 0);
+        $decisions = (int) ($requestStats->decisions ?? 0);
+        $averageProcessingHours = $requestStats->average_processing_hours;
+
+        $latestIdentityIds = IdentityVerification::query()
+            ->selectRaw('MAX(id)')
+            ->groupBy('user_id');
+        $identityStats = IdentityVerification::query()
+            ->whereIn('id', $latestIdentityIds)
+            ->selectRaw(
+                'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS verified, SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS pending',
+                [IdentityVerification::VERIFIED, IdentityVerification::PENDING]
+            )
+            ->first();
+
+        $issuedDocuments = $this->issuedDocuments($filters);
+        $verificationLogs = VerificationLog::query()
+            ->whereBetween('created_at', [
+                $this->from($filters)->startOfDay(),
+                $this->to($filters)->endOfDay(),
+            ])
+            ->when(
+                $this->permitType($filters) !== null,
+                fn (Builder $query) => $query->whereHas(
+                    'serviceRequest',
+                    fn (Builder $request) => $request->where('service_type', $this->permitType($filters))
+                )
+            );
+        $documentStats = DB::query()
+            ->selectSub((clone $issuedDocuments)->selectRaw('COUNT(*)'), 'issued')
+            ->selectSub(
+                (clone $verificationLogs)->where('result', 'valid')->selectRaw('COUNT(*)'),
+                'valid'
+            )
+            ->selectSub((clone $verificationLogs)->selectRaw('COUNT(*)'), 'verification_attempts')
+            ->selectSub(
+                IssuedDocument::query()
+                    ->whereNotNull('revoked_at')
+                    ->whereBetween('revoked_at', [
+                        $this->from($filters)->startOfDay(),
+                        $this->to($filters)->endOfDay(),
+                    ])
+                    ->whereHas(
+                        'serviceRequest',
+                        fn (Builder $request) => $request->when(
+                            $this->permitType($filters) !== null,
+                            fn (Builder $builder) => $builder->where('service_type', $this->permitType($filters))
+                        )
+                    )
+                    ->selectRaw('COUNT(*)'),
+                'revoked'
+            )
+            ->selectSub(
+                (clone $issuedDocuments)
+                    ->whereNotExists(fn ($query) => $query
+                        ->selectRaw('1')
+                        ->from('verification_logs')
+                        ->whereColumn('verification_logs.service_request_id', 'issued_documents.service_request_id'))
+                    ->selectRaw('COUNT(*)'),
+                'without_verification'
+            )
+            ->first();
+
+        $blockchainStats = $this->filteredBlockchainRecords($filters)
+            ->selectRaw('SUM(CASE WHEN revoked_at IS NOT NULL THEN 1 ELSE 0 END) AS revoked')
+            ->selectRaw('SUM(CASE WHEN error IS NOT NULL AND revoked_at IS NULL THEN 1 ELSE 0 END) AS failed')
+            ->selectRaw('SUM(CASE WHEN recorded_at IS NULL AND error IS NULL AND revoked_at IS NULL THEN 1 ELSE 0 END) AS pending')
+            ->selectRaw('SUM(CASE WHEN recorded_at IS NOT NULL AND error IS NULL AND revoked_at IS NULL THEN 1 ELSE 0 END) AS confirmed')
+            ->first();
+        $blockchain = [
+            'confirmed' => (int) ($blockchainStats->confirmed ?? 0),
+            'failed' => (int) ($blockchainStats->failed ?? 0),
+            'pending' => (int) ($blockchainStats->pending ?? 0),
+            'revoked' => (int) ($blockchainStats->revoked ?? 0),
+        ];
+        $verificationAttempts = (int) ($documentStats->verification_attempts ?? 0);
+        $valid = (int) ($documentStats->valid ?? 0);
+
+        return [
+            'requests' => [
+                'total' => (int) ($requestStats->total ?? 0),
+                'approved_rate' => $decisions === 0 ? 0.0 : round(($approved / $decisions) * 100, 1),
+                'average_processing_hours' => $averageProcessingHours === null
+                    ? null
+                    : round((float) $averageProcessingHours, 2),
+            ],
+            'citizens' => [
+                'verified' => (int) ($identityStats->verified ?? 0),
+                'pending' => (int) ($identityStats->pending ?? 0),
+            ],
+            'documents' => [
+                'issued' => (int) ($documentStats->issued ?? 0),
+                'verification_attempts' => $verificationAttempts,
+                'valid' => $valid,
+                'valid_rate' => $verificationAttempts === 0 ? 0.0 : round(($valid / $verificationAttempts) * 100, 1),
+                'revoked' => (int) ($documentStats->revoked ?? 0),
+                'without_verification' => (int) ($documentStats->without_verification ?? 0),
+            ],
+            'blockchain' => [
+                'total' => array_sum($blockchain),
+                ...$blockchain,
+            ],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array{
+     *   total: int,
+     *   pending: int,
+     *   resubmission_required: int,
+     *   processing: int,
+     *   in_progress: int,
+     *   approved: int,
+     *   rejected: int,
+     *   cancelled: int,
+     *   approval_rate: float,
+     *   rejection_rate: float,
+     *   decisions: int,
+     *   average_processing_hours: ?float,
+     *   overdue: int,
+     *   oldest_pending: array{age_days: int, reference: string}|null
+     * }
      */
     public function summary(array $filters): array
     {
@@ -26,6 +173,12 @@ class ReportService
         $approved = (int) ($counts[ServiceRequest::APPROVED] ?? 0);
         $rejected = (int) ($counts[ServiceRequest::REJECTED] ?? 0);
         $decisions = $approved + $rejected;
+        $backlogDays = (int) config('reports.thresholds.backlog_days');
+        $oldestPending = $this->requestQuery($filters)
+            ->where('status', ServiceRequest::PENDING)
+            ->orderBy('created_at')
+            ->select(['reference_number', 'created_at'])
+            ->first();
 
         return [
             'total' => (int) $counts->sum(),
@@ -41,6 +194,16 @@ class ReportService
             'rejection_rate' => $decisions === 0 ? 0.0 : round(($rejected / $decisions) * 100, 1),
             'decisions' => $decisions,
             'average_processing_hours' => $this->averageProcessingHours($filters),
+            'overdue' => $this->requestQuery($filters)
+                ->whereIn('status', [ServiceRequest::PENDING, ServiceRequest::PROCESSING])
+                ->where('created_at', '<', now()->subDays($backlogDays))
+                ->count(),
+            'oldest_pending' => $oldestPending === null
+                ? null
+                : [
+                    'age_days' => (int) floor(Carbon::parse($oldestPending->created_at)->diffInSeconds(now()) / 86400),
+                    'reference' => $oldestPending->reference_number,
+                ],
         ];
     }
 
@@ -69,6 +232,31 @@ class ReportService
 
     /**
      * @param  array<string, mixed>  $filters
+     * @return list<array{type: string, label: string, hours: float}>
+     */
+    public function processingByPermitType(array $filters): array
+    {
+        $duration = $this->durationExpression('created_at', 'processed_at');
+        $averages = $this->requestQuery($filters)
+            ->whereIn('status', [ServiceRequest::APPROVED, ServiceRequest::REJECTED])
+            ->whereNotNull('processed_at')
+            ->whereColumn('processed_at', '>=', 'created_at')
+            ->select('service_type')
+            ->selectRaw("AVG({$duration}) AS average_hours")
+            ->groupBy('service_type')
+            ->orderByDesc('average_hours')
+            ->get();
+        $titles = $this->documentTypeTitles();
+
+        return $averages->map(fn ($row): array => [
+            'type' => $row->service_type,
+            'label' => $titles[$row->service_type] ?? $row->service_type,
+            'hours' => round((float) $row->average_hours, 2),
+        ])->all();
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
      * @return list<array{type: string, label: string, value: int}>
      */
     public function byDocumentType(array $filters): array
@@ -91,37 +279,42 @@ class ReportService
     {
         $buckets = $this->emptyTrendBuckets($filters);
         $granularity = $filters['grouping'] ?? 'daily';
+        $period = $this->periodExpression('created_at', $granularity);
+        $duration = $this->durationExpression('created_at', 'processed_at');
+        $aggregates = $this->requestQuery($filters)
+            ->selectRaw("{$period} AS period")
+            ->selectRaw('COUNT(*) AS total')
+            ->selectRaw(
+                'SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) AS in_progress',
+                [ServiceRequest::PENDING, ServiceRequest::PROCESSING]
+            )
+            ->selectRaw(
+                'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS approved',
+                [ServiceRequest::APPROVED]
+            )
+            ->selectRaw(
+                "AVG(CASE WHEN status IN (?, ?) AND processed_at IS NOT NULL AND processed_at >= created_at THEN {$duration} ELSE NULL END) AS average_processing_hours",
+                [ServiceRequest::APPROVED, ServiceRequest::REJECTED]
+            )
+            ->groupBy('period')
+            ->get()
+            ->keyBy('period');
 
-        foreach (
-            $this->requestQuery($filters)
-                ->select(['created_at', 'processed_at', 'status'])
-                ->orderBy('created_at')
-                ->cursor() as $request
-        ) {
-            $createdAt = Carbon::parse($request->created_at);
-            $key = $this->periodKey($createdAt, $granularity);
-            $buckets[$key]['total']++;
+        foreach ($buckets as $key => &$bucket) {
+            $aggregate = $aggregates->get($key);
 
-            if ($request->status === ServiceRequest::PENDING || $request->status === ServiceRequest::PROCESSING) {
-                $buckets[$key]['in_progress']++;
+            if ($aggregate === null) {
+                continue;
             }
 
-            if ($request->status === ServiceRequest::APPROVED) {
-                $buckets[$key]['approved']++;
-            }
-
-            if (
-                in_array($request->status, [ServiceRequest::APPROVED, ServiceRequest::REJECTED], true)
-                && $request->processed_at !== null
-            ) {
-                $hours = $this->processingHours($createdAt, Carbon::parse($request->processed_at));
-
-                if ($hours !== null) {
-                    $buckets[$key]['processing_hours_sum'] += $hours;
-                    $buckets[$key]['processing_hours_count']++;
-                }
-            }
+            $bucket['total'] = (int) $aggregate->total;
+            $bucket['in_progress'] = (int) $aggregate->in_progress;
+            $bucket['approved'] = (int) $aggregate->approved;
+            $bucket['processing_hours_average'] = $aggregate->average_processing_hours === null
+                ? null
+                : round((float) $aggregate->average_processing_hours, 2);
         }
+        unset($bucket);
 
         $values = array_values($buckets);
 
@@ -131,12 +324,7 @@ class ReportService
             'total' => array_column($values, 'total'),
             'in_progress' => array_column($values, 'in_progress'),
             'approved' => array_column($values, 'approved'),
-            'average_processing_hours' => array_map(
-                fn (array $bucket): ?float => $bucket['processing_hours_count'] === 0
-                    ? null
-                    : round($bucket['processing_hours_sum'] / $bucket['processing_hours_count'], 2),
-                $values
-            ),
+            'average_processing_hours' => array_column($values, 'processing_hours_average'),
         ];
     }
 
@@ -238,6 +426,41 @@ class ReportService
 
     /**
      * @param  array<string, mixed>  $filters
+     * @return array{granularity: string, labels: list<string>, values: list<int>}
+     */
+    public function citizenRegistrationTrend(array $filters): array
+    {
+        $granularity = $filters['grouping'] ?? 'daily';
+        $period = $this->periodExpression('created_at', $granularity);
+        $aggregates = User::query()
+            ->where('role', 'citizen')
+            ->whereBetween('created_at', [
+                $this->from($filters)->startOfDay(),
+                $this->to($filters)->endOfDay(),
+            ])
+            ->selectRaw("{$period} AS period")
+            ->selectRaw('COUNT(*) AS aggregate')
+            ->groupBy('period')
+            ->get()
+            ->keyBy('period');
+        $buckets = $this->emptyTrendBuckets($filters);
+
+        foreach ($buckets as $key => &$bucket) {
+            $bucket['total'] = (int) ($aggregates->get($key)->aggregate ?? 0);
+        }
+        unset($bucket);
+
+        $values = array_values($buckets);
+
+        return [
+            'granularity' => $granularity,
+            'labels' => array_column($values, 'label'),
+            'values' => array_column($values, 'total'),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
      * @return array{
      *   total: int,
      *   successful: int,
@@ -257,11 +480,17 @@ class ReportService
     public function blockchainTransactions(array $filters): array
     {
         $query = $this->filteredBlockchainRecords($filters);
+        $aggregates = (clone $query)
+            ->selectRaw('SUM(CASE WHEN recorded_at IS NOT NULL AND error IS NULL AND revoked_at IS NULL THEN 1 ELSE 0 END) AS successful')
+            ->selectRaw('SUM(CASE WHEN error IS NOT NULL AND revoked_at IS NULL THEN 1 ELSE 0 END) AS failed')
+            ->selectRaw('SUM(CASE WHEN recorded_at IS NULL AND error IS NULL AND revoked_at IS NULL THEN 1 ELSE 0 END) AS pending')
+            ->selectRaw('SUM(CASE WHEN revoked_at IS NOT NULL THEN 1 ELSE 0 END) AS revoked')
+            ->first();
         $counts = [
-            'successful' => (clone $query)->whereNotNull('recorded_at')->whereNull('error')->whereNull('revoked_at')->count(),
-            'failed' => (clone $query)->whereNotNull('error')->whereNull('revoked_at')->count(),
-            'pending' => (clone $query)->whereNull('recorded_at')->whereNull('error')->whereNull('revoked_at')->count(),
-            'revoked' => (clone $query)->whereNotNull('revoked_at')->count(),
+            'successful' => (int) ($aggregates->successful ?? 0),
+            'failed' => (int) ($aggregates->failed ?? 0),
+            'pending' => (int) ($aggregates->pending ?? 0),
+            'revoked' => (int) ($aggregates->revoked ?? 0),
         ];
 
         $recent = (clone $query)
@@ -300,6 +529,51 @@ class ReportService
 
     /**
      * @param  array<string, mixed>  $filters
+     * @return array{granularity: string, labels: list<string>, datasets: list<array{label: string, data: list<int>}>}
+     */
+    public function blockchainActivityTrend(array $filters): array
+    {
+        $granularity = $filters['grouping'] ?? 'daily';
+        $period = $this->periodExpression('blockchain_records.created_at', $granularity);
+        $aggregates = $this->filteredBlockchainRecords($filters)
+            ->selectRaw("{$period} AS period")
+            ->selectRaw('SUM(CASE WHEN recorded_at IS NOT NULL AND error IS NULL AND revoked_at IS NULL THEN 1 ELSE 0 END) AS successful')
+            ->selectRaw('SUM(CASE WHEN error IS NOT NULL AND revoked_at IS NULL THEN 1 ELSE 0 END) AS failed')
+            ->selectRaw('SUM(CASE WHEN recorded_at IS NULL AND error IS NULL AND revoked_at IS NULL THEN 1 ELSE 0 END) AS pending')
+            ->selectRaw('SUM(CASE WHEN revoked_at IS NOT NULL THEN 1 ELSE 0 END) AS revoked')
+            ->groupBy('period')
+            ->get()
+            ->keyBy('period');
+        $buckets = [];
+        $periodBuckets = $this->emptyTrendBuckets($filters);
+
+        foreach (array_keys($periodBuckets) as $key) {
+            $aggregate = $aggregates->get($key);
+            $buckets[$key] = [
+                'successful' => (int) ($aggregate->successful ?? 0),
+                'failed' => (int) ($aggregate->failed ?? 0),
+                'pending' => (int) ($aggregate->pending ?? 0),
+                'revoked' => (int) ($aggregate->revoked ?? 0),
+            ];
+        }
+
+        $labels = array_column(array_values($periodBuckets), 'label');
+        $values = array_values($buckets);
+
+        return [
+            'granularity' => $granularity,
+            'labels' => $labels,
+            'datasets' => [
+                ['label' => 'Successful', 'data' => array_column($values, 'successful')],
+                ['label' => 'Failed', 'data' => array_column($values, 'failed')],
+                ['label' => 'Pending', 'data' => array_column($values, 'pending')],
+                ['label' => 'Revoked', 'data' => array_column($values, 'revoked')],
+            ],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
      * @return array{
      *   documents_issued: int,
      *   verification_attempts: int,
@@ -309,6 +583,7 @@ class ReportService
      *   other: int,
      *   valid_rate: float,
      *   documents_revoked: int,
+     *   without_verification: int,
      *   latest_results: array<string, int>
      * }
      */
@@ -377,6 +652,12 @@ class ReportService
                     )
                 )
                 ->count(),
+            'without_verification' => (clone $documents)
+                ->whereNotExists(fn ($query) => $query
+                    ->selectRaw('1')
+                    ->from('verification_logs')
+                    ->whereColumn('verification_logs.service_request_id', 'issued_documents.service_request_id'))
+                ->count(),
             'latest_results' => $latestResultCounts,
         ];
     }
@@ -385,13 +666,16 @@ class ReportService
      * @param  array<string, mixed>  $filters
      * @return array{
      *   staff: list<array{staff_name: string, processed: int, approved: int, rejected: int, average_processing_hours: ?float}>,
-     *   unattributed: int
+     *   unattributed: int,
+     *   totals: array{processed: int, pending_workload: int, overdue: int, average_processing_hours: ?float},
+     *   workload: array{labels: list<string>, values: list<int>}
      * }
      */
     public function staffPerformance(array $filters): array
     {
         $decisions = $this->requestQuery($filters, 'processed_at')
             ->whereIn('service_requests.status', [ServiceRequest::APPROVED, ServiceRequest::REJECTED]);
+        $duration = $this->durationExpression('service_requests.created_at', 'service_requests.processed_at');
         $staff = (clone $decisions)
             ->join('users as processors', 'processors.id', '=', 'service_requests.processed_by')
             ->whereNotNull('service_requests.processed_by')
@@ -399,56 +683,76 @@ class ReportService
             ->selectRaw('COUNT(*) AS processed_count')
             ->selectRaw('SUM(CASE WHEN service_requests.status = ? THEN 1 ELSE 0 END) AS approved_count', [ServiceRequest::APPROVED])
             ->selectRaw('SUM(CASE WHEN service_requests.status = ? THEN 1 ELSE 0 END) AS rejected_count', [ServiceRequest::REJECTED])
+            ->selectRaw(
+                "AVG(CASE WHEN service_requests.created_at IS NOT NULL AND service_requests.processed_at IS NOT NULL AND service_requests.processed_at >= service_requests.created_at THEN {$duration} ELSE NULL END) AS average_processing_hours"
+            )
             ->groupBy('service_requests.processed_by', 'processors.name')
             ->orderByDesc('processed_count')
             ->orderBy('service_requests.processed_by')
             ->limit(10)
             ->get();
-        $processorIds = $staff->pluck('processed_by');
-        $processingTotals = [];
-
-        if ($processorIds->isNotEmpty()) {
-            foreach (
-                (clone $decisions)
-                    ->whereIn('processed_by', $processorIds)
-                    ->whereNotNull('created_at')
-                    ->whereNotNull('processed_at')
-                    ->select(['processed_by', 'created_at', 'processed_at'])
-                    ->cursor() as $request
-            ) {
-                $hours = $this->processingHours(
-                    Carbon::parse($request->created_at),
-                    Carbon::parse($request->processed_at)
-                );
-
-                if ($hours === null) {
-                    continue;
-                }
-
-                $processorId = (int) $request->processed_by;
-                $processingTotals[$processorId]['hours'] = ($processingTotals[$processorId]['hours'] ?? 0) + $hours;
-                $processingTotals[$processorId]['count'] = ($processingTotals[$processorId]['count'] ?? 0) + 1;
-            }
-        }
-
-        $staffRows = $staff->map(function ($row) use ($processingTotals): array {
-            $processorTotals = $processingTotals[(int) $row->processed_by] ?? ['hours' => 0, 'count' => 0];
-
+        $staffRows = $staff->map(function ($row): array {
             return [
                 'staff_name' => $row->name,
                 'processed' => (int) $row->processed_count,
                 'approved' => (int) $row->approved_count,
                 'rejected' => (int) $row->rejected_count,
-                'average_processing_hours' => $processorTotals['count'] === 0
+                'average_processing_hours' => $row->average_processing_hours === null
                     ? null
-                    : round($processorTotals['hours'] / $processorTotals['count'], 2),
+                    : round((float) $row->average_processing_hours, 2),
             ];
         })->all();
         $unattributed = $decisions
             ->whereNull('processed_by')
             ->count();
+        $requestTotals = $this->requestQuery($filters)
+            ->selectRaw(
+                'SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) AS processed',
+                [ServiceRequest::APPROVED, ServiceRequest::REJECTED]
+            )
+            ->selectRaw(
+                'SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) AS pending_workload',
+                [ServiceRequest::PENDING, ServiceRequest::PROCESSING]
+            )
+            ->selectRaw(
+                "AVG(CASE WHEN status IN (?, ?) AND processed_at IS NOT NULL AND processed_at >= created_at THEN {$this->durationExpression('created_at', 'processed_at')} ELSE NULL END) AS average_processing_hours",
+                [ServiceRequest::APPROVED, ServiceRequest::REJECTED]
+            )
+            ->first();
+        $backlogDays = (int) config('reports.thresholds.backlog_days');
+        $overdue = $this->requestQuery($filters)
+            ->whereIn('status', [ServiceRequest::PENDING, ServiceRequest::PROCESSING])
+            ->where('created_at', '<', now()->subDays($backlogDays))
+            ->count();
+        $workloadRows = $this->requestQuery($filters)
+            ->whereIn('service_requests.status', [ServiceRequest::PENDING, ServiceRequest::PROCESSING])
+            ->whereNotNull('service_requests.processed_by')
+            ->join('users as processors', 'processors.id', '=', 'service_requests.processed_by')
+            ->select('service_requests.processed_by', 'processors.name')
+            ->selectRaw('COUNT(*) AS workload_count')
+            ->groupBy('service_requests.processed_by', 'processors.name')
+            ->orderByDesc('workload_count')
+            ->orderBy('service_requests.processed_by')
+            ->limit(10)
+            ->get();
+        $averageProcessingHours = $requestTotals->average_processing_hours;
 
-        return ['staff' => $staffRows, 'unattributed' => $unattributed];
+        return [
+            'staff' => $staffRows,
+            'unattributed' => $unattributed,
+            'totals' => [
+                'processed' => (int) ($requestTotals->processed ?? 0),
+                'pending_workload' => (int) ($requestTotals->pending_workload ?? 0),
+                'overdue' => $overdue,
+                'average_processing_hours' => $averageProcessingHours === null
+                    ? null
+                    : round((float) $averageProcessingHours, 2),
+            ],
+            'workload' => [
+                'labels' => $workloadRows->pluck('name')->all(),
+                'values' => $workloadRows->map(fn ($row): int => (int) $row->workload_count)->all(),
+            ],
+        ];
     }
 
     /**
@@ -551,34 +855,20 @@ class ReportService
 
     private function averageProcessingHours(array $filters): ?float
     {
-        $sum = 0.0;
-        $count = 0;
+        $duration = $this->durationExpression('created_at', 'processed_at');
+        $average = $this->requestQuery($filters)
+            ->whereIn('status', [ServiceRequest::APPROVED, ServiceRequest::REJECTED])
+            ->whereNotNull('processed_at')
+            ->whereColumn('processed_at', '>=', 'created_at')
+            ->selectRaw("AVG({$duration}) AS average_hours")
+            ->value('average_hours');
 
-        foreach (
-            $this->requestQuery($filters)
-                ->whereIn('status', [ServiceRequest::APPROVED, ServiceRequest::REJECTED])
-                ->whereNotNull('created_at')
-                ->whereNotNull('processed_at')
-                ->select(['created_at', 'processed_at'])
-                ->cursor() as $request
-        ) {
-            $hours = $this->processingHours(
-                Carbon::parse($request->created_at),
-                Carbon::parse($request->processed_at)
-            );
-
-            if ($hours !== null) {
-                $sum += $hours;
-                $count++;
-            }
-        }
-
-        return $count === 0 ? null : round($sum / $count, 2);
+        return $average === null ? null : round((float) $average, 2);
     }
 
     /**
      * @param  array<string, mixed>  $filters
-     * @return array<string, array{label: string, total: int, in_progress: int, approved: int, processing_hours_sum: float, processing_hours_count: int}>
+     * @return array<string, array{label: string, total: int, in_progress: int, approved: int, processing_hours_average: ?float}>
      */
     private function emptyTrendBuckets(array $filters): array
     {
@@ -598,8 +888,7 @@ class ReportService
                 'total' => 0,
                 'in_progress' => 0,
                 'approved' => 0,
-                'processing_hours_sum' => 0.0,
-                'processing_hours_count' => 0,
+                'processing_hours_average' => null,
             ];
 
             $cursor = match ($granularity) {
@@ -621,13 +910,31 @@ class ReportService
         };
     }
 
-    private function processingHours(Carbon $createdAt, Carbon $processedAt): ?float
+    private function durationExpression(string $createdAt, string $processedAt): string
     {
-        if ($processedAt->lessThan($createdAt)) {
-            return null;
-        }
+        return match (DB::connection()->getDriverName()) {
+            'pgsql' => "ROUND(EXTRACT(EPOCH FROM ({$processedAt} - {$createdAt})) / 3600, 2)",
+            'mysql', 'mariadb' => "ROUND(TIMESTAMPDIFF(SECOND, {$createdAt}, {$processedAt}) / 3600, 2)",
+            'sqlite' => "ROUND((julianday({$processedAt}) - julianday({$createdAt})) * 24, 2)",
+            default => throw new \LogicException('The report duration aggregate does not support this database driver.'),
+        };
+    }
 
-        return round($createdAt->diffInSeconds($processedAt) / 3600, 2);
+    private function periodExpression(string $column, string $granularity): string
+    {
+        $format = match ($granularity) {
+            'monthly' => ['pgsql' => 'YYYY-MM', 'mysql' => '%Y-%m', 'mariadb' => '%Y-%m', 'sqlite' => '%Y-%m'],
+            'yearly' => ['pgsql' => 'YYYY', 'mysql' => '%Y', 'mariadb' => '%Y', 'sqlite' => '%Y'],
+            default => ['pgsql' => 'YYYY-MM-DD', 'mysql' => '%Y-%m-%d', 'mariadb' => '%Y-%m-%d', 'sqlite' => '%Y-%m-%d'],
+        };
+        $driver = DB::connection()->getDriverName();
+
+        return match ($driver) {
+            'pgsql' => "TO_CHAR({$column}, '{$format['pgsql']}')",
+            'mysql', 'mariadb' => "DATE_FORMAT({$column}, '{$format[$driver]}')",
+            'sqlite' => "strftime('{$format['sqlite']}', {$column})",
+            default => throw new \LogicException('The report period aggregate does not support this database driver.'),
+        };
     }
 
     private function filteredBlockchainRecords(array $filters): Builder

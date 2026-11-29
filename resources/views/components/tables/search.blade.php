@@ -37,12 +37,12 @@
             }
 
             document.addEventListener('input', function (e) {
-                if (e.target.matches('[data-table-search]')) runSearch(e.target);
+                if (e.target.matches('[data-table-search]') && !e.target.closest('[data-report-staff-panel]')) runSearch(e.target);
             });
 
             document.addEventListener('click', function (e) {
                 var button = e.target.closest('[data-table-search-clear]');
-                if (!button) return;
+                if (!button || button.closest('[data-report-staff-panel]')) return;
                 var input = button.parentElement.querySelector('[data-table-search]');
                 input.value = '';
                 runSearch(input);

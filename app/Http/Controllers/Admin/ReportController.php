@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ReportFilterRequest;
+use App\Services\InsightService;
 use App\Services\ReportDataService;
 use App\Services\ReportService;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
 
 class ReportController extends Controller
@@ -13,7 +15,8 @@ class ReportController extends Controller
     public function index(
         ReportFilterRequest $request,
         ReportDataService $reportData,
-        ReportService $reports
+        ReportService $reports,
+        InsightService $insights
     ): View {
         $filters = $request->filters();
         $user = $request->user();
@@ -27,19 +30,60 @@ class ReportController extends Controller
             ]);
         }
 
-        $data = $reportData->forFilters($filters);
+        $pulse = Cache::remember(
+            $this->reportCacheKey('pulse', $filters, $user->role),
+            now()->addSeconds(60),
+            fn (): array => $reportData->pulse($filters)
+        );
+        $insightItems = Cache::remember(
+            $this->reportCacheKey('insights', $filters, $user->role),
+            now()->addSeconds(60),
+            fn (): array => $insights->insights($filters)
+        );
 
         return view('admin.reports.index', [
             ...$this->reportPageStyles(),
-            ...$this->reportPagePresentation($data, $filters),
-            ...$data,
             'filters' => $filters,
+            'pulse' => $pulse,
+            'insights' => $insightItems,
+            'exportQuery' => $this->exportQuery($filters),
             'isStaff' => false,
         ]);
     }
 
+    public function tab(ReportFilterRequest $request, ReportDataService $reportData): View
+    {
+        $user = $request->user();
+        abort_unless($user?->isAdmin(), 403);
+
+        $tab = $request->route('tab');
+        abort_unless(in_array($tab, ['requests', 'citizens', 'verification', 'staff'], true), 404);
+
+        $filters = $request->filters();
+        $data = Cache::remember(
+            $this->reportCacheKey("tab:{$tab}", $filters, $user->role),
+            now()->addSeconds(60),
+            fn (): array => match ($tab) {
+                'requests' => $reportData->requestsTab($filters),
+                'citizens' => $reportData->citizensTab($filters),
+                'verification' => $reportData->verificationTab($filters),
+                'staff' => $reportData->staffTab($filters),
+            }
+        );
+        $presentation = $tab === 'requests'
+            ? $this->reportPagePresentation($data, $filters)
+            : [];
+
+        return view("admin.reports.tabs.{$tab}", [
+            ...$this->reportPageStyles(),
+            ...$data,
+            ...$presentation,
+            'filters' => $filters,
+        ]);
+    }
+
     /**
-     * @return array<string, string>
+     * @return array<string, mixed>
      */
     private function reportPageStyles(): array
     {
@@ -50,6 +94,11 @@ class ReportController extends Controller
             'label' => 'block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400',
             'focus' => 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300',
             'metricCard' => 'flex min-h-44 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-blue-300 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-blue-700',
+            'statBox' => 'grid grid-cols-1 min-[420px]:grid-cols-2 overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900',
+            'ledgerBtn' => 'inline-flex h-10 items-center whitespace-nowrap rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700',
+            'scopeAll' => 'rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+            'scopePeriod' => 'rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 dark:bg-blue-950/50 dark:text-blue-300',
+            'days' => fn (int $count): string => $count.($count === 1 ? ' day' : ' days'),
         ];
     }
 
@@ -92,15 +141,37 @@ class ReportController extends Controller
         }, $metricCards);
 
         return [
-            'exportQuery' => [
-                'from' => $filters['from']->toDateString(),
-                'to' => $filters['to']->toDateString(),
-                'permit_type' => $filters['permit_type'],
-                'grouping' => $filters['grouping'],
-            ],
             'metricCards' => $metricCards,
-            'latestResults' => $data['documents']['latest_results'],
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array{from: string, to: string, permit_type: ?string, grouping: string}
+     */
+    private function exportQuery(array $filters): array
+    {
+        return [
+            'from' => $filters['from']->toDateString(),
+            'to' => $filters['to']->toDateString(),
+            'permit_type' => $filters['permit_type'],
+            'grouping' => $filters['grouping'],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     */
+    private function reportCacheKey(string $section, array $filters, string $role): string
+    {
+        $cacheFilters = [
+            'from' => $filters['from']->toDateString(),
+            'to' => $filters['to']->toDateString(),
+            'permit_type' => $filters['permit_type'],
+            'grouping' => $filters['grouping'],
+        ];
+
+        return 'admin-reports:'.$section.':'.$role.':'.hash('sha256', serialize($cacheFilters));
     }
 
     private function comparisonText(?float $change): string

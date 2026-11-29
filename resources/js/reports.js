@@ -568,7 +568,9 @@ function createReportChart(canvas) {
 
 /* ───────────── lifecycle ───────────── */
 
-let reportCharts = [];
+const reportCharts = new Map();
+const sortableContainers = new WeakSet();
+const searchablePanels = new WeakSet();
 let themeTimer;
 
 function showChartError(canvas) {
@@ -592,45 +594,86 @@ function showChartError(canvas) {
     }
 }
 
-// Canvases are looked up every time because the admin layout swaps page content.
-function recreateCharts() {
-    reportCharts.forEach((chart) => chart.destroy());
-    reportCharts = [...document.querySelectorAll("[data-report-chart]")]
-        .map((canvas) => {
-            try {
-                const chart = createReportChart(canvas);
-                canvas
-                    .closest("[data-chart-frame]")
-                    ?.querySelector("[data-chart-skeleton]")
-                    ?.remove();
+function elementsWithin(container, selector) {
+    const elements = [...container.querySelectorAll(selector)];
 
-                return chart;
-            } catch (error) {
-                console.error(
-                    "Chart failed:",
-                    canvas.dataset.reportChart,
-                    error,
-                );
-                showChartError(canvas);
+    if (container.matches(selector)) {
+        elements.unshift(container);
+    }
 
-                return null;
-            }
-        })
-        .filter(Boolean);
+    return elements;
 }
 
-recreateCharts();
+function initializeCharts(container) {
+    elementsWithin(container, "[data-report-chart]").forEach((canvas) => {
+        if (reportCharts.has(canvas) || Chart.getChart(canvas)) {
+            return;
+        }
+
+        try {
+            const chart = createReportChart(canvas);
+            reportCharts.set(canvas, chart);
+            canvas
+                .closest("[data-chart-frame]")
+                ?.querySelector("[data-chart-skeleton]")
+                ?.remove();
+        } catch (error) {
+            console.error("Chart failed:", canvas.dataset.reportChart, error);
+            showChartError(canvas);
+        }
+    });
+}
+
+function refreshCharts(container) {
+    for (const [canvas, chart] of reportCharts) {
+        if (container.contains(canvas) || !document.contains(canvas)) {
+            chart.destroy();
+            reportCharts.delete(canvas);
+        }
+    }
+
+    initializeCharts(container);
+}
 
 new MutationObserver(() => {
     clearTimeout(themeTimer);
-    themeTimer = setTimeout(recreateCharts, 50);
+    themeTimer = setTimeout(() => {
+        const page = document.querySelector("[data-reports-page]");
+        const activePanel = page?.querySelector(
+            "[data-report-panel]:not([hidden])",
+        );
+
+        if (activePanel) {
+            refreshCharts(activePanel);
+        }
+    }, 50);
 }).observe(document.documentElement, {
     attributes: true,
     attributeFilter: ["class", "data-theme"],
 });
 
-// Fired by the admin layout after it refreshes #admin-page-content
-document.addEventListener("admin:content-swapped", recreateCharts);
+document.addEventListener("reports:content", (event) => {
+    const container = event.detail?.container;
+
+    if (container instanceof Element) {
+        initializeReportContent(container);
+    }
+});
+
+document.addEventListener("admin:content-swapped", () => {
+    const page = document.querySelector("[data-reports-page]");
+
+    if (page) {
+        initializeReportContent(page);
+        initializeReportTabs(page);
+    }
+});
+
+function initializeReportContent(container) {
+    initializeCharts(container);
+    initializeSortableTables(container);
+    initializeStaffSearch(container);
+}
 
 /* ───────────── date presets ───────────── */
 
@@ -705,38 +748,372 @@ function cellValue(row, index) {
         : text.toLowerCase();
 }
 
-// Click a column heading inside [data-report-sortable] to sort by it.
-document.addEventListener("click", (event) => {
-    const head = event.target.closest("[data-report-sortable] th");
+function initializeSortableTables(container) {
+    elementsWithin(container, "[data-report-sortable]").forEach((wrapper) => {
+        if (sortableContainers.has(wrapper)) {
+            return;
+        }
 
-    if (!head) {
+        sortableContainers.add(wrapper);
+        wrapper.addEventListener("click", (event) => {
+            if (!(event.target instanceof Element)) {
+                return;
+            }
+
+            const head = event.target.closest("[data-report-sortable] th");
+            const table = head?.closest("table");
+            const body = table?.tBodies[0];
+
+            if (!head || !body || !head.parentElement) {
+                return;
+            }
+
+            const index = [...head.parentElement.children].indexOf(head);
+            const direction =
+                head.getAttribute("aria-sort") === "ascending"
+                    ? "descending"
+                    : "ascending";
+            const factor = direction === "ascending" ? 1 : -1;
+
+            [...head.parentElement.children].forEach((th) =>
+                th.removeAttribute("aria-sort"),
+            );
+            head.setAttribute("aria-sort", direction);
+
+            [...body.rows]
+                .sort((a, b) => {
+                    const left = cellValue(a, index);
+                    const right = cellValue(b, index);
+
+                    if (typeof left === "number" && typeof right === "number") {
+                        return (left - right) * factor;
+                    }
+
+                    return String(left).localeCompare(String(right)) * factor;
+                })
+                .forEach((row) => body.appendChild(row));
+        });
+    });
+}
+
+function runStaffSearch(input, panel) {
+    const query = input.value.trim().toLowerCase();
+    const clear = panel.querySelector("[data-table-search-clear]");
+
+    if (clear) {
+        clear.style.display = query ? "" : "none";
+    }
+
+    let rows = 0;
+    let matches = 0;
+    panel.querySelectorAll(".tbl tbody > tr").forEach((row) => {
+        if (row.hasAttribute("data-search-empty")) {
+            return;
+        }
+
+        rows++;
+        const matched = !query || row.textContent.toLowerCase().includes(query);
+        row.style.display = matched ? "" : "none";
+
+        if (matched) {
+            matches++;
+        }
+    });
+
+    const empty = panel.querySelector(".tbl tbody > tr[data-search-empty]");
+
+    if (!empty) {
         return;
     }
 
-    const table = head.closest("table");
-    const body = table.tBodies[0];
-    const index = [...head.parentElement.children].indexOf(head);
-    const direction =
-        head.getAttribute("aria-sort") === "ascending"
-            ? "descending"
-            : "ascending";
-    const factor = direction === "ascending" ? 1 : -1;
+    const noMatches = rows > 0 && query && matches === 0;
+    const message = empty.querySelector("[data-empty-message]");
+    const hint = empty.querySelector("[data-empty-hint]");
 
-    [...head.parentElement.children].forEach((th) =>
-        th.removeAttribute("aria-sort"),
-    );
-    head.setAttribute("aria-sort", direction);
+    if (message) {
+        message.textContent = noMatches
+            ? "No records found."
+            : message.dataset.defaultMessage;
+    }
+    if (hint) {
+        hint.textContent = noMatches
+            ? "Try changing your search or filters."
+            : hint.dataset.defaultHint;
+    }
 
-    [...body.rows]
-        .sort((a, b) => {
-            const left = cellValue(a, index);
-            const right = cellValue(b, index);
+    empty.style.display = rows === 0 || noMatches ? "" : "none";
+}
 
-            if (typeof left === "number" && typeof right === "number") {
-                return (left - right) * factor;
-            }
+function initializeStaffSearch(container) {
+    elementsWithin(container, "[data-report-staff-panel]").forEach((panel) => {
+        if (searchablePanels.has(panel)) {
+            return;
+        }
 
-            return String(left).localeCompare(String(right)) * factor;
+        const input = panel.querySelector("[data-table-search]");
+        const clear = panel.querySelector("[data-table-search-clear]");
+
+        if (!input) {
+            return;
+        }
+
+        searchablePanels.add(panel);
+        input.addEventListener("input", () => runStaffSearch(input, panel));
+        clear?.addEventListener("click", () => {
+            input.value = "";
+            runStaffSearch(input, panel);
+            input.focus();
+        });
+    });
+}
+
+/* ───────────── lazy report tabs ───────────── */
+
+function initializeReportTabs(page) {
+    const tabList = page.querySelector('[role="tablist"]');
+
+    if (!tabList || page.dataset.reportTabsInitialized === "true") {
+        return;
+    }
+
+    page.dataset.reportTabsInitialized = "true";
+    const prefetchedHtml = new Map();
+    const pendingRequests = new Map();
+
+    function tabButton(tab) {
+        return page.querySelector(`[data-report-tab="${tab}"]`);
+    }
+
+    function tabPanel(tab) {
+        return page.querySelector(`[data-report-panel="${tab}"]`);
+    }
+
+    function tabUrl(button) {
+        const url = new URL(button.dataset.reportUrl, window.location.href);
+        const filterForm = page.querySelector("[data-report-filter-form]");
+
+        if (filterForm) {
+            url.search = new URLSearchParams(new FormData(filterForm)).toString();
+        }
+
+        return url.toString();
+    }
+
+    function fetchTab(button) {
+        const tab = button.dataset.reportTab;
+        const panel = tabPanel(tab);
+
+        if (panel?.dataset.loaded === "true") {
+            return Promise.resolve(null);
+        }
+        if (prefetchedHtml.has(tab)) {
+            return Promise.resolve(prefetchedHtml.get(tab));
+        }
+        if (pendingRequests.has(tab)) {
+            return pendingRequests.get(tab);
+        }
+
+        const request = fetch(tabUrl(button), {
+            credentials: "same-origin",
+            headers: {
+                Accept: "application/json",
+                "X-Requested-With": "XMLHttpRequest",
+            },
         })
-        .forEach((row) => body.appendChild(row));
-});
+            .then((response) => {
+                if (!response.ok) {
+                    throw new Error(`Report tab request failed (${response.status}).`);
+                }
+
+                return response.text();
+            })
+            .then((html) => {
+                prefetchedHtml.set(tab, html);
+
+                return html;
+            })
+            .finally(() => pendingRequests.delete(tab));
+
+        pendingRequests.set(tab, request);
+
+        return request;
+    }
+
+    async function loadTab(tab) {
+        const button = tabButton(tab);
+        const panel = tabPanel(tab);
+
+        if (
+            !button ||
+            !panel ||
+            panel.dataset.loaded === "true" ||
+            panel.dataset.loading === "true"
+        ) {
+            return;
+        }
+
+        const loading = panel.querySelector("[data-report-loading]");
+        const error = panel.querySelector("[data-report-error]");
+        const content = panel.querySelector("[data-report-content]");
+        panel.dataset.loading = "true";
+        loading.hidden = false;
+        error.hidden = true;
+
+        try {
+            const html = await fetchTab(button);
+
+            if (html !== null) {
+                content.innerHTML = html;
+                panel.dataset.loaded = "true";
+                prefetchedHtml.delete(tab);
+                document.dispatchEvent(
+                    new CustomEvent("reports:content", {
+                        detail: { container: content },
+                    }),
+                );
+            }
+        } catch (requestError) {
+            console.error("Report tab failed:", tab, requestError);
+            error.hidden = false;
+        } finally {
+            delete panel.dataset.loading;
+            loading.hidden = true;
+        }
+    }
+
+    function prefetch(button) {
+        if (tabPanel(button.dataset.reportTab)?.dataset.loaded === "true") {
+            return;
+        }
+
+        fetchTab(button).catch(() => {});
+    }
+
+    function activateTab(tab, updateHash = true) {
+        const activeButton = tabButton(tab);
+
+        if (!activeButton) {
+            return;
+        }
+
+        page.querySelectorAll("[data-report-tab]").forEach((button) => {
+            const active = button === activeButton;
+            button.setAttribute("aria-selected", String(active));
+            button.tabIndex = active ? 0 : -1;
+            button.classList.toggle("border-blue-600", active);
+            button.classList.toggle("text-blue-700", active);
+            button.classList.toggle("dark:border-blue-400", active);
+            button.classList.toggle("dark:text-blue-300", active);
+            button.classList.toggle("border-transparent", !active);
+            button.classList.toggle("text-slate-600", !active);
+            button.classList.toggle("dark:text-slate-300", !active);
+        });
+
+        page.querySelectorAll("[data-report-panel]").forEach((panel) => {
+            panel.hidden = panel.dataset.reportPanel !== tab;
+        });
+        const activePanel = tabPanel(tab);
+
+        if (activePanel?.dataset.loaded === "true") {
+            refreshCharts(activePanel);
+        }
+
+        if (updateHash && window.location.hash !== `#${tab}`) {
+            window.history.pushState(
+                { reportTab: tab },
+                "",
+                `${window.location.pathname}${window.location.search}#${tab}`,
+            );
+        }
+
+        loadTab(tab);
+    }
+
+    function activateHashTab() {
+        const requestedTab = window.location.hash.slice(1);
+        const tab = tabButton(requestedTab) ? requestedTab : "requests";
+        activateTab(tab, false);
+
+        if (window.location.hash !== `#${tab}`) {
+            window.history.replaceState(
+                { reportTab: tab },
+                "",
+                `${window.location.pathname}${window.location.search}#${tab}`,
+            );
+        }
+    }
+
+    page.querySelectorAll("[data-report-tab]").forEach((button) => {
+        button.addEventListener("click", () =>
+            activateTab(button.dataset.reportTab),
+        );
+        button.addEventListener("pointerenter", () => prefetch(button));
+        button.addEventListener("focus", () => prefetch(button));
+        button.addEventListener("keydown", (event) => {
+            const buttons = [...page.querySelectorAll("[data-report-tab]")];
+            const currentIndex = buttons.indexOf(button);
+            const targetIndex =
+                event.key === "ArrowRight"
+                    ? (currentIndex + 1) % buttons.length
+                    : event.key === "ArrowLeft"
+                      ? (currentIndex - 1 + buttons.length) % buttons.length
+                      : event.key === "Home"
+                        ? 0
+                        : event.key === "End"
+                          ? buttons.length - 1
+                          : currentIndex;
+
+            if (targetIndex !== currentIndex) {
+                event.preventDefault();
+                buttons[targetIndex].focus();
+                activateTab(buttons[targetIndex].dataset.reportTab);
+            }
+        });
+    });
+
+    page.addEventListener("click", (event) => {
+        if (!(event.target instanceof Element)) {
+            return;
+        }
+
+        const pulseLink = event.target.closest("[data-report-open-tab]");
+        const retryButton = event.target.closest("[data-report-retry]");
+        const resetLink = event.target.closest("[data-report-reset]");
+
+        if (pulseLink) {
+            event.preventDefault();
+            activateTab(pulseLink.dataset.reportOpenTab);
+        } else if (resetLink) {
+            event.preventDefault();
+            const url = new URL(resetLink.href, window.location.href);
+            url.hash = page.querySelector('[data-report-tab][aria-selected="true"]')?.dataset.reportTab ?? "requests";
+            window.location.assign(url.toString());
+        } else if (retryButton) {
+            loadTab(retryButton.closest("[data-report-panel]")?.dataset.reportPanel);
+        }
+    });
+
+    page.querySelector("[data-report-filter-form]")?.addEventListener("submit", (event) => {
+        const form = event.currentTarget;
+        const activeTab = page.querySelector(
+            '[data-report-tab][aria-selected="true"]',
+        )?.dataset.reportTab;
+
+        if (form instanceof HTMLFormElement && activeTab) {
+            const action = new URL(form.action, window.location.href);
+            action.hash = activeTab;
+            form.action = action.toString();
+        }
+    });
+
+    window.addEventListener("hashchange", activateHashTab);
+    window.addEventListener("popstate", activateHashTab);
+    activateHashTab();
+}
+
+const reportsPage = document.querySelector("[data-reports-page]");
+
+if (reportsPage) {
+    initializeReportContent(reportsPage);
+    initializeReportTabs(reportsPage);
+}
