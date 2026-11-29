@@ -9,6 +9,7 @@ use App\Models\BlockchainRecord;
 use App\Models\ContractDeployment;
 use App\Services\AuditLogger;
 use App\Services\BlockchainRegistry;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -22,6 +23,31 @@ class SmartContractController extends Controller
 
     public function index(Request $request, BlockchainRegistry $registry): View
     {
+        $fullPage = $request->boolean('full');
+
+        return view('admin.smart-contracts.index', $fullPage
+            ? $this->contentData($request, $registry) + ['fullPage' => true]
+            : ['fullPage' => false]);
+    }
+
+    public function sectionContent(Request $request, BlockchainRegistry $registry): View
+    {
+        return view('admin.smart-contracts.partials.content', $this->contentData($request, $registry));
+    }
+
+    /**
+     * @return array{
+     *     info: ?array,
+     *     active: ?ContractDeployment,
+     *     problem: ?string,
+     *     attention: array<string, int>,
+     *     deployments: LengthAwarePaginator,
+     *     network: string,
+     *     isAdmin: bool
+     * }
+     */
+    private function contentData(Request $request, BlockchainRegistry $registry): array
+    {
         if ($request->boolean('refresh')) {
             Cache::forget('blockchain.info');
         }
@@ -30,7 +56,6 @@ class SmartContractController extends Controller
         $info = $registry->contractInfo();
         $problem = $this->configurationError($active, $info);
 
-        // Record counts per actionable state; the ledger handles browsing.
         $counts = BlockchainRecord::query()
             ->selectRaw(BlockchainRecord::STATE_SQL.' as state, count(*) as total')
             ->groupBy('state')
@@ -39,12 +64,18 @@ class SmartContractController extends Controller
             ->mapWithKeys(fn ($state) => [$state => (int) ($counts[$state] ?? 0)])
             ->all();
 
-        $deployments = ContractDeployment::latest('deployed_at')->paginate(8, ['*'], 'deployments')->withQueryString();
-
-        return view('admin.smart-contracts.index', compact('info', 'active', 'problem', 'attention', 'deployments') + [
+        return [
+            'info' => $info,
+            'active' => $active,
+            'problem' => $problem,
+            'attention' => $attention,
+            'deployments' => ContractDeployment::latest('deployed_at')
+                ->paginate(8, ['*'], 'deployments')
+                ->setPath(route('admin.smart-contracts.index'))
+                ->withQueryString(),
             'network' => ContractDeployment::network(),
             'isAdmin' => $request->user()->role === 'admin',
-        ]);
+        ];
     }
 
     public function togglePause(Request $request, BlockchainRegistry $registry): RedirectResponse

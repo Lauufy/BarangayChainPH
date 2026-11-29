@@ -56,6 +56,17 @@ function sectionUrl(section) {
     return url.toString();
 }
 
+function executeInlineScripts(container) {
+    container.querySelectorAll("script:not([src])").forEach((original) => {
+        const script = document.createElement("script");
+        for (const attribute of original.attributes) {
+            script.setAttribute(attribute.name, attribute.value);
+        }
+        script.textContent = original.textContent;
+        original.replaceWith(script);
+    });
+}
+
 async function loadSection(section, force = false) {
     if (!force && section.dataset.lazyLoaded === "true") return;
     if (section.dataset.lazyLoading === "true") return;
@@ -99,6 +110,7 @@ async function loadSection(section, force = false) {
         if (status) status.textContent = "Loaded.";
 
         const target = section.querySelector("[data-lazy-target]");
+        executeInlineScripts(target);
         document.dispatchEvent(new CustomEvent("lazy:loaded", {
             detail: { container: target, section },
         }));

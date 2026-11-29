@@ -15,7 +15,7 @@ use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 class ContactMessageController extends Controller
 {
-    public function index(Request $request, TicketsExport $export): View
+    public function index(): View
     {
         return view('admin.tickets.index');
     }
@@ -27,27 +27,37 @@ class ContactMessageController extends Controller
 
         $onInquiries = $request->query('communications_tab') === 'inquiries';
         $search = trim((string) $request->query('search', ''));
+        $paginationQuery = $request->except(['page', 'communications_page']);
 
-        $tickets = $export->query($request)
-            ->paginate($perPage)
-            ->appends($request->except('search'));
+        if (! $onInquiries) {
+            unset($paginationQuery['search']);
 
-        $contactMessages = ContactMessage::query()
-            ->withCount('replies')
-            ->when($onInquiries && $search !== '', function ($query) use ($search) {
-                $like = '%'.$search.'%';
+            $tickets = $export->query($request)
+                ->paginate($perPage)
+                ->setPath(route('admin.contact-messages.index'))
+                ->appends($paginationQuery);
 
-                $query->where(function ($q) use ($like) {
-                    $q->where('first_name', 'like', $like)
-                        ->orWhere('last_name', 'like', $like)
-                        ->orWhere('email', 'like', $like)
-                        ->orWhere('subject', 'like', $like)
-                        ->orWhere('body', 'like', $like);
-                });
-            })
-            ->latest('updated_at')
-            ->paginate($perPage, ['*'], 'communications_page')
-            ->appends($request->except('communications_page'));
+            $contactMessages = null;
+        } else {
+            $tickets = null;
+            $contactMessages = ContactMessage::query()
+                ->select(['id', 'first_name', 'last_name', 'email', 'subject', 'body', 'service', 'status', 'updated_at'])
+                ->when($search !== '', function ($query) use ($search) {
+                    $like = '%'.$search.'%';
+
+                    $query->where(function ($q) use ($like) {
+                        $q->where('first_name', 'like', $like)
+                            ->orWhere('last_name', 'like', $like)
+                            ->orWhere('email', 'like', $like)
+                            ->orWhere('subject', 'like', $like)
+                            ->orWhere('body', 'like', $like);
+                    });
+                })
+                ->latest('updated_at')
+                ->paginate($perPage, ['*'], 'communications_page')
+                ->setPath(route('admin.contact-messages.index'))
+                ->appends($paginationQuery);
+        }
 
         return view('admin.tickets.partials.table', [
             'tickets' => $tickets,

@@ -71,6 +71,9 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
                 ->name('users.sections.stats');
             Route::get('/users/sections/table', [UserController::class, 'sectionTable'])
                 ->name('users.sections.table');
+            Route::get('/users/employee-id-suggestion', [UserController::class, 'employeeIdSuggestion'])
+                ->middleware('permission:users.add')
+                ->name('users.employee-id-suggestion');
 
             // Change a user's account status.
             Route::patch('/users/{user}/status', [UserController::class, 'updateStatus'])
@@ -195,6 +198,9 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
         Route::get('/smart-contracts', [SmartContractController::class, 'index'])
             ->middleware(['permission:contracts.view', 'throttle:30,1,registry-status:'])
             ->name('smart-contracts.index');
+        Route::get('/smart-contracts/sections/content', [SmartContractController::class, 'sectionContent'])
+            ->middleware(['permission:contracts.view', 'throttle:30,1,registry-status:'])
+            ->name('smart-contracts.sections.content');
 
         // Pause or resume the smart contract (admin only, limited to 5 per minute).
         Route::post('/smart-contracts/pause', [SmartContractController::class, 'togglePause'])

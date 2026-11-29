@@ -61,4 +61,64 @@ class AdminBlockchainLedgerTest extends TestCase
             ->assertSee('data-table-key="blockchain-ledger"', false)
             ->assertSee('placeholder="Search by transaction or permit number"', false);
     }
+
+    public function test_stats_include_submitted_records_and_refresh_after_a_record_is_saved(): void
+    {
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => ['blockchain.view'],
+        ]);
+
+        $this->actingAs($staff)
+            ->get(route('admin.blockchain-ledger.sections.stats'))
+            ->assertOk()
+            ->assertViewHas('submitted', 0);
+
+        BlockchainRecord::factory()->create();
+        BlockchainRecord::factory()->create([
+            'tx_hash' => '0xsubmitted',
+            'submitted_at' => now(),
+        ]);
+        BlockchainRecord::factory()->create([
+            'error' => 'Blockchain issue failed: ContractPaused',
+        ]);
+        BlockchainRecord::factory()->create([
+            'error' => 'Blockchain issue failed: RPC unavailable',
+        ]);
+
+        $this->get(route('admin.blockchain-ledger.sections.stats'))
+            ->assertOk()
+            ->assertViewHas('submitted', 1)
+            ->assertViewHas('waiting', 2)
+            ->assertViewHas('failed', 1)
+            ->assertSee('Submitted Transactions')
+            ->assertSee('Awaiting on-chain confirmation');
+    }
+
+    public function test_ledger_total_and_submitted_filter_include_unconfirmed_records(): void
+    {
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => ['blockchain.view'],
+        ]);
+        BlockchainRecord::factory()->create();
+        $submitted = BlockchainRecord::factory()->create([
+            'tx_hash' => '0xsubmitted',
+            'submitted_at' => now(),
+        ]);
+        BlockchainRecord::factory()->create([
+            'error' => 'Blockchain issue failed: ContractPaused',
+        ]);
+        BlockchainRecord::factory()->create([
+            'error' => 'Blockchain issue failed: RPC unavailable',
+        ]);
+
+        $this->actingAs($staff)
+            ->get(route('admin.blockchain-ledger.sections.table', ['status' => 'submitted']))
+            ->assertOk()
+            ->assertViewHas('total', 4)
+            ->assertViewHas('records', fn ($records): bool => $records->total() === 1)
+            ->assertSeeText($submitted->issuedDocument->document_number)
+            ->assertSeeText('Submitted');
+    }
 }

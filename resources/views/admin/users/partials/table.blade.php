@@ -39,7 +39,7 @@
     </div>
 </x-tables.card>
 
-<script>
+<script nonce="{{ app('csp-nonce') }}">
     window.userRecords = @json($userRecords);
     window.userInitials = (name) => (name || '').trim().split(/\s+/).slice(0, 2)
         .map((word) => word.charAt(0).toUpperCase()).join('');

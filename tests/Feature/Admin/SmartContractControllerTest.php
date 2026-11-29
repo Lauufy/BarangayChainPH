@@ -7,7 +7,9 @@ use App\Models\BlockchainRecord;
 use App\Models\ContractDeployment;
 use App\Models\User;
 use App\Services\BlockchainRegistry;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -32,12 +34,47 @@ class SmartContractControllerTest extends TestCase
         $this->mock(BlockchainRegistry::class)->shouldReceive('contractInfo')->once()->andReturn(null);
         $staff = User::factory()->create(['role' => 'staff', 'permissions' => ['contracts.view']]);
         $this->actingAs($staff)->get(route('admin.smart-contracts.index'))->assertOk()
+            ->assertSee('Smart Contract Management')
+            ->assertSee(route('admin.smart-contracts.sections.content'), false)
+            ->assertDontSee('Blockchain status unavailable');
+        $this->actingAs($staff)->get(route('admin.smart-contracts.sections.content'))->assertOk()
             ->assertSee('Blockchain status unavailable')->assertSee('No deployments recorded')->assertDontSee('Blockchain Transactions')
             ->assertDontSee('Authorized Officials')->assertDontSee('Retry failed transactions');
         $this->post(route('admin.smart-contracts.pause'), ['paused' => 1])->assertForbidden();
         $this->post(route('admin.smart-contracts.recovery', 'retry'))->assertForbidden();
         $this->actingAs(User::factory()->create(['role' => 'staff', 'permissions' => []]))
             ->get(route('admin.smart-contracts.index'))->assertForbidden();
+        $this->get(route('admin.smart-contracts.sections.content'))->assertForbidden();
+    }
+
+    public function test_initial_response_skips_registry_and_ledger_data_queries(): void
+    {
+        $this->mock(BlockchainRegistry::class)->shouldNotReceive('contractInfo');
+        $queries = [];
+        DB::listen(function (QueryExecuted $query) use (&$queries): void {
+            $queries[] = strtolower($query->sql);
+        });
+        $staff = User::factory()->create(['role' => 'staff', 'permissions' => ['contracts.view']]);
+
+        $this->actingAs($staff)->get(route('admin.smart-contracts.index'))->assertOk()
+            ->assertSee('Smart Contract Management')
+            ->assertSee(route('admin.smart-contracts.sections.content'), false);
+
+        $this->assertSame([], array_values(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'contract_deployments')
+            || str_contains($sql, 'blockchain_records'))));
+    }
+
+    public function test_full_page_fallback_renders_registry_content_without_javascript(): void
+    {
+        $info = $this->deployment();
+        $this->mock(BlockchainRegistry::class)->shouldReceive('contractInfo')->once()->andReturn($info);
+        $staff = User::factory()->create(['role' => 'staff', 'permissions' => ['contracts.view']]);
+
+        $this->actingAs($staff)->get(route('admin.smart-contracts.index', ['full' => 1]))
+            ->assertOk()
+            ->assertSee('Connected')
+            ->assertSee('No deployments recorded.')
+            ->assertDontSee('data-lazy-section', false);
     }
 
     public function test_staff_never_render_pause_or_recovery_controls_even_when_they_are_contract_owner(): void
@@ -47,7 +84,7 @@ class SmartContractControllerTest extends TestCase
         $staff = User::factory()->create(['role' => 'staff', 'permissions' => ['contracts.view']]);
 
         $this->actingAs($staff)
-            ->get(route('admin.smart-contracts.index'))
+            ->get(route('admin.smart-contracts.sections.content'))
             ->assertOk()
             ->assertSee('Your role has monitoring access.')
             ->assertDontSee('data-confirm-label="Pause blockchain recording"', false)
@@ -96,7 +133,7 @@ class SmartContractControllerTest extends TestCase
         $pending = BlockchainRecord::factory()->create($target);
         BlockchainRecord::factory()->create($target + ['recorded_at' => now()]);
         $this->actingAs(User::factory()->create(['role' => 'admin']));
-        $this->get(route('admin.smart-contracts.index'))->assertOk()
+        $this->get(route('admin.smart-contracts.sections.content'))->assertOk()
             ->assertSee(route('admin.blockchain-ledger.index', ['status' => 'failed']))->assertDontSee($failed->issuedDocument->document_number)->assertDontSee($pending->issuedDocument->document_number)
             ->assertSee('data-confirm-label="Pause blockchain recording"', false);
         $this->post(route('admin.smart-contracts.recovery', 'retry'))->assertSessionHas('registry_notice');

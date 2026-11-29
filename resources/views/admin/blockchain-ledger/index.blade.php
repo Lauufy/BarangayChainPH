@@ -9,7 +9,8 @@
         <x-admin.page-header title="Blockchain Transaction Ledger"
             text="Inspect blockchain transaction references and recorded document hashes." />
 
-        <x-lazy :url="route('admin.blockchain-ledger.sections.stats')" trigger="load" skeleton="stat" scope="blockchain-ledger" />
+        <x-lazy :url="route('admin.blockchain-ledger.sections.stats')" trigger="load" skeleton="stat" :stat-count="5"
+            stat-grid="grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5" scope="blockchain-ledger" />
         <x-lazy :url="route('admin.blockchain-ledger.sections.table', request()->query())" trigger="visible" skeleton="table" :rows="10" :cols="6" scope="blockchain-ledger" />
 
         <p class="text-xs leading-5 text-slate-500">

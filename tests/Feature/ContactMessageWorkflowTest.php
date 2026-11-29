@@ -70,7 +70,7 @@ class ContactMessageWorkflowTest extends TestCase
             ->assertRedirect(route('login'));
     }
 
-    public function test_admin_can_view_a_contact_message_in_the_inbox(): void
+    public function test_admin_can_open_the_communications_shell_with_a_deferred_inquiry_table(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
         $contactMessage = $this->createContactMessage();
@@ -79,9 +79,8 @@ class ContactMessageWorkflowTest extends TestCase
             ->get(route('admin.contact-messages.index', ['communications_tab' => 'inquiries']))
             ->assertOk()
             ->assertSee('Communications Management')
-            ->assertSee($contactMessage->subject)
-            ->assertSee($contactMessage->email)
-            ->assertSee($contactMessage->body);
+            ->assertSee(route('admin.contact-messages.sections.table', ['communications_tab' => 'inquiries']))
+            ->assertDontSee($contactMessage->subject);
     }
 
     public function test_staff_with_ticket_reply_permission_can_email_a_reply_to_the_sender(): void
@@ -123,6 +122,18 @@ class ContactMessageWorkflowTest extends TestCase
 
         $this->actingAs($staff)
             ->get(route('admin.contact-messages.index'))
+            ->assertForbidden();
+    }
+
+    public function test_staff_without_ticket_reply_permission_cannot_load_the_deferred_inquiry_table(): void
+    {
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => [],
+        ]);
+
+        $this->actingAs($staff)
+            ->get(route('admin.contact-messages.sections.table', ['communications_tab' => 'inquiries']))
             ->assertForbidden();
     }
 

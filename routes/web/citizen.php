@@ -34,9 +34,11 @@ Route::middleware(['auth', 'nocache', 'role:citizen'])
         Route::controller(ServiceRequestController::class)->group(function () {
             // List the citizen's issued documents.
             Route::get('/documents', 'documents')->name('documents');
+            Route::get('/documents/sections/table', 'documentsSection')->name('documents.sections.table');
 
             // List the citizen's applications.
             Route::get('/applications', 'applications')->name('applications');
+            Route::get('/applications/sections/table', 'applicationsSection')->name('applications.sections.table');
             // Show one application.
             Route::get('/applications/{serviceRequest}', 'showApplication')->name('applications.show');
             // Printable view of one application.

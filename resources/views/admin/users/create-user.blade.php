@@ -43,8 +43,8 @@
                 <div class="mt-3 grid gap-4 sm:grid-cols-2">
                     {{-- Filled automatically with the next free ID. It can be edited. --}}
                     <x-form.input light :use-old="$createFailed" name="employee_id" label="Employee ID" required
-                        autocomplete="off" placeholder="Enter employee ID"
-                        value="{{ $createFailed ? old('employee_id') : $nextEmployeeId }}" />
+                        autocomplete="off" placeholder="Enter employee ID" :value="$createFailed ? old('employee_id') : ''"
+                        :data-next-employee-id-url="route('admin.users.employee-id-suggestion')" />
 
                     <x-form.input light :use-old="$createFailed" name="employment_type" label="Employment Type"
                         type="select" :options="$employmentTypes" value="{{ $createFailed ? old('employment_type') : '' }}"
@@ -178,6 +178,42 @@
         const modal = document.getElementById('createUserModal');
         const role = modal.querySelector('[name="role"]');
         const employment = document.getElementById('createUserEmployment');
+        const employeeId = modal.querySelector('[name="employee_id"]');
+        const createButton = document.querySelector('[data-open-create-user]');
+        let employeeIdRequest = null;
+
+        async function loadEmployeeId() {
+            if (employeeId.value || employeeIdRequest) return;
+
+            employeeId.setAttribute('aria-busy', 'true');
+            employeeIdRequest = fetch(employeeId.dataset.nextEmployeeIdUrl, {
+                credentials: 'same-origin',
+                headers: { Accept: 'application/json' },
+            })
+                .then((response) => {
+                    if (!response.ok) throw new Error(`Employee ID request failed (${response.status}).`);
+                    return response.json();
+                })
+                .then((data) => {
+                    if (typeof data.employeeId !== 'string') throw new Error('Employee ID response was invalid.');
+                    employeeId.value = data.employeeId;
+                })
+                .catch((error) => {
+                    console.error(error);
+                    showToast('error', 'Unable to load the next employee ID. You can enter one manually.');
+                })
+                .finally(() => {
+                    employeeId.removeAttribute('aria-busy');
+                    employeeIdRequest = null;
+                });
+        }
+
+        createButton.addEventListener('click', () => {
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            loadEmployeeId();
+        });
+
         if (!role || !employment) return;
 
         function sync() {

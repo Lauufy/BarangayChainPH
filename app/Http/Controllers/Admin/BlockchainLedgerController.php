@@ -32,26 +32,37 @@ class BlockchainLedgerController extends Controller
     {
         $stats = CacheVersion::remember('admin.blockchain-ledger', 'admin.blockchain-ledger.stats', 60, function (): array {
             $toDate = fn ($value) => $value ? Carbon::parse($value) : null;
-            $recorded = BlockchainRecord::whereNotNull('recorded_at')->count();
-            $revoked = BlockchainRecord::whereNotNull('revoked_at')->count();
-            $failedQuery = fn () => BlockchainRecord::whereRaw(BlockchainRecord::STATE_SQL.' = ?', ['failed']);
-            $waitingQuery = fn () => BlockchainRecord::whereRaw(BlockchainRecord::STATE_SQL.' in (?, ?)', ['pending', 'paused']);
+            $state = BlockchainRecord::STATE_SQL;
+            $aggregate = BlockchainRecord::query()
+                ->selectRaw('count(case when recorded_at is not null then 1 end) as recorded_count')
+                ->selectRaw('count(case when revoked_at is not null then 1 end) as revoked_count')
+                ->selectRaw("count(case when {$state} = ? then 1 end) as submitted_count", ['submitted'])
+                ->selectRaw("count(case when {$state} = ? then 1 end) as failed_count", ['failed'])
+                ->selectRaw("count(case when {$state} in (?, ?) then 1 end) as waiting_count", ['pending', 'paused'])
+                ->selectRaw('max(recorded_at) as recorded_latest')
+                ->selectRaw('max(revoked_at) as revoked_latest')
+                ->selectRaw("max(case when {$state} = ? then updated_at end) as submitted_latest", ['submitted'])
+                ->selectRaw("max(case when {$state} = ? then updated_at end) as failed_latest", ['failed'])
+                ->selectRaw("max(case when {$state} in (?, ?) then updated_at end) as waiting_latest", ['pending', 'paused'])
+                ->first();
 
-            $revokedLatest = $toDate(BlockchainRecord::max('revoked_at'));
+            $revokedLatest = $toDate($aggregate->revoked_latest);
             $confirmedLatest = collect([
-                $toDate(BlockchainRecord::max('recorded_at')),
+                $toDate($aggregate->recorded_latest),
                 $revokedLatest,
             ])->filter()->max();
 
             return [
-                'confirmed' => $recorded + $revoked,
-                'revoked' => $revoked,
-                'failed' => $failedQuery()->count(),
-                'waiting' => $waitingQuery()->count(),
+                'confirmed' => (int) $aggregate->recorded_count + (int) $aggregate->revoked_count,
+                'revoked' => (int) $aggregate->revoked_count,
+                'submitted' => (int) $aggregate->submitted_count,
+                'failed' => (int) $aggregate->failed_count,
+                'waiting' => (int) $aggregate->waiting_count,
                 'confirmedLatest' => $confirmedLatest,
                 'revokedLatest' => $revokedLatest,
-                'failedLatest' => $toDate($failedQuery()->max('updated_at')),
-                'waitingLatest' => $toDate($waitingQuery()->max('updated_at')),
+                'submittedLatest' => $toDate($aggregate->submitted_latest),
+                'failedLatest' => $toDate($aggregate->failed_latest),
+                'waitingLatest' => $toDate($aggregate->waiting_latest),
             ];
         });
 
@@ -71,15 +82,11 @@ class BlockchainLedgerController extends Controller
             ->paginate($perPage)
             ->appends($request->except('search'));
 
-        $confirmed = BlockchainRecord::whereNotNull('recorded_at')->count();
-        $revoked = BlockchainRecord::whereNotNull('revoked_at')->count();
-        $failed = BlockchainRecord::whereRaw(BlockchainRecord::STATE_SQL.' = ?', ['failed'])->count();
-
         return view('admin.blockchain-ledger.partials.table', [
             'records' => $records,
             'statuses' => self::STATUSES,
             'status' => $status,
-            'total' => $confirmed + $revoked + $failed,
+            'total' => BlockchainRecord::count(),
         ]);
     }
 }

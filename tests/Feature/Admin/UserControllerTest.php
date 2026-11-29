@@ -140,6 +140,34 @@ class UserControllerTest extends TestCase
             ->assertViewHas('paginator', fn ($paginator): bool => $paginator->getPageName() === 'citizen_page');
     }
 
+    public function test_employee_id_suggestion_starts_at_one_and_requires_add_permission(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $staff = User::factory()->create(['role' => 'staff', 'permissions' => ['users.view']]);
+        $expectedEmployeeId = 'BSLCNPH-'.now()->year.'-0001';
+
+        $this->actingAs($admin)->getJson(route('admin.users.employee-id-suggestion'))
+            ->assertOk()
+            ->assertExactJson(['employeeId' => $expectedEmployeeId]);
+
+        $this->actingAs($staff)->getJson(route('admin.users.employee-id-suggestion'))->assertForbidden();
+    }
+
+    public function test_employee_id_suggestion_follows_the_latest_employee_id(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $employee = User::factory()->create(['role' => 'staff']);
+        $employee->employeeProfile()->create([
+            'employee_id' => 'BSLCNPH-'.now()->year.'-0012',
+            'department' => 'Administration',
+            'position' => 'Clerk',
+        ]);
+
+        $this->actingAs($admin)->getJson(route('admin.users.employee-id-suggestion'))
+            ->assertOk()
+            ->assertExactJson(['employeeId' => 'BSLCNPH-'.now()->year.'-0013']);
+    }
+
     public function test_administrator_tab_and_status_filter_select_only_matching_rows(): void
     {
         $admin = User::factory()->create(['role' => 'admin', 'status' => 'active']);

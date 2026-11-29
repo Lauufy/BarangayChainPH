@@ -165,7 +165,7 @@ class PermitBlockchainDispatchTest extends TestCase
         Queue::assertNotPushed(RecordPermitOnBlockchain::class);
 
         $this->actingAs($admin)
-            ->get(route('admin.smart-contracts.index'))
+            ->get(route('admin.smart-contracts.sections.content'))
             ->assertOk()
             ->assertSee('Paused')
             ->assertViewHas('attention', fn (array $counts) => $counts['paused'] === 1);

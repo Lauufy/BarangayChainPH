@@ -20,23 +20,33 @@ class ServiceRequestController extends Controller
     // Requests that are not yet approved.
     public function applications(Request $request): View
     {
+        return view('citizen.applications.index');
+    }
+
+    public function applicationsSection(Request $request): View
+    {
         $applications = $this->ownedRequests($request)
             ->with('ticket')
             ->where('status', '!=', ServiceRequest::APPROVED)
             ->paginate(10);
 
-        return view('citizen.applications.index', compact('applications'));
+        return view('citizen.applications.partials.table', compact('applications'));
     }
 
     // Approved requests (the issued documents).
     public function documents(Request $request): View
+    {
+        return view('citizen.documents.index');
+    }
+
+    public function documentsSection(Request $request): View
     {
         $documents = $this->ownedRequests($request)
             ->with(['ticket', 'issuedDocuments.blockchainRecord'])
             ->where('status', ServiceRequest::APPROVED)
             ->paginate(10);
 
-        return view('citizen.documents.index', compact('documents'));
+        return view('citizen.documents.partials.table', compact('documents'));
     }
 
     public function showApplication(Request $request, ServiceRequest $serviceRequest): View

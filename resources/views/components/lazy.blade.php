@@ -7,6 +7,9 @@
     'cols' => 4,
     'scope' => null,
     'filterForm' => null,
+    'fallbackUrl' => null,
+    'statCount' => 4,
+    'statGrid' => 'grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-4',
 ])
 
 @php
@@ -26,8 +29,8 @@
     <div data-lazy-skeleton>
         @switch($skeleton)
             @case('stat')
-                <div class="grid grid-cols-1 min-[420px]:grid-cols-2 overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900 lg:grid-cols-4">
-                    @for ($card = 0; $card < 4; $card++)
+                <div class="grid {{ $statGrid }} overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+                    @for ($card = 0; $card < $statCount; $card++)
                         <x-skeleton.stat />
                     @endfor
                 </div>
@@ -50,7 +53,7 @@
     </div>
 
     <noscript>
-        <a href="{{ $url }}" class="inline-flex rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200">
+        <a href="{{ $fallbackUrl ?? $url }}" class="inline-flex rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200">
             Load section
         </a>
     </noscript>

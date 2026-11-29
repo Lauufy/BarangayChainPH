@@ -11,6 +11,7 @@ use App\Services\SupabaseStorage;
 use App\Support\CacheVersion;
 use App\Support\Phone;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -74,7 +75,6 @@ class UserController extends Controller
         $statuses = self::STATUSES;
         $statusVariants = self::STATUS_VARIANTS;
         $employmentTypes = self::EMPLOYMENT_TYPES;
-        $nextEmployeeId = $this->nextEmployeeId();
         $detailFields = [
             'status_label' => ['Account Status', null],
             'employee_id' => ['Employee ID', 'staff'],
@@ -111,9 +111,13 @@ class UserController extends Controller
             'statuses',
             'statusVariants',
             'employmentTypes',
-            'nextEmployeeId',
             'detailFields',
         ));
+    }
+
+    public function employeeIdSuggestion(): JsonResponse
+    {
+        return response()->json(['employeeId' => $this->nextEmployeeId()]);
     }
 
     public function sectionStats(): View

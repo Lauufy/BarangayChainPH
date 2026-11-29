@@ -39,8 +39,7 @@
         <x-admin.page-header title="Access Management" text="Manage employee and citizen accounts."
             :export-url="route('admin.exports.show', ['module' => 'users', 'format' => 'csv', 'users_tab' => $view, 'users_status' => $status])">
             @if (auth()->user()->hasPermission('users.add'))
-<button type="button" aria-haspopup="dialog" aria-controls="createUserModal"
-                onclick="const modal = document.getElementById('createUserModal'); modal.classList.remove('hidden'); modal.classList.add('flex')"
+<button type="button" aria-haspopup="dialog" aria-controls="createUserModal" data-open-create-user
                 class="inline-flex h-10 items-center gap-2 rounded-lg bg-(--blue-600) px-4 text-sm font-semibold text-(--white) hover:bg-(--blue-700) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--blue-500)">
                 <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                     <path d="M12 5v14M5 12h14" />

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\CitizenProfile;
+use App\Models\ContactMessage;
 use App\Models\ServiceRequest;
 use App\Models\User;
 use App\Services\SupabaseStorage;
@@ -89,6 +90,56 @@ class AdminTicketInboxTest extends TestCase
             ->assertDontSee('name="search"', false)
             ->assertDontSee('search=')
             ->assertSee('Next page', false);
+    }
+
+    public function test_inquiry_search_paginates_and_keeps_navigation_on_the_communications_page(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $inquiries = collect(range(1, 11))->map(fn (int $number): ContactMessage => ContactMessage::create([
+            'first_name' => 'Juan',
+            'last_name' => 'Dela Cruz',
+            'email' => 'juan@example.test',
+            'service' => 'Barangay Clearance',
+            'subject' => 'Needle inquiry '.$number,
+            'body' => 'Please provide more information.',
+            'status' => ContactMessage::NEW,
+            'updated_at' => now()->addSeconds($number),
+        ]));
+        ContactMessage::create([
+            'first_name' => 'Ana',
+            'last_name' => 'Santos',
+            'email' => 'ana@example.test',
+            'service' => 'Other',
+            'subject' => 'Unrelated inquiry',
+            'body' => 'This message should not match.',
+            'status' => ContactMessage::NEW,
+        ]);
+
+        $response = $this->actingAs($admin)->get(route('admin.contact-messages.sections.table', [
+            'communications_tab' => 'inquiries',
+            'search' => 'Needle',
+            'per_page' => 10,
+        ]));
+
+        $response->assertOk()
+            ->assertSee('Needle inquiry 1')
+            ->assertDontSee('Unrelated inquiry')
+            ->assertSee(route('admin.contact-messages.index', [
+                'communications_tab' => 'tickets',
+                'per_page' => 10,
+            ]))
+            ->assertSee(route('admin.contact-messages.show', $inquiries->first()))
+            ->assertViewHas('contactMessages', function ($paginator): bool {
+                $nextPageUrl = $paginator->nextPageUrl();
+                parse_str((string) parse_url($nextPageUrl, PHP_URL_QUERY), $query);
+
+                return parse_url($nextPageUrl, PHP_URL_PATH) === parse_url(route('admin.contact-messages.index'), PHP_URL_PATH)
+                    && $query['communications_page'] === '2'
+                    && $query['communications_tab'] === 'inquiries'
+                    && $query['search'] === 'Needle'
+                    && $query['per_page'] === '10'
+                    && $paginator->total() === 11;
+            });
     }
 
     public function test_ticket_participant_photo_redirects_to_a_temporary_supabase_url(): void
