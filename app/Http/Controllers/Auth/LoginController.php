@@ -120,15 +120,9 @@ class LoginController extends Controller
 
             $attemptsLeft = "You have {$left} ".Str::plural('attempt', $left).' left.';
 
-            // Account exists -> only the password is wrong.
-            if ($user) {
-                $this->failLogin(['password' => 'Incorrect password.'], $attemptsLeft);
-            }
-
-            // Account not found -> highlight both fields.
             $this->failLogin([
-                $field => $byPhone ? 'Incorrect mobile number.' : 'Incorrect email or employee ID.',
-                'password' => 'Incorrect password.',
+                $field => 'Invalid credentials.',
+                'password' => 'Invalid credentials.',
             ], $attemptsLeft);
         }
 

@@ -88,7 +88,7 @@
             @endif
             <button type="submit" aria-label="{{ $label }}" {{ $attributes->class($btn) }}>
                 {!! $svg !!}
-            <span class="tbl-action-label">{{ $label }}</span>
+                <span class="tbl-action-label">{{ $label }}</span>
             </button>
         </form>
     @elseif ($href)
@@ -103,6 +103,7 @@
         </button>
     @endif
 
+    {{-- w-max: width follows the text, never the tiny wrapper. tbl-tooltip: hook for the table CSS to keep it nowrap. --}}
     <span aria-hidden="true"
-        class="pointer-events-none absolute -top-8 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded bg-slate-900 px-2 py-1 text-xs font-medium text-white opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100 dark:bg-slate-100 dark:text-slate-900">{{ $label }}</span>
+        class="tbl-tooltip pointer-events-none absolute -top-8 left-1/2 z-10 w-max -translate-x-1/2 whitespace-nowrap rounded bg-slate-900 px-2 py-1 text-xs font-medium text-white opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100 dark:bg-slate-100 dark:text-slate-900">{{ $label }}</span>
 </div>

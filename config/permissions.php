@@ -25,7 +25,6 @@ return [
             'permits.approve' => 'Approve',
             'permits.reject' => 'Reject',
             'permits.resubmission' => 'Request resubmission',
-            'permits.update' => 'Update',
             'permits.print' => 'Print',
             'permits.reissue' => 'Reissue',
             'permits.print-limit' => 'Change permit print limit',

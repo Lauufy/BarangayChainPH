@@ -13,7 +13,6 @@ use App\Http\Controllers\Admin\ProfileController as AdminProfileController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\SmartContractController;
 use App\Http\Controllers\Admin\TicketInboxController;
-use App\Http\Controllers\Admin\UpdatePermitController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Citizen\ServiceRequestController;
@@ -109,8 +108,6 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
 
                 Route::post('/permits/{serviceRequest}/print', [ServiceRequestController::class, 'printApplication'])
                     ->middleware('permission:permits.print')->name('permits.print');
-                Route::patch('/permits/{serviceRequest}', UpdatePermitController::class)
-                    ->middleware('permission:permits.update')->name('permits.update');
 
                 // List permit requests.
                 Route::get('/permits', 'index')->name('permits.index');

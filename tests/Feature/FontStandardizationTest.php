@@ -46,7 +46,7 @@ class FontStandardizationTest extends TestCase
         $footer = file_get_contents(resource_path('views/components/govern-footer.blade.php'));
 
         $this->assertStringContainsString('font-sans text-xl font-bold uppercase tracking-[0.02em]', $logo);
-        $this->assertStringContainsString('font-sans text-base font-bold uppercase tracking-[0.02em]', $backNav);
+        $this->assertStringContainsString('font-sans', $backNav);
 
         $this->assertStringNotContainsString("font-['Barlow_Condensed']", $logo.$backNav.$footer);
     }

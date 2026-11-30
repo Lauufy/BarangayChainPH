@@ -74,7 +74,14 @@
             min-width: 0;
         }
 
-        /* Narrow table: wrap text and scale down everything inside (text, avatars, badges, buttons, spacing) */
+        /*
+         * Narrow table: wrap text and scale down everything inside
+         * (text, avatars, badges, buttons, spacing).
+         *
+         * Overlays (.tbl-tooltip) and anything absolutely positioned are excluded from
+         * the blanket wrap rule: their width is not driven by the cell, so forcing
+         * wrap/min-width:0 collapses them to ~1 character per line.
+         */
         @container table-region (min-width: 40rem) and (max-width: 63.99rem) {
             .tbl-cards table {
                 zoom: .9;
@@ -87,7 +94,7 @@
                 padding-inline: .625rem !important;
             }
 
-            .tbl-cards td * {
+            .tbl-cards td *:not(.tbl-tooltip, .absolute) {
                 min-width: 0;
                 white-space: normal;
             }
@@ -101,8 +108,9 @@
                 overflow-wrap: anywhere;
             }
 
+            /* Never wrap: headers, links, buttons, and floating tooltips */
             .tbl-cards th,
-            .tbl-cards td :where(a, button) {
+            .tbl-cards td :where(a, button, .tbl-tooltip) {
                 white-space: nowrap !important;
                 overflow-wrap: normal;
             }

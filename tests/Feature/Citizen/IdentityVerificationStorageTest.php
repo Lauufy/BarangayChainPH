@@ -162,7 +162,6 @@ class IdentityVerificationStorageTest extends TestCase
 
             $this->assertSame(IdentityVerification::VERIFIED, DB::table('identity_verifications')->where('id', 17)->value('status'));
             $this->assertTrue(Schema::hasColumn('identity_verifications', 'revision_history'));
-            $this->assertTrue(Schema::hasTable('permit_edit_history'));
             $this->assertNull(DB::table('identity_verifications')->where('id', 17)->value('revision_history'));
         } finally {
             DB::setDefaultConnection($defaultConnection);

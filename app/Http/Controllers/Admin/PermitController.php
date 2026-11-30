@@ -374,7 +374,7 @@ class PermitController extends Controller
             return true;
         }
 
-        foreach (['permits.approve', 'permits.reject', 'permits.resubmission', 'permits.update'] as $permission) {
+        foreach (['permits.approve', 'permits.reject', 'permits.resubmission'] as $permission) {
             if ($user->hasPermission($permission)) {
                 return true;
             }

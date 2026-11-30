@@ -283,6 +283,23 @@
                                 {{ \Carbon\Carbon::parse($revision['resubmitted_at'])->format('M j, Y g:i A') }}
                             @endif
                         </p>
+
+                        @if (filled($revision['previous_files'] ?? []))
+                            <p class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                                @foreach ($revision['previous_files'] as $item => $path)
+                                    @if (isset(\App\Models\IdentityVerification::EVIDENCE[$item]))
+                                        <a href="{{ route('admin.identity-verification.previous-evidence', [
+                                            'verification' => $verification,
+                                            'revision' => $index,
+                                            'item' => $item,
+                                        ]) }}"
+                                            class="font-medium underline underline-offset-2">
+                                            Earlier {{ \App\Models\IdentityVerification::EVIDENCE[$item] }}
+                                        </a>
+                                    @endif
+                                @endforeach
+                            </p>
+                        @endif
                     </section>
                 @endforeach
 

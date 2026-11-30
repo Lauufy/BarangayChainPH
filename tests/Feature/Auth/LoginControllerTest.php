@@ -133,6 +133,7 @@ class LoginControllerTest extends TestCase
         ])
             ->assertSessionHasErrors([
                 'identifier' => 'Invalid credentials.',
+                'password' => 'Invalid credentials.',
             ]);
 
         $this->assertGuest();
@@ -153,6 +154,7 @@ class LoginControllerTest extends TestCase
             'password' => 'WrongPass123!',
         ])
             ->assertSessionHasErrors([
+                'identifier' => 'Invalid credentials.',
                 'password' => 'Invalid credentials.',
             ]);
 
