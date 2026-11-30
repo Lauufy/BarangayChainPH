@@ -1,93 +1,79 @@
-{{--
-    Reusable stepper: resources/views/components/stepper.blade.php
+@props(['steps' => [], 'current' => 1, 'id' => 'stepper', 'title' => 'Setup', 'states' => []])
 
-    Use it anywhere:
-        <x-stepper id="setup-stepper" title="Verification Setup" :steps="['Personal Details', 'ID Upload', 'Face Scan', 'Review']" :current="1" />
-
-    Change the step from JavaScript (the pills fill, badges, counter, and labels update):
-        Stepper.set('setup-stepper', 3);                  // by id
-        Stepper.set(element, 2);                          // or by element
-
-    Change the title from JavaScript:
-        Stepper.title('setup-stepper', 'Create account');
-
-    Listen for changes:
-        document.getElementById('setup-stepper').addEventListener('stepper:change', (e) => e.detail.step);
-
-    Colors follow the theme (light / dark). Active/completed: light = blue-900, dark = celadon-500.
---}}
-@props(['steps' => [], 'current' => 1, 'id' => 'stepper', 'title' => 'Setup'])
-
-@php
-    $total = max(count($steps), 1);
-    $current = max(1, min($total, (int) $current));
-@endphp
-
-<div id="{{ $id }}" data-stepper data-current="{{ $current }}" data-total="{{ $total }}"
+<div id="{{ $id }}" data-stepper data-current="{{ min(max((int) $current, 1), max(count($steps), 1)) }}"
     {{ $attributes->class('w-full') }}>
 
     {{-- Header: uppercase title left, "Step X of N" right --}}
     <div class="flex items-center justify-between gap-4">
         <h3 data-stepper-title
-            class="text-xs font-semibold uppercase tracking-[0.08em] text-(--gray-500) dark:text-(--gray-400) sm:text-[13px]">
+            class="text-[11px] font-semibold uppercase tracking-[0.08em] text-(--gray-500) dark:text-(--gray-400) sm:text-[13px]">
             {{ $title }}
         </h3>
         <span class="shrink-0 text-xs font-medium tabular-nums text-(--gray-600) dark:text-(--gray-400) sm:text-sm">
-            Step <span data-stepper-current>{{ $current }}</span> of {{ $total }}
+            Step <span data-stepper-current>{{ min(max((int) $current, 1), max(count($steps), 1)) }}</span> of {{ max(count($steps), 1) }}
         </span>
     </div>
 
-    {{-- Segmented progress: one bar per step --}}
-    <div class="mt-3.5 flex w-full gap-1.5 sm:gap-3"
-        role="progressbar" aria-label="Progress" aria-valuemin="1" aria-valuemax="{{ $total }}" aria-valuenow="{{ $current }}">
-        @foreach ($steps as $label)
-            @php $n = $loop->iteration; @endphp
-            <span data-seg="{{ $n }}" data-state="{{ $n <= $current ? 'filled' : 'empty' }}"
-                class="h-1 flex-1 rounded-full transition-colors duration-300 motion-reduce:transition-none
-                    bg-(--gray-200) dark:bg-(--gray-800)
-                    data-[state=filled]:bg-(--blue-900)
-                    dark:data-[state=filled]:bg-(--celadon-500)"></span>
-        @endforeach
-    </div>
+    <ol aria-label="Progress" class="mt-4 flex items-start sm:mt-5">
+        @foreach ($steps as $step)
+            <li data-step="{{ $loop->iteration }}"
+                data-state="{{ $states[$loop->iteration] ?? ($loop->iteration < (int) $current ? 'done' : ($loop->iteration === (int) $current ? 'current' : 'upcoming')) }}"
+                @if ($loop->iteration === (int) $current) aria-current="step" @endif
+                class="group relative flex min-w-0 flex-1 flex-col items-center text-center">
 
-    {{-- Step badges (hidden on mobile) + labels --}}
-    <ol class="mt-3.5 grid gap-1.5 sm:gap-2" style="grid-template-columns: repeat({{ $total }}, minmax(0, 1fr))">
-        @foreach ($steps as $label)
-            @php
-                $n = $loop->iteration;
-                $state = $n < $current ? 'done' : ($n === $current ? 'now' : 'next');
-            @endphp
+                {{-- Connector to the next step: filled once this step is finished --}}
+                @unless ($loop->last)
+                    <span data-stepper-line aria-hidden="true"
+                        class="absolute left-1/2 top-3 z-0 h-0.5 w-full transition-colors duration-300 motion-reduce:transition-none sm:top-4
+                            bg-(--gray-200) dark:bg-(--gray-700)
+                            group-data-[state=done]:bg-green-500
+                            group-data-[state=error]:bg-red-500
+                            group-data-[state=cancelled]:bg-slate-300 dark:group-data-[state=cancelled]:bg-slate-600"></span>
+                @endunless
 
-            <li data-step="{{ $n }}" data-state="{{ $state }}" @if ($state === 'now') aria-current="step" @endif
-                class="group flex min-w-0 items-center justify-center gap-2.5 transition-colors duration-300 motion-reduce:transition-none sm:justify-start">
+                {{-- Circle --}}
                 <span data-stepper-badge
-                    class="hidden h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold tabular-nums transition-colors duration-300 motion-reduce:transition-none sm:flex
-                        border-(--gray-200) bg-(--white) text-(--gray-400)
-                        dark:border-(--gray-700) dark:bg-(--gray-900) dark:text-(--gray-500)
-                        group-data-[state=now]:border-(--blue-900) group-data-[state=now]:bg-(--blue-900) group-data-[state=now]:text-(--white)
-                        group-data-[state=done]:border-[color-mix(in_srgb,var(--blue-900)_35%,transparent)] group-data-[state=done]:bg-[color-mix(in_srgb,var(--blue-900)_10%,transparent)] group-data-[state=done]:text-(--blue-900)
-                        dark:group-data-[state=now]:border-(--celadon-500) dark:group-data-[state=now]:bg-(--celadon-500) dark:group-data-[state=now]:text-(--gray-950)
-                        dark:group-data-[state=done]:border-[color-mix(in_srgb,var(--celadon-500)_35%,transparent)] dark:group-data-[state=done]:bg-[color-mix(in_srgb,var(--celadon-500)_12%,transparent)] dark:group-data-[state=done]:text-(--celadon-400)">
-                    @if ($state === 'done')
-                        <svg data-stepper-check class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M3.5 8.5 6.5 11.5 12.5 4.5" />
-                        </svg>
-                        <span data-stepper-num class="hidden">{{ $n }}</span>
-                    @else
-                        <svg data-stepper-check class="hidden h-3.5 w-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M3.5 8.5 6.5 11.5 12.5 4.5" />
-                        </svg>
-                        <span data-stepper-num>{{ $n }}</span>
-                    @endif
+                    class="relative z-10 flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold transition-colors duration-300 motion-reduce:transition-none sm:h-8 sm:w-8 sm:text-sm
+                        border-2 border-(--gray-300) bg-(--white) text-(--gray-400)
+                        dark:border-(--gray-600) dark:bg-(--gray-800)
+                        group-data-[state=done]:border-transparent group-data-[state=done]:bg-green-500 group-data-[state=done]:text-white
+                        group-data-[state=current]:border-transparent group-data-[state=current]:bg-blue-600 group-data-[state=current]:text-white group-data-[state=current]:ring-2 group-data-[state=current]:ring-blue-200 sm:group-data-[state=current]:ring-4 dark:group-data-[state=current]:ring-blue-900
+                        group-data-[state=warning]:border-transparent group-data-[state=warning]:bg-amber-500 group-data-[state=warning]:text-white group-data-[state=warning]:ring-2 group-data-[state=warning]:ring-amber-200 sm:group-data-[state=warning]:ring-4 dark:group-data-[state=warning]:ring-amber-900
+                        group-data-[state=error]:border-transparent group-data-[state=error]:bg-red-500 group-data-[state=error]:text-white
+                        group-data-[state=cancelled]:border-transparent group-data-[state=cancelled]:bg-slate-400 group-data-[state=cancelled]:text-white">
+
+                    {{-- Check (done) --}}
+                    <svg class="hidden h-3 w-3 group-data-[state=done]:block sm:h-4 sm:w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"
+                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7" /></svg>
+
+                    {{-- X (error / cancelled) --}}
+                    <svg class="hidden h-3 w-3 group-data-[state=error]:block group-data-[state=cancelled]:block sm:h-4 sm:w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"
+                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+
+                    {{-- ! (warning) --}}
+                    <svg class="hidden h-3 w-3 group-data-[state=warning]:block sm:h-4 sm:w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"
+                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6v8M12 18h.01" /></svg>
+
+                    {{-- Pulsing dot (current) --}}
+                    <span class="absolute hidden h-full w-full animate-ping rounded-full bg-blue-400 opacity-40 group-data-[state=current]:inline-flex motion-reduce:animate-none" aria-hidden="true"></span>
+                    <span class="relative hidden h-1.5 w-1.5 rounded-full bg-white group-data-[state=current]:block sm:h-2.5 sm:w-2.5"></span>
+
+                    {{-- Number (upcoming) --}}
+                    <span data-stepper-num class="tabular-nums group-data-[state=done]:hidden group-data-[state=current]:hidden group-data-[state=warning]:hidden group-data-[state=error]:hidden group-data-[state=cancelled]:hidden">{{ $loop->iteration }}</span>
                 </span>
 
-                <span
-                    class="truncate text-center text-xs font-medium transition-colors duration-300 motion-reduce:transition-none sm:text-left sm:text-sm
-                        text-(--gray-400) dark:text-(--gray-500)
-                        group-data-[state=now]:font-semibold group-data-[state=now]:text-(--gray-900) dark:group-data-[state=now]:text-(--white)
-                        group-data-[state=done]:text-(--gray-700) dark:group-data-[state=done]:text-(--gray-300)">
-                    {{ $label }}
-                </span>
+                {{-- Text --}}
+                <p class="mt-2 px-0.5 text-[10px] font-semibold leading-tight transition-colors duration-300 motion-reduce:transition-none sm:text-xs md:text-sm
+                    text-(--gray-500) dark:text-(--gray-400)
+                    group-data-[state=done]:text-(--gray-900) dark:group-data-[state=done]:text-(--gray-50)
+                    group-data-[state=current]:text-(--gray-900) dark:group-data-[state=current]:text-(--gray-50)
+                    group-data-[state=warning]:text-amber-700 dark:group-data-[state=warning]:text-amber-400
+                    group-data-[state=error]:text-red-700 dark:group-data-[state=error]:text-red-400">
+                    {{ data_get($step, 'label', $step) }}
+                </p>
+                @if (data_get($step, 'hint'))
+                    <p class="hidden text-[10px] text-(--gray-500) sm:block md:text-xs dark:text-(--gray-400)">{{ data_get($step, 'hint') }}</p>
+                @endif
             </li>
         @endforeach
     </ol>
@@ -96,9 +82,13 @@
 @once
     <script @if (app()->bound('csp-nonce')) nonce="{{ app('csp-nonce') }}" @endif>
         window.Stepper = {
-            // Go to a step (1 = first). Steps before it become "done", current is "now", rest "next".
-            set(target, step) {
-                const el = typeof target === 'string' ? document.getElementById(target) : target;
+            find(target) {
+                return typeof target === 'string' ? document.getElementById(target) : target;
+            },
+
+            // Go to a step (1 = first). Before = done, this = current, after = upcoming. Clears overrides.
+            set(target, step, silent = false) {
+                const el = this.find(target);
                 if (!el) return;
 
                 const items = [...el.querySelectorAll('[data-step]')];
@@ -106,40 +96,49 @@
 
                 items.forEach((item, i) => {
                     const n = i + 1;
-                    const isDone = n < step;
-                    item.dataset.state = isDone ? 'done' : n === step ? 'now' : 'next';
-
-                    if (n === step) item.setAttribute('aria-current', 'step');
-                    else item.removeAttribute('aria-current');
-
-                    const check = item.querySelector('[data-stepper-check]');
-                    const num = item.querySelector('[data-stepper-num]');
-                    if (check && num) {
-                        check.classList.toggle('hidden', !isDone);
-                        num.classList.toggle('hidden', isDone);
-                    }
-                });
-
-                el.querySelectorAll('[data-seg]').forEach((seg, i) => {
-                    seg.dataset.state = i + 1 <= step ? 'filled' : 'empty';
+                    item.dataset.state = n < step ? 'done' : n === step ? 'current' : 'upcoming';
+                    this.sync(item);
                 });
 
                 const counter = el.querySelector('[data-stepper-current]');
                 if (counter) counter.textContent = step;
 
-                const bar = el.querySelector('[role="progressbar"]');
-                if (bar) bar.setAttribute('aria-valuenow', step);
-
                 el.dataset.current = step;
-                el.dispatchEvent(new CustomEvent('stepper:change', { detail: { step } }));
+                if (!silent) el.dispatchEvent(new CustomEvent('stepper:change', { detail: { step } }));
+            },
+
+            // Override one step: Stepper.state('setup-stepper', 3, 'error')
+            // States: done | current | warning | error | cancelled | upcoming
+            state(target, n, state) {
+                const el = this.find(target);
+                const item = el?.querySelector(`[data-step="${n}"]`);
+                if (!item) return;
+                item.dataset.state = state;
+                this.sync(item);
+            },
+
+            // aria-current follows the active step (current or warning)
+            sync(item) {
+                if (['current', 'warning'].includes(item.dataset.state)) item.setAttribute('aria-current', 'step');
+                else item.removeAttribute('aria-current');
             },
 
             // Change the title text: Stepper.title('setup-stepper', 'Create account')
             title(target, text) {
-                const el = typeof target === 'string' ? document.getElementById(target) : target;
-                const heading = el?.querySelector('[data-stepper-title]');
+                const heading = this.find(target)?.querySelector('[data-stepper-title]');
                 if (heading) heading.textContent = text;
             },
         };
+
+        // Normalize server-rendered steppers (clamps an out-of-range :current) without wiping :states
+        document.addEventListener('DOMContentLoaded', () => {
+            document.querySelectorAll('[data-stepper]').forEach((el) => {
+                const overrides = [...el.querySelectorAll('[data-step]')].map((item) => item.dataset.state);
+                Stepper.set(el, el.dataset.current, true);
+                overrides.forEach((state, i) => {
+                    if (['warning', 'error', 'cancelled'].includes(state)) Stepper.state(el, i + 1, state);
+                });
+            });
+        });
     </script>
 @endonce

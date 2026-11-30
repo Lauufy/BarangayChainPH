@@ -5,13 +5,15 @@
 @section('content')
     @php
         // Shared look (theme tokens follow the light / dark toggle)
-        $card = 'rounded-lg border border-(--gray-200) bg-(--white) shadow-sm dark:border-(--gray-700) dark:bg-(--gray-800)';
+        $card =
+            'rounded-lg border border-(--gray-200) bg-(--white) shadow-sm dark:border-(--gray-700) dark:bg-(--gray-800)';
         $line = 'border-(--gray-100) dark:border-(--gray-700)';
         $title = 'text-(--gray-900) dark:text-(--gray-50)';
         $muted = 'text-(--gray-500) dark:text-(--gray-400)';
         $legend = "$line $title w-full border-b pb-2 text-lg font-semibold";
         $primary = 'bg-[#17325c] text-white hover:bg-[#10244a] dark:bg-(--blue-600) dark:hover:bg-(--blue-700)';
-        $outline = 'border border-(--gray-300) text-(--gray-700) hover:bg-(--gray-50) dark:border-(--gray-600) dark:text-(--gray-200) dark:hover:bg-(--gray-700)';
+        $outline =
+            'border border-(--gray-300) text-(--gray-700) hover:bg-(--gray-50) dark:border-(--gray-600) dark:text-(--gray-200) dark:hover:bg-(--gray-700)';
 
         // Security and photo validation errors are shown beside their own controls.
         $pageErrors = collect($errors->getMessages())
@@ -30,17 +32,12 @@
     <div class="space-y-6">
 
         @unless ($verified)
-            <x-partials.citizen-notice type="amber" title="Profile editing is locked">
+            <x-partials.citizen-notice type="amber" title="Profile editing is locked" :button-text="$status === 'pending' ? 'View status' : 'Verify account'" :url="route('citizen.identity-verification')">
                 @if ($status === 'pending')
                     Your identity application is being reviewed. Editing opens once it is approved.
                 @else
                     Profile editing is available only after your identity verification is approved.
                 @endif
-
-                <a href="{{ route('citizen.identity-verification') }}"
-                    class="{{ $primary }} mt-3 block w-fit rounded-md px-5 py-2.5 text-sm font-semibold">
-                    {{ $status === 'pending' ? 'View status' : 'Verify account' }}
-                </a>
             </x-partials.citizen-notice>
         @endunless
 
@@ -55,10 +52,8 @@
             </div>
         @endif
 
-        <x-profile.hero :user="$user" :photo-path="$profile?->photo_path"
-            :photo-url="route('citizen.profile.photo.show')" :photo-action="route('citizen.profile.photo')"
-            :photo-version="$profile?->updated_at?->timestamp" :photo-enabled="$verified"
-            :edit-enabled="$verified" :editing="$editing" :verified="$verified" />
+        <x-profile.hero :user="$user" :photo-path="$profile?->photo_path" :photo-url="route('citizen.profile.photo.show')" :photo-action="route('citizen.profile.photo')" :photo-version="$profile?->updated_at?->timestamp"
+            :photo-enabled="$verified" :edit-enabled="$verified" :editing="$editing" :verified="$verified" />
 
         {{-- Only fields marked data-editable unlock when Edit is clicked --}}
         <form id="profile-form" method="POST" action="{{ route('citizen.profile.update') }}"
@@ -78,34 +73,31 @@
                     </p>
 
                     <div class="mt-4 grid gap-4 sm:grid-cols-3">
-                        <x-form.input light placeholder=" " name="date_of_birth" label="Date of birth"
-                            :value="$profile?->date_of_birth?->format('M j, Y') ?: 'Not added'" :use-old="false"
-                            disabled />
+                        <x-form.input light placeholder=" " name="date_of_birth" label="Date of birth" :value="$profile?->date_of_birth?->format('M j, Y') ?: 'Not added'"
+                            :use-old="false" disabled />
 
-                        <x-form.input light placeholder=" " name="gender" label="Gender"
-                            :value="$profile?->gender ?: 'Not added'" :use-old="false" disabled />
+                        <x-form.input light placeholder=" " name="gender" label="Gender" :value="$profile?->gender ?: 'Not added'"
+                            :use-old="false" disabled />
 
-                        <x-form.input light placeholder=" " name="place_of_birth" label="Place of birth"
-                            :value="$profile?->place_of_birth ?: 'Not added'" :use-old="false" disabled />
+                        <x-form.input light placeholder=" " name="place_of_birth" label="Place of birth" :value="$profile?->place_of_birth ?: 'Not added'"
+                            :use-old="false" disabled />
                     </div>
                 </div>
 
                 <div class="mt-5 grid gap-4 sm:grid-cols-2">
                     {{-- Name and age are always locked --}}
-                    <x-form.input light placeholder=" " name="full_name" label="Full name" :value="$user->name"
-                        disabled />
+                    <x-form.input light placeholder=" " name="full_name" label="Full name" :value="$user->name" disabled />
                     <x-form.input light placeholder=" " name="age" label="Age" :value="$profile?->age()" disabled />
 
                     <x-form.input light name="civil_status" label="Civil status" type="select" placeholder="Select"
-                        :options="$civilStatuses" :value="$profile?->civil_status" data-editable
-                        :disabled="!$editing" />
+                        :options="$civilStatuses" :value="$profile?->civil_status" data-editable :disabled="!$editing" />
 
-                    <x-form.input light placeholder=" " name="religion" label="Religion" :value="$profile?->religion"
+                    <x-form.input light placeholder=" " name="religion" label="Religion" :value="$profile?->religion" data-editable
+                        :disabled="!$editing" />
+                    <x-form.input light placeholder=" " name="occupation" label="Occupation" :value="$profile?->occupation"
                         data-editable :disabled="!$editing" />
-                    <x-form.input light placeholder=" " name="occupation" label="Occupation"
-                        :value="$profile?->occupation" data-editable :disabled="!$editing" />
-                    <x-form.input light placeholder=" " name="nationality" label="Nationality"
-                        :value="$profile?->nationality" data-editable :disabled="!$editing" />
+                    <x-form.input light placeholder=" " name="nationality" label="Nationality" :value="$profile?->nationality"
+                        data-editable :disabled="!$editing" />
                 </div>
             </fieldset>
 
@@ -115,16 +107,16 @@
                 <div class="mt-4 grid gap-4 sm:grid-cols-2">
                     <x-form.input light placeholder=" " name="phone" label="Phone number" type="tel"
                         :value="$user->phone" data-editable :disabled="!$editing" />
-                    <x-form.input light placeholder=" " name="house_number" label="House number"
-                        :value="$profile?->house_number" data-editable :disabled="!$editing" />
-                    <x-form.input light placeholder=" " name="barangay" label="Barangay" :value="$profile?->barangay"
+                    <x-form.input light placeholder=" " name="house_number" label="House number" :value="$profile?->house_number"
                         data-editable :disabled="!$editing" />
+                    <x-form.input light placeholder=" " name="barangay" label="Barangay" :value="$profile?->barangay" data-editable
+                        :disabled="!$editing" />
                     <x-form.input light placeholder=" " name="city_municipality" label="City / Municipality"
                         :value="$profile?->city_municipality" data-editable :disabled="!$editing" />
-                    <x-form.input light placeholder=" " name="province" label="Province" :value="$profile?->province"
-                        data-editable :disabled="!$editing" />
-                    <x-form.input light placeholder=" " name="zip_code" label="ZIP code" :value="$profile?->zip_code"
-                        data-editable :disabled="!$editing" />
+                    <x-form.input light placeholder=" " name="province" label="Province" :value="$profile?->province" data-editable
+                        :disabled="!$editing" />
+                    <x-form.input light placeholder=" " name="zip_code" label="ZIP code" :value="$profile?->zip_code" data-editable
+                        :disabled="!$editing" />
                 </div>
             </fieldset>
 
@@ -144,9 +136,7 @@
             @endif
         </form>
 
-        <x-profile.security :password-action="route('citizen.profile.password')"
-            :two-factor-action="route('citizen.profile.two-factor')" :two-factor-enabled="$user->two_factor_enabled"
-            :password-modal-open="old('_form') === 'password' && $errors->any()"
+        <x-profile.security :password-action="route('citizen.profile.password')" :two-factor-action="route('citizen.profile.two-factor')" :two-factor-enabled="$user->two_factor_enabled" :password-modal-open="old('_form') === 'password' && $errors->any()"
             :two-factor-modal-open="old('_form') === 'two_factor' && $errors->any()" />
     </div>
 

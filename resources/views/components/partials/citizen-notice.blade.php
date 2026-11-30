@@ -1,4 +1,9 @@
-@props(['type' => 'blue', 'title'])
+@props([
+    'type' => 'blue',
+    'title',
+    'buttonText' => 'Submit a help request',
+    'url' => null,
+])
 
 @php
     $colors = [
@@ -7,9 +12,28 @@
         'red' => 'border-red-200 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/50 dark:text-red-100',
         'green' => 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-100',
     ];
+
+    $buttons = [
+        'blue' => 'bg-blue-600 hover:bg-blue-700 text-white',
+        'amber' => 'bg-amber-600 hover:bg-amber-700 text-white',
+        'red' => 'bg-red-600 hover:bg-red-700 text-white',
+        'green' => 'bg-emerald-600 hover:bg-emerald-700 text-white',
+    ];
 @endphp
 
-<section {{ $attributes->class(['rounded-md border p-4 sm:p-5', $colors[$type]]) }}>
-    <h2 class="font-semibold">{{ $title }}</h2>
-    <div class="mt-1 text-sm leading-6">{{ $slot }}</div>
+<section {{ $attributes->class(['rounded-md border px-3 py-3 text-center mt-3 sm:px-5 sm:py-4 lg:py-5', $colors[$type] ?? $colors['blue']]) }}>
+    <h2 class="text-sm font-bold leading-tight sm:text-base lg:text-lg">{{ $title }}</h2>
+
+    <p class="mx-auto mt-0.5 max-w-xl text-xs leading-4 sm:text-sm sm:leading-5">
+        {{ $slot }}
+    </p>
+
+    @if ($url)
+        <div class="mt-2.5 flex justify-center sm:mt-3">
+            <a href="{{ $url }}"
+               class="inline-flex w-full items-center justify-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition sm:w-auto sm:px-5 sm:py-2 sm:text-sm {{ $buttons[$type] ?? $buttons['blue'] }}">
+                {{ $buttonText }}
+            </a>
+        </div>
+    @endif
 </section>

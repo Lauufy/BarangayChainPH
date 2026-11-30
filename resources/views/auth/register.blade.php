@@ -23,7 +23,7 @@
         <x-feedbacks.form-errors />
 
         {{-- Registration form --}}
-        <form action="{{ route('register.store') }}" method="POST" class="space-y-4" data-validate>
+        <form action="{{ route('register.store') }}" method="POST" class="space-y-4" data-validate data-register-form>
             @csrf
 
             {{-- Sign up with an email or with a mobile number --}}
@@ -65,24 +65,88 @@
             </div>
 
             {{-- Terms --}}
-            <x-form.checkbox light name="terms" required>
-                I agree to the
-                <a href="{{ route('terms') }}" target="_blank" rel="noopener"
-                    class="text-(--blue-700) hover:text-(--blue-800) dark:text-(--blue-300) dark:hover:text-(--blue-200) font-semibold transition">
-                    Terms of Service
-                </a>
-                and
-                <a href="{{ route('privacy') }}" target="_blank" rel="noopener"
-                    class="text-(--green-600) hover:text-(--green-700) dark:text-(--green-300) dark:hover:text-(--green-200) font-semibold transition">
-                    Privacy Policy
-                </a>.
-            </x-form.checkbox>
+            <div>
+                <div class="flex items-start gap-2.5">
+                    <span class="relative mt-0.5 flex h-4 w-4 shrink-0">
+                        <input id="terms" type="checkbox" name="terms" value="1" @checked(old('terms')) required
+                            @error('terms') aria-invalid="true" aria-describedby="terms-error" @enderror
+                            class="peer h-4 w-4 cursor-pointer appearance-none rounded-sm border border-(--gray-700) bg-(--white) transition checked:border-(--green-600) checked:bg-(--green-600) focus:outline-none focus-visible:ring-2 focus-visible:ring-(--green-400) dark:border-(--gray-400) dark:bg-(--gray-800) dark:checked:border-(--green-600) dark:checked:bg-(--green-600)">
+                        <svg class="pointer-events-none absolute inset-0 m-auto h-3 w-3 text-(--white) opacity-0 transition peer-checked:opacity-100"
+                            viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3.5 8.5l3 3 6-6.5" />
+                        </svg>
+                    </span>
+
+                    <div class="text-sm leading-5 text-(--gray-800) dark:text-(--gray-200)">
+                        <label for="terms" class="cursor-pointer">I agree to the</label>
+                        <button type="button" data-modal-open="registration-terms-modal" aria-haspopup="dialog"
+                            aria-controls="registration-terms-modal"
+                            class="cursor-pointer font-semibold text-(--blue-700) transition hover:text-(--blue-800) hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--blue-500) dark:text-(--blue-300) dark:hover:text-(--blue-200)">
+                            Terms of Service
+                        </button>
+                        and
+                        <button type="button" data-modal-open="registration-privacy-modal" aria-haspopup="dialog"
+                            aria-controls="registration-privacy-modal"
+                            class="cursor-pointer font-semibold text-(--green-600) transition hover:text-(--green-700) hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--green-500) dark:text-(--green-300) dark:hover:text-(--green-200)">
+                            Privacy Policy
+                        </button>.
+                    </div>
+                </div>
+
+                @error('terms')
+                    <p id="terms-error" class="text-(--red-600) dark:text-(--red-500) mt-2 text-xs font-medium">
+                        {{ $message }}
+                    </p>
+                @enderror
+            </div>
 
             {{-- Submit --}}
-            <x-form.button type="submit" color="blue" class="w-full" loading-text="Signing up...">
+            <x-form.button type="submit" color="blue" class="w-full" loading-text="Signing up..." disabled>
                 CREATE ACCOUNT
             </x-form.button>
         </form>
+
+        <x-admin.modal id="registration-terms-modal" title="Terms of Service" size="max-w-4xl">
+            <div class="px-5 py-5 sm:px-6">
+                @include('legal.partials.terms-content')
+            </div>
+        </x-admin.modal>
+
+        <x-admin.modal id="registration-privacy-modal" title="Privacy Policy" size="max-w-4xl">
+            <div class="px-5 py-5 sm:px-6">
+                @include('legal.partials.privacy-content')
+            </div>
+        </x-admin.modal>
+
+        <script>
+            (() => {
+                const form = document.querySelector('[data-register-form]');
+                const submitButton = form?.querySelector('button[type="submit"]');
+                if (!form || !submitButton) return;
+
+                const requiredFieldsAreFilled = () => {
+                    const fields = [...form.querySelectorAll('input[required], select[required], textarea[required]')]
+                        .filter(field => !field.disabled && !field.closest('[hidden]'));
+
+                    return fields.length > 0 && fields.every(field =>
+                        field.type === 'checkbox' ? field.checked : field.value.trim() !== ''
+                    );
+                };
+
+                const syncSubmitButton = () => {
+                    submitButton.disabled = !requiredFieldsAreFilled();
+                };
+
+                form.addEventListener('input', syncSubmitButton);
+                form.addEventListener('change', syncSubmitButton);
+                document.addEventListener('click', event => {
+                    if (event.target.closest('[data-contact-tabs] [data-tab]')) syncSubmitButton();
+                });
+                document.addEventListener('DOMContentLoaded', syncSubmitButton, { once: true });
+
+                syncSubmitButton();
+            })();
+        </script>
 
         {{-- Login link --}}
         <p class="text-(--gray-600) dark:text-(--gray-300) mt-5 text-center text-sm">

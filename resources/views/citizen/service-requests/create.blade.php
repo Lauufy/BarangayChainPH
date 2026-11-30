@@ -6,13 +6,15 @@
 
 @section('content')
     @php
-        $card = 'border-t border-(--gray-200) py-4 dark:border-(--gray-700) sm:rounded-lg sm:border-0 sm:bg-(--white) sm:p-4 sm:shadow-sm sm:ring-1 sm:ring-(--gray-200) dark:sm:bg-(--gray-800) dark:sm:ring-(--gray-700)';
+        $card =
+            'border-t border-(--gray-200) py-4 dark:border-(--gray-700) sm:rounded-lg sm:border-0 sm:bg-(--white) sm:p-4 sm:shadow-sm sm:ring-1 sm:ring-(--gray-200) dark:sm:bg-(--gray-800) dark:sm:ring-(--gray-700)';
         $h3 = 'text-base font-bold text-(--blue-900) dark:text-(--blue-300)';
         $h4 = 'text-sm font-bold text-(--blue-900) dark:text-(--blue-300)';
         $sub = 'text-sm text-(--gray-600) dark:text-(--gray-300)';
         $muted = 'text-(--gray-500) dark:text-(--gray-400)';
         $line = 'border-(--gray-200) dark:border-(--gray-700)';
-        $btn = 'inline-flex items-center justify-center rounded-md px-4 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 sm:py-2';
+        $btn =
+            'inline-flex items-center justify-center rounded-md px-4 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 sm:py-2';
         $requirements = collect($service['requirements'] ?? []);
     @endphp
 
@@ -42,7 +44,7 @@
             </p>
         </div>
 
-        <div class="mb-2 px-0 py-3 sm:px-4 sm:py-4">
+        <div class="mb-4 px-0 py-2 sm:px-4 sm:py-3">
             <x-form.stepper id="apply-stepper" :steps="$steps" :current="$startStep" :title="$service['title']" />
         </div>
 
@@ -108,25 +110,41 @@
             // Privacy notice gate on the last step.
             // Stays accepted once accepted, including after a validation error (old value).
             const privacy = $('agree_privacy');
+            const privacyDialog = $('application-privacy-consent-dialog');
             const syncPrivacy = () => {
                 const ok = privacy.value === '1';
-                $('privacy-gate').classList.toggle('hidden', ok);
                 $('review-content').classList.toggle('hidden', !ok);
                 form.querySelector('[name="agree_truth"]').required = ok;
                 $('submit-wrap').classList.toggle('hidden', !(step === LAST && ok));
 
-                // The notice has its own Cancel, so hide the bottom bar until it is accepted
+                // The dialog has its own Cancel, so hide the bottom bar until it is accepted.
                 $('actions-bar').hidden = !ok;
+
+                if (!ok && !privacyDialog.open) privacyDialog.showModal();
             };
             $('privacy-accept').addEventListener('click', () => {
                 privacy.value = '1';
+                privacyDialog.close();
                 syncPrivacy();
+                $('review-heading').focus({
+                    preventScroll: true
+                });
                 window.scrollTo({
                     top: 0,
                     behavior: 'smooth'
                 });
             });
-            $('privacy-cancel').addEventListener('click', () => goTo(LAST - 1));
+
+            function cancelPrivacyConsent() {
+                privacy.value = '';
+                if (privacyDialog.open) privacyDialog.close();
+                goTo(LAST - 1);
+            }
+            $('privacy-cancel').addEventListener('click', cancelPrivacyConsent);
+            privacyDialog.addEventListener('cancel', (event) => {
+                event.preventDefault();
+                cancelPrivacyConsent();
+            });
 
             // Value of an application field ("Others" uses the description box)
             const answer = (key) => {

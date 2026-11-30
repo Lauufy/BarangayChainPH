@@ -15,10 +15,10 @@
 ])>
 
     {{-- Header + actions (mobile: fixed bottom bar). Hidden when verified: the ID card takes the page.
-             On phones the title text is hidden while the stepper shows; the action bar stays. --}}
+         On phones the title text is hidden while the stepper shows; the action bar stays. --}}
     @unless ($status === 'verified')
         <header
-            class="border-(--gray-200) dark:border-(--gray-700) {{ in_array($status, ['pending', 'verified']) ? 'space-y-2 border-b' : '' }} pb-0 sm:pb-4 sm:space-y-2 sm:border-b">
+            class="border-(--gray-200) dark:border-(--gray-700) {{ in_array($status, ['pending', 'verified']) ? 'space-y-2 border-b' : '' }} pb-0 sm:space-y-2 sm:border-b sm:pb-4">
 
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="hidden sm:block">
@@ -59,6 +59,10 @@
         </header>
     @endunless
 
+    {{-- Stepper (resources/views/components/form/stepper.blade.php) --}}
+    <div class="mb-4 px-2 py-2 sm:px-5 sm:py-5 bg-white dark:bg-(--gray-800) rounded-lg shadow-sm ring-1 ring-(--gray-200) dark:ring-(--gray-700)">
+        <x-form.stepper id="identity-stepper" title="Verification Setup" :steps="['Personal Info', 'ID Upload', 'Face Scan', 'Review']" :current="$step" />
+    </div>
 
     @if (in_array($status, ['pending', 'verified']))
         @if ($status === 'verified')
@@ -112,6 +116,7 @@
                 {{ $user->latestIdentityVerification->rejection_reason }}
             </x-partials.citizen-notice>
         @endif
+
         {{-- Validation errors --}}
         @if ($errors->any())
             <div role="alert"
@@ -126,9 +131,6 @@
                 </ul>
             </div>
         @endif
-
-        {{-- Stepper (resources/views/components/stepper.blade.php) --}}
-        <x-form.stepper id="identity-stepper" :steps="['Personal Details', 'ID Upload', 'Face Scan', 'Review']" :current="$step" />
 
         @if ($step === 1)
             @include('citizen.identity-verifications.steps.details')
@@ -145,62 +147,69 @@
 
             <script @if (app()->bound('csp-nonce')) nonce="{{ app('csp-nonce') }}" @endif>
                 (() => {
+                    // ---------- Config ----------
                     const backUrl = @json(route('citizen.identity-verification', ['step' => 1]));
                     const VISION = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
                     const MODEL =
                         'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite';
                     const GOOD_FRAMES = 6; // about 1 second of good position (6 x 150 ms)
+                    const csrfToken = @json(csrf_token());
 
+                    // ---------- Elements ----------
                     const $ = (id) => document.getElementById(id);
                     const all = (sel) => document.querySelectorAll(sel);
+
                     const form = $('document-form');
                     const idType = form.elements.document_type;
                     const documentInput = $('document');
                     const documentBackInput = $('document_back');
                     const idDrop = documentInput.closest('[data-upload]');
                     const idBackDrop = documentBackInput.closest('[data-upload]');
+
                     const selfieInput = $('selfie');
                     const selfieDrop = $('selfie-drop');
+                    const selfieImg = selfieDrop.querySelector('img');
                     const selfieError = $('selfie-error');
-                    const csrfToken = @json(csrf_token());
-                    let hasSavedSelfie = @json(filled($draft['selfie_path'] ?? null) && ($draft['selfie_source'] ?? null) === 'camera');
-                    let documentPreviewUrl = @json($draftPreviewUrls['document']);
-                    let documentSavedName = @json(filled($draft['document_path'] ?? null) ? 'Saved front of ID' : null);
-                    let documentBackPreviewUrl = @json($draftPreviewUrls['document_back']);
-                    let documentBackSavedName = @json(filled($draft['document_back_key'] ?? null) ? 'Saved back of ID' : null);
-                    let selfiePreviewUrl = @json($draftPreviewUrls['selfie']);
-                    const openCameraButton = $('open-camera');
                     const cameraBox = $('camera-box');
                     const video = $('camera-video');
                     const takeButton = $('take-photo');
+                    const retryButton = $('retry-camera');
+                    const retakeButton = $('retake-photo');
                     const faceStatus = $('face-status');
                     const faceGuide = $('face-guide');
 
-                    // Step 4 privacy gate
-                    const privacyGate = $('privacy-gate');
+                    // Step 4 privacy consent modal
+                    const privacyConsent = $('privacy-consent-dialog');
                     const reviewContent = $('review-content');
                     const privacyAgree = $('agree_privacy');
                     const actionBar = $('action-bar');
 
+                    // ---------- State ----------
                     let currentStep = @json($step);
+                    let hasSavedSelfie = @json(filled($draft['selfie_path'] ?? null) && ($draft['selfie_source'] ?? null) === 'camera');
+                    let selfiePreviewUrl = @json($draftPreviewUrls['selfie']);
+                    let documentSavedName = @json(filled($draft['document_path'] ?? null) ? 'Saved front of ID' : null);
+                    let documentBackSavedName = @json(filled($draft['document_back_key'] ?? null) ? 'Saved back of ID' : null);
+
                     let cameraStream = null;
+                    let cameraSession = 0;
                     let detector = null;
                     let faceTimer = null;
                     let goodFrames = 0;
                     let faceReady = false;
 
                     // ---------- Photo helpers ----------
-
                     function setFile(input, file) {
                         const list = new DataTransfer();
                         list.items.add(file);
                         input.files = list.files;
                     }
 
-                    // Switch a drop area between "empty" and "has a file"
+                    // Switch the selfie circle between "empty" and "has a photo"
                     function showDrop(drop, file) {
                         const filled = drop.querySelector('[data-filled]');
                         drop.querySelector('[data-empty]').classList.toggle('hidden', !!file);
+                        drop.querySelector('[data-empty]').classList.toggle('flex', !file);
                         filled.classList.toggle('hidden', !file);
                         filled.classList.toggle('flex', !!file);
                         drop.querySelector('[data-name]').textContent = file ? file.name : '';
@@ -209,19 +218,11 @@
                     function renderSavedSelfie() {
                         if (!hasSavedSelfie || !selfiePreviewUrl) return;
 
-                        const img = selfieDrop.querySelector('img');
-                        img.src = selfiePreviewUrl;
-                        img.classList.remove('hidden');
+                        selfieImg.src = selfiePreviewUrl;
+                        selfieImg.classList.remove('hidden');
                         showDrop(selfieDrop, {
                             name: 'Saved selfie'
                         });
-                    }
-
-                    function updateContinueButton() {
-                        const button = $('next-button');
-                        if (!button) return;
-
-                        button.firstChild.textContent = currentStep === 2 ? 'Continue ' : 'Next ';
                     }
 
                     function renderSavedIdPreview(input, previewUrl, displayName, isImage) {
@@ -237,6 +238,13 @@
                         box.querySelector('[data-name]').textContent = displayName || '';
                         box.querySelector('[data-meta]').textContent = displayName ? 'Saved file' : '';
                         input.value = '';
+                    }
+
+                    function updateContinueButton() {
+                        const button = $('next-button');
+                        if (!button) return;
+
+                        button.firstChild.textContent = currentStep === 2 ? 'Continue ' : 'Next ';
                     }
 
                     // ---------- Face check ----------
@@ -255,7 +263,7 @@
                             .then((d) => (detector = d));
                     }
 
-                    // Enable or disable the Take photo button and show the message
+                    // Enable or disable the Take photo button, show the message, color the circle border
                     function setFace(ok, message) {
                         faceReady = ok;
                         takeButton.disabled = !ok;
@@ -265,10 +273,11 @@
                         faceStatus.classList.toggle('text-(--green-600)', ok);
                         faceStatus.classList.toggle('text-(--gray-600)', !ok);
                         faceGuide.classList.toggle('border-(--green-400)', ok);
-                        faceGuide.classList.toggle('border-white/70', !ok);
+                        faceGuide.classList.toggle('border-(--gray-300)', !ok);
                     }
 
-                    // Returns '' if the face is in position, or a message about what to fix
+                    // Returns '' if the face is in position, or a message about what to fix.
+                    // The circle shows only the centered square of the video, so measure against that square.
                     function checkFace(faces) {
                         if (faces.length === 0) return 'No face found. Look at the camera.';
                         if (faces.length > 1) return 'Only one face should be in the picture.';
@@ -279,16 +288,20 @@
                         } = faces[0];
                         const vw = video.videoWidth;
                         const vh = video.videoHeight;
-                        const x = 1 - (box.originX + box.width / 2) / vw; // flipped: the preview is mirrored
-                        const y = (box.originY + box.height / 2) / vh;
-                        const size = box.height / vh;
+                        const side = Math.min(vw, vh);
+                        const offX = (vw - side) / 2;
+                        const offY = (vh - side) / 2;
 
-                        if (size < 0.28) return 'Move closer to the camera.';
-                        if (size > 0.6) return 'Move a little farther from the camera.';
-                        if (x < 0.35) return 'Move to the right.';
-                        if (x > 0.65) return 'Move to the left.';
-                        if (y < 0.35) return 'Move down a little.';
-                        if (y > 0.65) return 'Move up a little.';
+                        const x = 1 - (box.originX + box.width / 2 - offX) / side; // flipped: the preview is mirrored
+                        const y = (box.originY + box.height / 2 - offY) / side;
+                        const size = box.height / side;
+
+                        if (size < 0.35) return 'Move closer to the camera.';
+                        if (size > 0.7) return 'Move a little farther from the camera.';
+                        if (x < 0.38) return 'Move to the right.';
+                        if (x > 0.62) return 'Move to the left.';
+                        if (y < 0.38) return 'Move down a little.';
+                        if (y > 0.62) return 'Move up a little.';
 
                         // keypoints: 0 and 1 are the eyes, 2 is the nose tip
                         const [eyeA, eyeB, nose] = keypoints;
@@ -309,7 +322,7 @@
 
                         loadDetector().then((d) => {
                             if (session !== cameraSession) return;
-                            setFace(false, 'Fit your face inside the oval.');
+                            setFace(false, 'Fit your face inside the circle.');
 
                             faceTimer = setInterval(() => {
                                 if (video.readyState < 2 || !video.videoWidth) return;
@@ -326,13 +339,11 @@
                         }).catch(() => {
                             if (session !== cameraSession) return;
                             // Detector could not load (offline, blocked). Do not block the user.
-                            setFace(true, 'Face check unavailable. Make sure your face is inside the oval.');
+                            setFace(true, 'Face check unavailable. Make sure your face is inside the circle.');
                         });
                     }
 
                     // ---------- Camera ----------
-                    let cameraSession = 0;
-
                     function stopCamera() {
                         cameraSession++;
                         faceReady = false;
@@ -346,14 +357,16 @@
                         selfieDrop.classList.remove('hidden');
                     }
 
-                    // Open the camera (needs HTTPS or localhost)
+                    // Open the camera automatically (needs HTTPS or localhost)
                     async function openFaceCamera() {
                         stopCamera();
                         const session = cameraSession;
                         selfieError.textContent = '';
+                        retryButton.classList.add('hidden');
                         selfieDrop.classList.add('hidden');
                         cameraBox.classList.remove('hidden');
                         setFace(false, 'Opening camera…');
+
                         try {
                             const stream = await navigator.mediaDevices.getUserMedia({
                                 video: {
@@ -361,7 +374,7 @@
                                 }
                             });
                             if (session !== cameraSession) {
-                                stream.getTracks().forEach(track => track.stop());
+                                stream.getTracks().forEach((track) => track.stop());
                                 return;
                             }
                             cameraStream = stream;
@@ -369,39 +382,50 @@
                             startFaceCheck(session);
                         } catch {
                             if (session !== cameraSession) return;
-                            setFace(false, 'Allow camera access, then select Open camera to retry.');
+                            setFace(false, 'Camera is blocked. Allow camera access in your browser, then tap Try again.');
+                            retryButton.classList.remove('hidden');
                         }
                     }
 
-                    openCameraButton.addEventListener('click', openFaceCamera);
-                    window.addEventListener('pagehide', stopCamera);
-                    document.addEventListener('visibilitychange', () => {
-                        if (document.hidden) stopCamera();
-                    });
+                    retryButton.addEventListener('click', openFaceCamera);
 
-                    // Take a photo (only when the face is in position) and put it in the selfie input
+                    // Take a photo (only when the face is in position), cropped to the visible circle square
                     takeButton.addEventListener('click', () => {
                         if (!faceReady) return;
 
+                        const side = Math.min(video.videoWidth, video.videoHeight);
                         const canvas = document.createElement('canvas');
-                        canvas.width = video.videoWidth;
-                        canvas.height = video.videoHeight;
-                        canvas.getContext('2d').drawImage(video, 0, 0);
+                        canvas.width = canvas.height = side;
+                        canvas.getContext('2d').drawImage(
+                            video,
+                            (video.videoWidth - side) / 2, (video.videoHeight - side) / 2, side, side,
+                            0, 0, side, side,
+                        );
 
                         canvas.toBlob((blob) => {
                             const file = new File([blob], 'selfie.jpg', {
                                 type: 'image/jpeg'
                             });
-                            const img = selfieDrop.querySelector('img');
 
                             setFile(selfieInput, file);
                             $('selfie-source').value = 'camera';
                             selfieError.textContent = '';
-                            img.src = URL.createObjectURL(blob);
-                            img.classList.remove('hidden');
+                            selfieImg.src = URL.createObjectURL(blob);
+                            selfieImg.classList.remove('hidden');
                             showDrop(selfieDrop, file);
                             stopCamera();
                         }, 'image/jpeg', 0.85);
+                    });
+
+                    // Retake: discard the current photo and reopen the camera
+                    retakeButton.addEventListener('click', () => {
+                        hasSavedSelfie = false;
+                        selfiePreviewUrl = null;
+                        selfieInput.value = '';
+                        selfieInput.required = true;
+                        selfieImg.classList.add('hidden');
+                        showDrop(selfieDrop, null);
+                        openFaceCamera();
                     });
 
                     // ---------- Review ----------
@@ -437,32 +461,36 @@
                             name.textContent = showImage ? '' : file?.name || savedName || '';
                         });
 
-                        $('review-selfie').src = selfieDrop.querySelector('img').src;
+                        $('review-selfie').src = selfieImg.src;
                         $('review-selfie').classList.remove('hidden');
                     }
 
-                    // ---------- Privacy gate (step 4) ----------
-                    // on = show only the privacy notice (review and the Back/Submit bar are hidden)
-                    function showPrivacyGate(on) {
-                        privacyGate.classList.toggle('hidden', !on);
-                        reviewContent.classList.toggle('hidden', on);
-                        if (actionBar) actionBar.style.display = on ? 'none' : '';
-                    }
-
-                    // Accept: remember consent, then show the review
+                    // ---------- Privacy consent (step 4) ----------
                     $('privacy-accept').addEventListener('click', () => {
                         privacyAgree.value = '1';
-                        showPrivacyGate(false);
+                        privacyConsent.close();
+                        reviewContent.classList.remove('hidden');
+                        if (actionBar) actionBar.style.display = '';
+                        $('review-heading').focus({
+                            preventScroll: true
+                        });
                         window.scrollTo({
                             top: 0,
                             behavior: 'smooth'
                         });
                     });
 
-                    // Cancel: clear consent and go back to the face verification step
-                    $('privacy-cancel').addEventListener('click', () => {
+                    // Cancel or Escape returns to the face scan step without consent.
+                    function cancelPrivacyConsent() {
                         privacyAgree.value = '';
+                        if (privacyConsent.open) privacyConsent.close();
                         goToStep(3);
+                    }
+
+                    $('privacy-cancel').addEventListener('click', cancelPrivacyConsent);
+                    privacyConsent.addEventListener('cancel', (event) => {
+                        event.preventDefault();
+                        cancelPrivacyConsent();
                     });
 
                     // ---------- Steps ----------
@@ -492,13 +520,16 @@
                         if (step === 3 && !hasSavedSelfie && !selfieInput.files.length) openFaceCamera();
 
                         if (step === 4) {
-                            // Privacy notice first: the user must accept before seeing the review
+                            // Require consent before showing the review.
                             privacyAgree.value = '';
                             fillReview();
-                            showPrivacyGate(true);
+                            reviewContent.classList.add('hidden');
+                            if (actionBar) actionBar.style.display = 'none';
+                            if (!privacyConsent.open) privacyConsent.showModal();
                         } else {
-                            // Restore the action bar on every other step
-                            showPrivacyGate(false);
+                            if (privacyConsent.open) privacyConsent.close();
+                            reviewContent.classList.add('hidden');
+                            if (actionBar) actionBar.style.display = '';
                         }
 
                         window.scrollTo({
@@ -507,6 +538,7 @@
                         });
                     }
 
+                    // ---------- Save step (AJAX) ----------
                     function showStepErrors(step, errors) {
                         const box = $(step === 2 ? 'id-server-errors' : 'selfie-server-errors');
                         const messages = Object.values(errors || {}).flat();
@@ -568,19 +600,14 @@
                             }
 
                             if (step === 2) {
-                                documentPreviewUrl = result.document_preview_url;
                                 documentSavedName = 'Saved front of ID';
-                                renderSavedIdPreview(documentInput, documentPreviewUrl, documentSavedName, !result
-                                    .document_is_pdf);
+                                renderSavedIdPreview(documentInput, result.document_preview_url, documentSavedName,
+                                    !result.document_is_pdf);
                                 documentInput.removeAttribute('required');
-                                documentBackPreviewUrl = result.document_back_preview_url;
+
                                 documentBackSavedName = 'Saved back of ID';
-                                renderSavedIdPreview(
-                                    documentBackInput,
-                                    documentBackPreviewUrl,
-                                    documentBackSavedName,
-                                    !result.document_back_is_pdf,
-                                );
+                                renderSavedIdPreview(documentBackInput, result.document_back_preview_url,
+                                    documentBackSavedName, !result.document_back_is_pdf);
                                 documentBackInput.removeAttribute('required');
                             } else {
                                 hasSavedSelfie = true;
@@ -600,23 +627,27 @@
                         }
                     }
 
+                    // ---------- Navigation ----------
                     // Next: check the current step, save it, and only then advance
                     $('next-button').addEventListener('click', () => {
                         const fields = all(
                             `[data-panel="${currentStep}"] input, [data-panel="${currentStep}"] select`);
                         const invalid = Array.from(fields).filter((field) => !field.checkValidity());
-                        if (invalid.length) {
-                            if (invalid.some(field => !field.getClientRects().length)) {
-                                showStepErrors(currentStep, invalid.map(field => field.dataset.errorMessage || field
-                                    .validationMessage));
-                            } else {
-                                invalid[0].focus();
-                                invalid[0].closest('[data-upload], section')?.scrollIntoView({
-                                    block: 'center'
-                                });
-                            }
-                        } else {
+
+                        if (!invalid.length) {
                             saveStep(currentStep);
+                            return;
+                        }
+
+                        // Hidden fields (like the selfie file input) cannot show a browser tooltip
+                        if (invalid.some((field) => !field.getClientRects().length)) {
+                            showStepErrors(currentStep, invalid.map((field) => field.dataset.errorMessage || field
+                                .validationMessage));
+                        } else {
+                            invalid[0].focus();
+                            invalid[0].closest('[data-upload], section')?.scrollIntoView({
+                                block: 'center'
+                            });
                         }
                     });
 
@@ -645,9 +676,13 @@
                 })();
             </script>
         @endif
+
+        {{-- Inline validation hints (details form + document form) --}}
         <script @if (app()->bound('csp-nonce')) nonce="{{ app('csp-nonce') }}" @endif>
             (() => {
                 const form = document.querySelector('#details-form, #document-form');
+                if (!form) return;
+
                 if (form.id === 'details-form') {
                     const dependents = form.querySelectorAll('[data-address-after]');
                     const syncAddress = () => {
@@ -662,7 +697,8 @@
                     window.addEventListener('pageshow', syncAddress);
                     syncAddress();
                 }
-                const hintFor = field => field.closest('[data-upload]')?.querySelector('[data-error]') ||
+
+                const hintFor = (field) => field.closest('[data-upload]')?.querySelector('[data-error]') ||
                     form.querySelector(`[data-error-for="${field.name}"]`) ||
                     document.getElementById(field.name + '-error');
 

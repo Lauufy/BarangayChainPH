@@ -41,7 +41,7 @@
         </header>
 
         {{-- Content --}}
-        <div data-modal-body
+        <div data-modal-body tabindex="-1"
             class="bg-(--white) text-(--gray-800) dark:bg-(--blue-850) dark:text-(--gray-200) min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {{ $slot }}
         </div>
@@ -76,7 +76,7 @@
                     '[data-modal-body] select:not([disabled]), ' +
                     '[data-modal-body] textarea:not([disabled]), ' +
                     '[data-modal-body] button:not([disabled])'
-                );
+                ) || modal.querySelector('[data-modal-body]');
             }
 
             function sync(modal) {

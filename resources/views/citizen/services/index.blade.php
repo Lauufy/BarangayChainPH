@@ -27,7 +27,7 @@
         $muted = 'text-(--gray-500) dark:text-(--gray-400)';
         $link = 'font-semibold text-(--blue-700) underline dark:text-(--blue-300)';
         $btn =
-            'inline-flex items-center justify-center rounded-md bg-(--blue-600) px-4 py-2 text-sm font-semibold text-(--white) transition hover:bg-(--blue-700) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--blue-600) focus-visible:ring-offset-2 dark:bg-(--celadon-500) dark:text-(--blue-850) dark:hover:text-(--celadon-500)';
+            'inline-flex w-full items-center justify-center rounded-md bg-(--blue-600) px-4 py-2 text-sm font-semibold text-(--white) transition hover:bg-(--blue-700) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--blue-600) focus-visible:ring-offset-2 sm:w-auto dark:bg-(--celadon-500) dark:text-(--blue-850) dark:hover:text-(--celadon-500)';
     @endphp
 
     <div class="space-y-6">
@@ -36,21 +36,18 @@
         <header class="border-(--gray-200) dark:border-(--gray-700) space-y-1 border-b pb-2">
             <h1 class="text-(--blue-900) dark:text-(--celadon-500) text-2xl font-bold tracking-tight sm:text-3xl">Barangay
                 Services</h1>
-            <p class="{{ $body }}  text-xs sm:text-sm">Explore common barangay services. Verify your identity before submitting
+            <p class="{{ $body }} text-xs sm:text-sm">Explore common barangay services. Verify your identity before
+                submitting
                 an online request.</p>
         </header>
 
         @unless ($verified)
-            <x-partials.citizen-notice type="amber" title="Identity verification required">
+            <x-partials.citizen-notice type="amber" title="Identity verification required" :button-text="$identityStatus === 'pending' ? 'View status' : 'Verify account'" :url="route('citizen.identity-verification')">
                 @if ($identityStatus === 'pending')
                     Your application is being reviewed. You can request services once it is approved.
                 @else
                     You must verify your identity before you can request any barangay service.
                 @endif
-
-                <a href="{{ route('citizen.identity-verification') }}" class="{{ $btn }} mt-3 block w-fit">
-                    {{ $identityStatus === 'pending' ? 'View status' : 'Verify account' }}
-                </a>
             </x-partials.citizen-notice>
         @endunless
 
@@ -106,14 +103,8 @@
             @endforeach
         </div>
 
-        <x-partials.citizen-notice title="Need help with a request?">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <p>Contact your barangay office to confirm current requirements, fees, and processing times.</p>
-
-                <a href="{{ route('citizen.applications') }}" class="{{ $btn }} shrink-0">
-                    View my applications
-                </a>
-            </div>
+        <x-partials.citizen-notice title="Need help with a request?" button-text="Submit a help request" :url="route('citizen.help.index')">
+            Contact your barangay office to confirm current requirements, fees, and processing times.
         </x-partials.citizen-notice>
     </div>
 @endsection

@@ -29,17 +29,15 @@
         @if ($fullPage)
             @include('citizen.applications.partials.table')
         @else
-            <x-lazy
-                :url="route('citizen.applications.sections.table', request()->query())"
-                :fallback-url="route('citizen.applications', array_merge(request()->query(), ['full' => 1]))"
-                trigger="visible"
-                skeleton="table"
-                :rows="10"
-                :cols="5"
-                scope="citizen-applications"
-            />
+            <x-lazy :url="route('citizen.applications.sections.table', request()->query())" :fallback-url="route('citizen.applications', array_merge(request()->query(), ['full' => 1]))" trigger="visible" skeleton="table" :rows="10" :cols="5"
+                scope="citizen-applications" />
         @endif
     </div>
+
+    <x-partials.citizen-notice title="Don't have a request yet?" button-text="Submit New Application" :url="route('citizen.services')">
+        You have not submitted any applications. Start a new request and the Barangay San Luis Office
+        will review it. You can track its status on this page.
+    </x-partials.citizen-notice>
 
     {{-- ============================================================ --}}
     {{-- CANCEL MODAL (one shared native <dialog>)                    --}}

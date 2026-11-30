@@ -1,7 +1,7 @@
 @props(['title', 'updated'])
 
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark">
 
 <head>
     <meta charset="UTF-8">
@@ -14,9 +14,9 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 
-<body class="min-h-dvh bg-[#020A18] font-sans text-white antialiased">
+<body class="min-h-dvh bg-white font-sans text-(--blue-860) dark:bg-(--blue-860) dark:text-(--celadon-500) antialiased">
 
-    <header class="m-2 px-6 pt-6">
+    <header class="m-2 px-2 pt-6 sm:px-6">
         <x:navigation.back-nav />
     </header>
 

@@ -3,7 +3,8 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
 
     <title>@yield('title', 'Authentication') | BarangayChain PH</title>
 
@@ -20,14 +21,23 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 
-<body class="min-h-screen bg-(--white) text-(--gray-900) antialiased transition-colors duration-300 dark:bg-(--blue-850) dark:text-(--gray-50)">
+<body class="flex min-h-dvh flex-col overflow-x-clip bg-(--white) text-(--gray-900) antialiased [-webkit-text-size-adjust:100%] transition-colors duration-300 dark:bg-(--blue-850) dark:text-(--gray-50)">
 
-    <header class="m-2 px-6 pt-6">
+    {{-- Shared horizontal padding keeps the header and form aligned and clear of notches --}}
+    <header class="w-full
+                   pl-[max(1rem,env(safe-area-inset-left))]
+                   pr-[max(1rem,env(safe-area-inset-right))]
+                   pt-[max(1.25rem,env(safe-area-inset-top))]
+                   sm:px-6 sm:pt-6">
         <x:navigation.back-nav />
     </header>
 
-    <main class="flex items-center justify-center px-4 py-8 sm:px-6">
-        <div class="mx-auto my-auto w-full max-w-md py-4">
+    <main class="flex min-w-0 flex-1 items-center justify-center
+                 pl-[max(1rem,env(safe-area-inset-left))]
+                 pr-[max(1rem,env(safe-area-inset-right))]
+                 pb-[max(2rem,env(safe-area-inset-bottom))]
+                 pt-6 sm:px-6 sm:py-10">
+        <div class="w-full max-w-md">
             @yield('content')
         </div>
     </main>
