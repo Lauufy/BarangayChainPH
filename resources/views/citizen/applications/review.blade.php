@@ -7,7 +7,7 @@
 @section('content')
     <div class="space-y-4 sm:space-y-6">
         {{-- Header --}}
-        <header class="hidden space-y-2 sm:block">
+        <header class="border-(--gray-200) dark:border-(--gray-700) hidden space-y-2 border-b pb-4 sm:block">
             <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
                 <div>
                     <h1 class="text-lg font-bold tracking-tight text-(--blue-900) sm:text-2xl md:text-3xl dark:text-(--blue-300)">
@@ -35,9 +35,6 @@
                         {{ str_replace('_', ' ', $application->status) }}
                     </span>
 
-                    @if ($application->status === 'resubmission_required')
-                        <a class="inline-flex items-center gap-1.5 rounded border border-transparent bg-blue-800 px-2.5 py-1.5 text-xs font-semibold text-white sm:gap-2 sm:px-4 sm:py-2 sm:text-sm" href="{{ route('citizen.resubmissions.edit', $application) }}">Resubmit</a>
-                    @endif
                     <a href="{{ route('citizen.applications') }}"
                         class="inline-flex items-center gap-1.5 rounded border border-(--gray-300) bg-(--white) px-2.5 py-1.5 text-xs font-semibold text-(--gray-700) transition hover:bg-(--gray-50) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--blue-300) sm:gap-2 sm:px-4 sm:py-2 sm:text-sm dark:border-(--gray-600) dark:bg-(--gray-800) dark:text-(--gray-200) dark:hover:bg-(--gray-700)">Back</a>
                 </div>
@@ -195,7 +192,7 @@
 
                     <a href="{{ route('citizen.resubmissions.edit', $application) }}"
                         class="inline-flex w-full items-center justify-center gap-2 rounded bg-blue-800 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-900 sm:w-auto sm:px-4 sm:py-2 sm:text-sm">
-                        Resubmit <span aria-hidden="true">→</span>
+                        Resubmit </span>
                     </a>
                 </div>
             @endif

@@ -9,16 +9,17 @@
 @endunless
 
 @section('content')
-<div @class([
-    'w-full space-y-4',
-    'pb-20 sm:pb-0' => !in_array($status, ['pending', 'verified']),
-])>
+@php
+    // Pending and verified mean the flow is finished: no stepper, no form.
+    $isFinished = in_array($status, ['pending', 'verified']);
+@endphp
+<div @class(['w-full space-y-4', 'pb-20 sm:pb-0' => !$isFinished])>
 
-    {{-- Header + actions (mobile: fixed bottom bar). Hidden when verified: the ID card takes the page.
-         On phones the title text is hidden while the stepper shows; the action bar stays. --}}
+    {{-- Header + actions. Hidden when verified: the ID card takes the page.
+         Phone: title/subtitle and the line are hidden, only the fixed bottom bar shows.
+         Desktop (sm and up): title, subtitle, line and inline buttons. --}}
     @unless ($status === 'verified')
-        <header
-            class="border-(--gray-200) dark:border-(--gray-700) {{ in_array($status, ['pending', 'verified']) ? 'space-y-2 border-b' : '' }} pb-0 sm:space-y-2 sm:border-b sm:pb-4">
+        <header class="border-(--gray-200) dark:border-(--gray-700) space-y-2 sm:border-b sm:pb-4">
 
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="hidden sm:block">
@@ -28,7 +29,7 @@
                         Verify your identity to request barangay services and edit your profile.</p>
                 </div>
 
-                @if (!in_array($status, ['pending', 'verified']))
+                @if (!$isFinished)
                     {{-- id="action-bar" lets the script hide Back/Submit while the privacy notice is showing --}}
                     <div id="action-bar"
                         class="border-(--gray-200) bg-(--white) dark:border-(--gray-700) dark:bg-(--gray-900) fixed inset-x-0 bottom-0 z-30 flex items-center gap-2 border-t p-3 shadow-[0_-2px_8px_rgba(0,0,0,0.06)] sm:static sm:z-auto sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none dark:sm:bg-transparent">
@@ -59,56 +60,22 @@
         </header>
     @endunless
 
-    {{-- Stepper (resources/views/components/form/stepper.blade.php) --}}
-    <div class="mb-4 px-2 py-2 sm:px-5 sm:py-5 bg-white dark:bg-(--gray-800) rounded-lg shadow-sm ring-1 ring-(--gray-200) dark:ring-(--gray-700)">
-        <x-form.stepper id="identity-stepper" title="Verification Setup" :steps="['Personal Info', 'ID Upload', 'Face Scan', 'Review']" :current="$step" />
-    </div>
+    {{-- Stepper (resources/views/components/form/stepper.blade.php)
+         Only shown while the user is still filling out the flow, never when pending or verified. --}}
+    @unless ($isFinished)
+        <div
+            class="dark:bg-(--gray-800) ring-(--gray-200) dark:ring-(--gray-700) mb-4 rounded-lg bg-white px-2 py-2 shadow-sm ring-1 sm:px-5 sm:py-5">
+            <x-form.stepper id="identity-stepper" title="Verification Setup" :steps="['Personal Info', 'ID Upload', 'Face Scan', 'Review']" :current="$step" />
+        </div>
+    @endunless
 
-    @if (in_array($status, ['pending', 'verified']))
+    @if ($isFinished)
         @if ($status === 'verified')
             {{-- Digital BarangayChain PH ID (front and back, only for the citizen to view) --}}
             @include('citizen.identity-verifications.digital-id')
         @else
-            {{-- Pending: show the submission only --}}
-            <section
-                class="bg-(--white) ring-(--gray-200) dark:bg-(--gray-800) dark:ring-(--gray-700) rounded-lg p-4 shadow-sm ring-1">
-                <div class="flex items-center justify-between gap-3">
-                    <h2 class="text-(--blue-900) dark:text-(--blue-300) text-base font-bold">Your submission</h2>
-                    <span
-                        class="text-(--amber-500) rounded-full bg-[color-mix(in_srgb,var(--amber-500)_20%,transparent)] px-3 py-1 text-xs font-semibold">Pending
-                        review</span>
-                </div>
-
-                <dl class="mt-3 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
-                    <div>
-                        <dt class="text-(--gray-500) dark:text-(--gray-400)">ID type</dt>
-                        <dd class="text-(--gray-900) dark:text-(--gray-50) mt-1 font-medium">
-                            {{ $verification->document_type }}</dd>
-                    </div>
-                    <div>
-                        <dt class="text-(--gray-500) dark:text-(--gray-400)">Submitted</dt>
-                        <dd class="text-(--gray-900) dark:text-(--gray-50) mt-1 font-medium">
-                            {{ $verification->submitted_at->format('M j, Y g:i A') }}</dd>
-                    </div>
-                </dl>
-
-                <div
-                    class="border-(--gray-200) dark:border-(--gray-700) mt-4 flex flex-wrap justify-end gap-3 border-t pt-4 text-sm">
-                    <a href="{{ route('citizen.identity-verification.file', ['verification' => $verification, 'type' => 'document']) }}"
-                        target="_blank" rel="noopener"
-                        class="border-(--gray-300) bg-(--white) text-(--gray-700) hover:bg-(--gray-50) focus-visible:ring-(--blue-300) dark:border-(--gray-600) dark:bg-(--gray-800) dark:text-(--gray-200) dark:hover:bg-(--gray-700) inline-flex w-full items-center justify-center rounded-md border px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 sm:w-auto sm:py-2">
-                        View front of ID
-                    </a>
-
-                    @if ($verification->document_back_key)
-                        <a href="{{ route('citizen.identity-verification.file', ['verification' => $verification, 'type' => 'document_back']) }}"
-                            target="_blank" rel="noopener"
-                            class="border-(--gray-300) bg-(--white) text-(--gray-700) hover:bg-(--gray-50) focus-visible:ring-(--blue-300) dark:border-(--gray-600) dark:bg-(--gray-800) dark:text-(--gray-200) dark:hover:bg-(--gray-700) inline-flex w-full items-center justify-center rounded-md border px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 sm:w-auto sm:py-2">
-                            View back of ID
-                        </a>
-                    @endif
-                </div>
-            </section>
+            {{-- Pending: read-only submission summary --}}
+            @include('citizen.identity-verifications.pending')
         @endif
     @else
         @if ($status === 'rejected' && filled($user->latestIdentityVerification?->rejection_reason))
