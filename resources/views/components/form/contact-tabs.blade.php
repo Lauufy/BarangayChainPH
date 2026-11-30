@@ -16,8 +16,8 @@
     'emailType' => 'email',
     'emailPlaceholder' => 'you@example.com',
     'emailAutocomplete' => 'email',
-    'emailErrorMessage' => null, // custom text for an invalid email
-    'phoneErrorMessage' => 'Enter a valid PH mobile number, like 9171234567.', // custom text for an invalid mobile number
+    'emailErrorMessage' => 'Please enter a valid email address, eg. you@example.com.', // custom text for an invalid email
+    'phoneErrorMessage' => 'Enter a valid PH mobile number, eg. 9171234567.', // custom text for an invalid mobile number
 ])
 
 @php

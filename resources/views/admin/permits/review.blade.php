@@ -40,35 +40,6 @@
 
     <div class="wrap-anywhere dark:bg-(--blue-860) min-w-0 space-y-4 rounded-lg bg-white p-3 sm:p-6">
 
-        @if (auth()->user()->hasPermission('permits.update') &&
-                ($isOpen || $application->status === 'resubmission_required') &&
-                $application->issuedDocuments->isEmpty())
-            <details class="{{ $cardClass }}">
-                <summary>Update application</summary>
-                <form method="POST" action="{{ route('admin.permits.update', $application) }}" class="mt-3 grid gap-3">
-                    @csrf @method('PATCH')
-                    @foreach (\App\Services\PermitCorrectionFields::staffEditable($application) as $key => $field)
-                        <label>{{ $field['label'] }}
-                            @if (isset($field['options']) && empty($field['other']))
-                                <select name="fields[{{ $key }}]">
-                                    @foreach ($field['options'] as $option)
-                                        <option @selected($option === $field['value'])>{{ $option }}</option>
-                                    @endforeach
-                                </select>
-                            @else
-                                <input class="rounded border px-2" name="fields[{{ $key }}]"
-                                    value="{{ old('fields.' . $key, $field['value']) }}">
-                            @endif
-                        </label>
-                    @endforeach
-                    <label>Reason for update
-                        <textarea required maxlength="500" name="reason">{{ old('reason') }}</textarea>
-                    </label>
-                    <button class="{{ $primaryClass }}">Save update</button>
-                </form>
-            </details>
-        @endif
-
         {{-- Header --}}
         <header class="flex flex-wrap items-center justify-between gap-3">
             <div class="min-w-0">

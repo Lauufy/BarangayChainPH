@@ -27,16 +27,16 @@
     <header class="w-full
                    pl-[max(1rem,env(safe-area-inset-left))]
                    pr-[max(1rem,env(safe-area-inset-right))]
-                   pt-[max(1.25rem,env(safe-area-inset-top))]
-                   sm:px-6 sm:pt-6">
+                   pt-[max(0.5rem,env(safe-area-inset-top))]
+                   sm:px-6 sm:pt-4">
         <x:navigation.back-nav />
     </header>
 
     <main class="flex min-w-0 flex-1 items-center justify-center
                  pl-[max(1rem,env(safe-area-inset-left))]
                  pr-[max(1rem,env(safe-area-inset-right))]
-                 pb-[max(2rem,env(safe-area-inset-bottom))]
-                 pt-6 sm:px-6 sm:py-10">
+                 pb-[max(4rem,env(safe-area-inset-bottom))]
+                 pt-2 sm:px-6 sm:pb-16 sm:pt-4">
         <div class="w-full max-w-md">
             @yield('content')
         </div>

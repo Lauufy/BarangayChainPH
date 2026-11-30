@@ -31,7 +31,8 @@
 
             {{-- Email / Employee ID tab  or  Mobile number tab --}}
             <x-form.contact-tabs email-name="identifier" email-label="Email Address or Employee ID" email-type="text"
-                email-autocomplete="username" email-placeholder="Enter your email or employee ID" />
+                email-autocomplete="username" email-placeholder="Enter your email or employee ID"
+                email-error-message="Enter a valid email address or employee ID." />
 
             {{-- Password --}}
             <x-form.input light name="password" label="Password" type="password" maxlength="30" required
