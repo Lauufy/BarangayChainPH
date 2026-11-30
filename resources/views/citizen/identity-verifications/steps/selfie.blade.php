@@ -26,6 +26,10 @@
                 </svg>
                 <span class="mt-2 text-sm font-semibold text-(--gray-900) dark:text-(--gray-50)">Live selfie</span>
                 <span class="mt-1 text-xs text-(--gray-500) dark:text-(--gray-400)">Camera opens automatically</span>
+                <button type="button" id="open-camera"
+                    class="mt-3 inline-flex items-center justify-center rounded-md bg-(--blue-600) px-5 py-2.5 text-sm font-semibold text-(--white) transition hover:bg-(--blue-700) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--blue-600)">
+                    Take a selfie using your camera
+                </button>
             </div>
 
             <div data-filled class="{{ $hasSelfie ? 'flex' : 'hidden' }} absolute inset-0">

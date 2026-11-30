@@ -6,7 +6,7 @@
             viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
         </svg>
-        <span class="group-hover:underline group-hover:underline-offset-4">Back</span>
+        <span class="font-sans text-base font-bold uppercase tracking-[0.02em] group-hover:underline group-hover:underline-offset-4">Back</span>
     </a>
 
     {{-- Logo: phone/tablet only, turns white in dark mode --}}

@@ -70,7 +70,7 @@
                 route('citizen.identity-verification'),
             ],
             [
-                'Complete your profile',
+                'Complete Profile',
                 'Add your phone number, birth date, and address.',
                 $missing === 0,
                 route('citizen.profile'),

@@ -17,7 +17,7 @@ return [
             'Prepare the registration details for a new business or a renewal.',
             false,
             <<<'MARKDOWN'
-            Open **Services â†’ Barangay Business Clearance** and choose **New application** or **Renewal**. Enter the business name, address, owner, ownership type, activity, and contact number.
+            Open **Services → Barangay Business Clearance** and choose **New application** or **Renewal**. Enter the business name, address, owner, ownership type, activity, and contact number.
 
             Prepare the DTI or SEC registration. For a new application, enter the paid-up capital. For a renewal, attach the previous barangay business clearance. Review the form before submitting.
             MARKDOWN,
@@ -65,14 +65,14 @@ return [
             'Choose the renewal option for a business clearance.',
             false,
             <<<'MARKDOWN'
-            For a business, open **Services â†’ Barangay Business Clearance** and select **Renewal**. Enter the current business details and attach your registration and previous clearance. Submit and track the new request under **Applications**.
+            For a business, open **Services → Barangay Business Clearance** and select **Renewal**. Enter the current business details and attach your registration and previous clearance. Submit and track the new request under **Applications**.
 
             For a personal clearance, ask staff which service to use if the receiving office asks for a renewal.
             MARKDOWN,
         ],
         [
             'What to do if your application is rejected',
-            'Use the officerâ€™s reason to decide your next step.',
+            'Use the officer’s reason to decide your next step.',
             false,
             <<<'MARKDOWN'
             Open the request and read the rejection reason. If a detail is unclear, ask staff through the Help Center and quote your application reference. Before filing a new request, confirm what needs to change.
@@ -127,7 +127,7 @@ return [
             'Prepare a government ID and proof of your San Luis address.',
             false,
             <<<'MARKDOWN'
-            1. Open **Services â†’ Certificate of Residency**.
+            1. Open **Services → Certificate of Residency**.
             2. Select the purpose, such as school enrollment or employment. Add remarks if staff need context.
             3. Upload a valid government ID and proof of residency, such as a utility bill. Check that the details are readable, then submit.
             4. Track the request under **Applications**.
@@ -138,7 +138,7 @@ return [
             'Choose the assistance program your certificate is for.',
             false,
             <<<'MARKDOWN'
-            Open **Services â†’ Certificate of Indigency**. Select the purpose, such as scholarship, medical assistance, or financial assistance. Review your details and submit the request.
+            Open **Services → Certificate of Indigency**. Select the purpose, such as scholarship, medical assistance, or financial assistance. Review your details and submit the request.
 
             Barangay staff assess eligibility. Check **Applications** and **Notifications** for their decision or a request for more information.
             MARKDOWN,
@@ -148,7 +148,7 @@ return [
             'Contact the barangay about a certificate outside the online service list.',
             false,
             <<<'MARKDOWN'
-            Open **Help Center â†’ Open a ticket**. Tell staff you need a *Certificate of Good Moral Character*, which organization requested it, and when it is due. Ask whether Barangay San Luis issues it and what to bring. Wait for their instructions before filing a different certificate request.
+            Open **Help Center → Open a ticket**. Tell staff you need a *Certificate of Good Moral Character*, which organization requested it, and when it is due. Ask whether Barangay San Luis issues it and what to bring. Wait for their instructions before filing a different certificate request.
             MARKDOWN,
         ],
         [
@@ -182,7 +182,7 @@ return [
             'Read the dates on the certificate and confirm what the recipient accepts.',
             false,
             <<<'MARKDOWN'
-            Look for the issue date and any expiry date on the issued copy. Use the public verification page to check the documentâ€™s current status. A school, employer, or other recipient may require a recently issued copy, so ask what issue dates it accepts before submitting yours.
+            Look for the issue date and any expiry date on the issued copy. Use the public verification page to check the document’s current status. A school, employer, or other recipient may require a recently issued copy, so ask what issue dates it accepts before submitting yours.
             MARKDOWN,
         ],
         [
@@ -228,11 +228,11 @@ return [
             'Know when to accept a match, retry, or ask staff to investigate.',
             false,
             <<<'MARKDOWN'
-            - **Valid document** â€” the document passed the checks against the current record.
-            - **File could not be authenticated** â€” check the permit number and upload the original issued PDF. A photo or scan can only be checked for field differences.
-            - **Expired** â€” the recorded validity period has ended.
-            - **Revoked** â€” the issuing office has withdrawn this version.
-            - **Cannot verify right now** â€” blockchain confirmation is temporarily unavailable. Try again later.
+            - **Valid document** — the document passed the checks against the current record.
+            - **File could not be authenticated** — check the permit number and upload the original issued PDF. A photo or scan can only be checked for field differences.
+            - **Expired** — the recorded validity period has ended.
+            - **Revoked** — the issuing office has withdrawn this version.
+            - **Cannot verify right now** — blockchain confirmation is temporarily unavailable. Try again later.
             MARKDOWN,
         ],
         [
@@ -317,7 +317,7 @@ return [
             'Use the private channels for identity documents and account requests.',
             false,
             <<<'MARKDOWN'
-            Submit ID images through **Identity Verification**. Your citizen account gives you access to your applications and tickets. The public verification result masks the holderâ€™s name while showing details needed to check the permit.
+            Submit ID images through **Identity Verification**. Your citizen account gives you access to your applications and tickets. The public verification result masks the holder’s name while showing details needed to check the permit.
 
             For a question about your personal records, use the privacy request option in your profile. Describe the record you want staff to review and avoid including passwords or verification codes.
             MARKDOWN,
@@ -327,7 +327,7 @@ return [
             'Follow up in the conversation attached to your request.',
             false,
             <<<'MARKDOWN'
-            Open **Notifications** and select the update you want to read. For a question about an application, open its ticket so staff can see the request history. For a general question, go to **Help Center â†’ Open a ticket**.
+            Open **Notifications** and select the update you want to read. For a question about an application, open its ticket so staff can see the request history. For a general question, go to **Help Center → Open a ticket**.
 
             To read a reply, return to **Your help tickets**, open the conversation, and reply there while the ticket is open.
             MARKDOWN,

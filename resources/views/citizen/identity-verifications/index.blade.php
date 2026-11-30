@@ -175,6 +175,7 @@
                     const takeButton = $('take-photo');
                     const retryButton = $('retry-camera');
                     const retakeButton = $('retake-photo');
+                    const openCameraButton = $('open-camera');
                     const faceStatus = $('face-status');
                     const faceGuide = $('face-guide');
 
@@ -388,6 +389,7 @@
                     }
 
                     retryButton.addEventListener('click', openFaceCamera);
+                    openCameraButton?.addEventListener('click', openFaceCamera);
 
                     // Take a photo (only when the face is in position), cropped to the visible circle square
                     takeButton.addEventListener('click', () => {
