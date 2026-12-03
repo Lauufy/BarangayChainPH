@@ -1,6 +1,6 @@
 <x-tables.card :paginator="$requests" :total="$total" :searchable="false" item-label="requests" :per-page-options="[10, 15, 25, 50]">
     <x-tables.toolbar key="permits" total-label="All Requests" :total="number_format($total)" :search="true"
-        search-placeholder="Search applicant, reference, type, or status" :filters="[
+        search-placeholder="Search applicant, reference, permit number, type, or status" :filters="[
             [
                 'name' => 'status',
                 'title' => 'Request status',
@@ -26,6 +26,7 @@
             @foreach ($requests as $request)
                 <x-tables.row :reference="$request->reference_number" :note="$request->purpose">
                     <td data-person>
+                        <span class="sr-only">{{ $request->reference_number }} {{ $request->permit_number }}</span>
                         <x-tables.user-cell :name="$request->applicant_name" :sub="$request->user->email" :avatar="$request->user->avatar_url" />
                     </td>
                     <td data-title data-label="Document type">{{ $request->serviceTitle() }}</td>

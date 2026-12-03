@@ -11,13 +11,17 @@ class PermitIndexSearchTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_permit_search_query_is_ignored_and_client_search_keeps_the_pager(): void
+    public function test_permit_search_is_local_and_custom_ids_are_searchable_without_a_database_filter(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
 
         foreach (range('A', 'K') as $index => $letter) {
             ServiceRequest::factory()->create([
                 'applicant_name' => 'Needle Applicant '.$letter,
+                ...($index === 0 ? [
+                    'reference_number' => 'BRGY-CUSTOM-REF-001',
+                    'permit_number' => 'PERMIT-CUSTOM-ID-001',
+                ] : []),
                 'created_at' => now()->subMinutes($index),
                 'updated_at' => now()->subMinutes($index),
             ]);
@@ -41,10 +45,12 @@ class PermitIndexSearchTest extends TestCase
 
         $response->assertOk()
             ->assertSee('Needle Applicant A')
+            ->assertSee('BRGY-CUSTOM-REF-001')
+            ->assertSee('PERMIT-CUSTOM-ID-001')
             ->assertSee('Unrelated Applicant')
             ->assertViewHas('requests', fn ($requests): bool => $requests->total() === 12)
             ->assertSee('data-table-key="permits"', false)
-            ->assertSee('placeholder="Search applicant, reference, type, or status"', false)
+            ->assertSee('placeholder="Search applicant, reference, permit number, type, or status"', false)
             ->assertSee('aria-label="Pagination"', false)
             ->assertDontSee('name="search"', false)
             ->assertDontSee('search=')

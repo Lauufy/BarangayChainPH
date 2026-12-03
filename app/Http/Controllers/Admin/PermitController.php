@@ -28,7 +28,9 @@ use Illuminate\Notifications\Notification;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
@@ -109,11 +111,7 @@ class PermitController extends Controller
 
     public function show(ServiceRequest $serviceRequest, AuditLogsExport $auditExport): View
     {
-        if ($serviceRequest->status === ServiceRequest::PENDING && $this->canStartProcessing(auth()->user())) {
-            $serviceRequest = $this->markProcessing($serviceRequest);
-        }
-
-        $application = $serviceRequest->load(['user', 'issuedDocuments.blockchainRecord', 'documents', 'revisions' => fn ($query) => $query->latest('id')]);
+        $application = $serviceRequest->load(['user', 'processor', 'issuedDocuments.blockchainRecord', 'documents', 'revisions' => fn ($query) => $query->latest('id')]);
         $status = $application->status;
         $isApproved = $status === ServiceRequest::APPROVED;
         $isOpen = in_array($status, [ServiceRequest::PENDING, ServiceRequest::PROCESSING], true);
@@ -153,6 +151,8 @@ class PermitController extends Controller
 
         return view('admin.permits.review', [
             'application' => $application,
+            'reviewers' => User::query()->whereIn('role', ['staff', 'admin'])->get()
+                ->filter(fn (User $user) => $user->hasPermission('permits.review'))->values(),
             'status' => $status,
             'isApproved' => $isApproved,
             'isOpen' => $isOpen,
@@ -166,6 +166,70 @@ class PermitController extends Controller
             'processingHistory' => AuditLog::query()->forSubject($application)->latest('created_at')->limit(25)->get()
                 ->map(fn (AuditLog $log): array => $auditExport->tableRow($log)),
         ]);
+    }
+
+    /** Explicit Pending -> Processing transition; opening the detail page stays read-only. */
+    public function startReview(Request $request, ServiceRequest $serviceRequest): RedirectResponse
+    {
+        $actor = $request->user();
+        $updated = DB::transaction(function () use ($serviceRequest, $actor): bool {
+            $locked = ServiceRequest::whereKey($serviceRequest->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== ServiceRequest::PENDING) {
+                return false;
+            }
+
+            $locked->update([
+                'status' => ServiceRequest::PROCESSING,
+                'processed_by' => $actor->id,
+                'processed_at' => now(),
+            ]);
+
+            return true;
+        });
+
+        if (! $updated) {
+            return $this->back($serviceRequest, 'error', 'This application is no longer pending. Refresh to see its current review status.');
+        }
+
+        try {
+            $serviceRequest->fresh()->ticket?->postSystemMessage('Your request is now being processed by the barangay.');
+        } catch (Throwable $e) {
+            report($e);
+        }
+
+        return $this->back($serviceRequest, 'success', 'Review started. You are assigned as the reviewer.');
+    }
+
+    /** Reassigns a Processing application to another authorized reviewer. */
+    public function reassignReviewer(Request $request, ServiceRequest $serviceRequest): RedirectResponse
+    {
+        $data = $request->validate([
+            'reviewer_id' => ['required', 'integer', 'exists:users,id'],
+        ]);
+        $reviewer = User::findOrFail($data['reviewer_id']);
+        if (! in_array($reviewer->role, ['staff', 'admin'], true) || ! $reviewer->hasPermission('permits.review')) {
+            throw ValidationException::withMessages(['reviewer_id' => 'Choose an authorized permit reviewer.']);
+        }
+
+        $updated = DB::transaction(function () use ($serviceRequest, $reviewer): bool {
+            $locked = ServiceRequest::whereKey($serviceRequest->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== ServiceRequest::PROCESSING) {
+                return false;
+            }
+            if ((int) $locked->processed_by === (int) $reviewer->id) {
+                return false;
+            }
+
+            $locked->update(['processed_by' => $reviewer->id]);
+
+            return true;
+        });
+
+        if (! $updated) {
+            return $this->back($serviceRequest, 'error', 'Reviewer assignment was not changed. Refresh the application and try again.');
+        }
+
+        return $this->back($serviceRequest, 'success', 'The application was reassigned to '.$reviewer->name.'.');
     }
 
     /** Streams a citizen's uploaded requirement from private storage. Never a public link. */
@@ -208,6 +272,18 @@ class PermitController extends Controller
 
         try {
             $document = $documentIssuer->issue($serviceRequest, $expiresAt, $request->user()->id);
+        } catch (RuntimeException $e) {
+            if (str_starts_with($e->getMessage(), 'Only ') || str_starts_with($e->getMessage(), 'An issued document')) {
+                return $this->back($serviceRequest, 'error', 'This application is no longer assigned to you for review or has already received a decision. Refresh to see its current status.');
+            }
+
+            report($e);
+
+            return $this->back(
+                $serviceRequest,
+                'error',
+                'The application could not be approved because its PDF document could not be generated or stored. Please try again.'
+            );
         } catch (Throwable $e) {
             report($e);
 
@@ -339,7 +415,7 @@ class PermitController extends Controller
         ]);
 
         if (! $rejected) {
-            return $this->back($serviceRequest, 'error', 'Only open applications can be rejected.');
+            return $this->back($serviceRequest, 'error', 'This application is no longer assigned to you for review or has already received a decision. Refresh to see its current status.');
         }
 
         $this->notify($rejected, new ServiceRequestRejected($rejected));
@@ -372,57 +448,6 @@ class PermitController extends Controller
         return $this->back($serviceRequest, 'success', 'The permit print limit was updated.');
     }
 
-    private function canStartProcessing(User $user): bool
-    {
-        if ($user->isAdmin()) {
-            return true;
-        }
-
-        foreach (['permits.approve', 'permits.reject', 'permits.resubmission'] as $permission) {
-            if ($user->hasPermission($permission)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /** Pending -> processing, once. Safe if two staff open it at the same time. */
-    private function markProcessing(ServiceRequest $serviceRequest): ServiceRequest
-    {
-        if ($serviceRequest->status !== ServiceRequest::PENDING) {
-            return $serviceRequest;
-        }
-
-        $updated = DB::transaction(function () use ($serviceRequest) {
-            $locked = ServiceRequest::whereKey($serviceRequest->id)->lockForUpdate()->firstOrFail();
-
-            if ($locked->status !== ServiceRequest::PENDING) {
-                return null;
-            }
-
-            $locked->update([
-                'status' => ServiceRequest::PROCESSING,
-                'processed_by' => auth()->id(),
-                'processed_at' => now(),
-            ]);
-
-            return $locked->fresh();
-        });
-
-        if (! $updated) {
-            return $serviceRequest->fresh();
-        }
-
-        try {
-            $updated->ticket?->postSystemMessage('Your request is now being processed by the barangay.');
-        } catch (Throwable $e) {
-            report($e);
-        }
-
-        return $updated;
-    }
-
     /** The "valid until" date chosen by staff: required, in the future, valid through the end of that day. */
     private function validatedExpiry(Request $request): Carbon
     {
@@ -438,21 +463,20 @@ class PermitController extends Controller
         return Carbon::parse($data['expires_at'], config('app.timezone'))->endOfDay();
     }
 
-    /** Locks the row and applies the update only while the request is open (pending or processing). */
+    /** Locks the row and applies the decision only for its assigned reviewer or an administrator. */
     private function decide(ServiceRequest $serviceRequest, array $attributes): ?ServiceRequest
     {
-        return DB::transaction(function () use ($serviceRequest, $attributes) {
+        $actor = auth()->user();
+
+        return DB::transaction(function () use ($serviceRequest, $attributes, $actor) {
             $locked = ServiceRequest::whereKey($serviceRequest->id)->lockForUpdate()->firstOrFail();
 
-            if (! in_array($locked->status, [ServiceRequest::PENDING, ServiceRequest::PROCESSING], true)) {
+            if ($locked->status !== ServiceRequest::PROCESSING ||
+                ((int) $locked->processed_by !== (int) $actor->id && ! $actor->isAdmin())) {
                 return null;
             }
 
-            $locked->update([
-                ...$attributes,
-                'processed_by' => auth()->id(),
-                'processed_at' => now(),
-            ]);
+            $locked->update($attributes);
 
             return $locked->fresh();
         });

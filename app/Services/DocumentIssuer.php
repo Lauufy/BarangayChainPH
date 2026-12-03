@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\IssuedDocument;
 use App\Models\ServiceRequest;
+use App\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonInterface;
 use Endroid\QrCode\Builder\Builder;
@@ -20,19 +21,25 @@ class DocumentIssuer
 {
     private const DISK = 'supabase';
 
-    /** Approves an open request and issues version 1. Returns the existing document if already issued. */
+    /** Approves a Processing request and issues version 1. */
     public function issue(
         ServiceRequest $serviceRequest,
         ?CarbonInterface $expiresAt = null,
         ?int $processorId = null
     ): IssuedDocument {
         return $this->locked($serviceRequest, function (ServiceRequest $application, ?string &$uploadedPath) use ($expiresAt, $processorId) {
-            if ($existing = $this->activeDocument($application)) {
-                return $existing;
+            if ($processorId !== null && (int) $application->processed_by !== $processorId && ! User::find($processorId)?->isAdmin()) {
+                throw new RuntimeException('Only the assigned reviewer or an administrator can approve this application.');
             }
+            if ($existing = $this->activeDocument($application)) {
+                if ($application->status === ServiceRequest::APPROVED) {
+                    return $existing;
+                }
 
-            if (! in_array($application->status, [ServiceRequest::PENDING, ServiceRequest::PROCESSING], true)) {
-                throw new RuntimeException('Only open applications can be issued.');
+                throw new RuntimeException('An issued document already exists for this application.');
+            }
+            if ($application->status !== ServiceRequest::PROCESSING) {
+                throw new RuntimeException('Only applications under review can be approved.');
             }
 
             $documentNumber = $application->permit_number ?? ServiceRequest::generatePermitNumber();
@@ -51,10 +58,6 @@ class DocumentIssuer
                 'approved_at' => now(),
                 'permit_number' => $documentNumber,
                 'rejection_reason' => null,
-                ...($processorId === null ? [] : [
-                    'processed_by' => $processorId,
-                    'processed_at' => now(),
-                ]),
             ]);
 
             $application->issuedDocuments()->save($document);

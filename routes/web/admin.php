@@ -113,6 +113,8 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
                 Route::get('/permits', 'index')->name('permits.index');
                 Route::get('/permits/sections/stats', 'sectionStats')->name('permits.sections.stats');
                 Route::get('/permits/sections/table', 'sectionTable')->name('permits.sections.table');
+                Route::post('/permits/{serviceRequest}/start-review', 'startReview')->name('permits.start-review');
+                Route::patch('/permits/{serviceRequest}/reviewer', 'reassignReviewer')->middleware('role:admin')->name('permits.reassign-reviewer');
                 // Show one permit request.
                 Route::get('/permits/{serviceRequest}', 'show')->name('permits.show');
                 // Approve a permit request.

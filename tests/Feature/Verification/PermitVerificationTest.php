@@ -243,7 +243,10 @@ class PermitVerificationTest extends TestCase
     {
         Storage::fake('supabase');
         view()->getFinder()->prependLocation(base_path('tests/Fixtures/verification'));
-        $application = ServiceRequest::factory()->create(['applicant_name' => $holder]);
+        $application = ServiceRequest::factory()->create([
+            'applicant_name' => $holder,
+            'status' => ServiceRequest::PROCESSING,
+        ]);
         $document = app(DocumentIssuer::class)->issue($application, $expired ? now()->subDay() : null);
 
         return [$document, Storage::disk('supabase')->get($document->file_path)];

@@ -26,6 +26,7 @@ class PermitResubmissionTest extends TestCase
             'role' => 'staff',
             'permissions' => ['permits.review', 'permits.resubmission'],
         ]);
+        $application->update(['status' => ServiceRequest::PROCESSING, 'processed_by' => $staff->id, 'processed_at' => now()]);
         $owner = $application->user;
         $old = UploadedFile::fake()->image('proof.jpg', 10, 10);
         $path = $old->store('service-requirements', 'supabase');
@@ -69,6 +70,7 @@ class PermitResubmissionTest extends TestCase
         Storage::disk('supabase')->assertMissing($path);
         $this->get($edit)->assertRedirect(route('citizen.applications.show', $application));
         $this->actingAs($staff)->get(route('admin.permits.show', $application))->assertOk()->assertSee('14 Rizal Street')->assertSee('Resubmission history');
+        $this->post(route('admin.permits.start-review', $application))->assertSessionHas('success');
         $this->post($url, ['flags' => ['address'], 'notes' => ['address' => 'Include the unit.']])->assertSessionHasNoErrors();
         $this->actingAs($owner)->get($edit)->assertRedirect();
         $this->post($submit, $payload)->assertRedirect()->assertSessionHas('warning');
@@ -79,7 +81,7 @@ class PermitResubmissionTest extends TestCase
     {
         Queue::fake();
         $admin = User::factory()->create(['role' => 'admin']);
-        $permit = ServiceRequest::factory()->create();
+        $permit = ServiceRequest::factory()->create(['status' => ServiceRequest::PROCESSING]);
         $data = ['flags' => ['applicant_name'], 'notes' => ['applicant_name' => 'Correct the spelling of your surname.']];
         $this->actingAs($admin)->post(route('admin.permits.resubmission', $permit), $data)->assertSessionHasNoErrors();
         $link = route('citizen.resubmissions.edit', [$permit, 'revision' => $permit->revisions()->sole()->id]);
@@ -100,7 +102,7 @@ class PermitResubmissionTest extends TestCase
             });
         }
 
-        $otherPermit = ServiceRequest::factory()->create();
+        $otherPermit = ServiceRequest::factory()->create(['status' => ServiceRequest::PROCESSING]);
         Notification::shouldReceive('send')->once()->andThrow(new \RuntimeException('Mail queue unavailable'));
         $this->post(route('admin.permits.resubmission', $otherPermit), $data)->assertSessionHasNoErrors();
         $this->assertSame(ServiceRequest::RESUBMISSION_REQUIRED, $otherPermit->fresh()->status);
@@ -110,7 +112,7 @@ class PermitResubmissionTest extends TestCase
     public function test_only_flagged_changed_answers_can_be_submitted(): void
     {
         Notification::fake();
-        $application = ServiceRequest::factory()->create();
+        $application = ServiceRequest::factory()->create(['status' => ServiceRequest::PROCESSING]);
         $url = route('admin.permits.resubmission', $application);
         $this->actingAs($application->user)->post($url)->assertForbidden();
         $this->actingAs(User::factory()->create(['role' => 'staff', 'permissions' => []]))->post($url)->assertForbidden();

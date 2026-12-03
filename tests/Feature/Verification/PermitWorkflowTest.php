@@ -43,7 +43,7 @@ class PermitWorkflowTest extends TestCase
             'address' => 'Barangay San Luis, Antipolo City',
             'age' => 22,
             'purpose' => 'Employment',
-            'status' => ServiceRequest::PENDING,
+            'status' => ServiceRequest::PROCESSING,
         ]);
 
         $pdf = \Mockery::mock(DomPdfDocument::class);
@@ -95,7 +95,7 @@ class PermitWorkflowTest extends TestCase
             'address' => 'Barangay San Luis, Antipolo City',
             'age' => 22,
             'purpose' => 'Employment',
-            'status' => ServiceRequest::PENDING,
+            'status' => ServiceRequest::PROCESSING,
         ]);
 
         $document = app(DocumentIssuer::class)->issue($application);
@@ -238,7 +238,7 @@ class PermitWorkflowTest extends TestCase
             'address' => 'Barangay San Luis, Antipolo City',
             'age' => 22,
             'purpose' => 'Employment',
-            'status' => ServiceRequest::PENDING,
+            'status' => ServiceRequest::PROCESSING,
         ]);
 
         $legacyDocument = app(DocumentIssuer::class)->issue($application);
@@ -283,7 +283,7 @@ class PermitWorkflowTest extends TestCase
             'address' => 'Barangay San Luis, Antipolo City',
             'age' => 22,
             'purpose' => 'Employment',
-            'status' => ServiceRequest::PENDING,
+            'status' => ServiceRequest::PROCESSING,
         ]);
 
         $document = app(DocumentIssuer::class)->issue($application);
@@ -321,7 +321,7 @@ class PermitWorkflowTest extends TestCase
             'address' => 'Barangay San Luis, Antipolo City',
             'age' => 22,
             'purpose' => 'Employment',
-            'status' => ServiceRequest::PENDING,
+            'status' => ServiceRequest::PROCESSING,
         ]);
 
         $issuer = app(DocumentIssuer::class);
@@ -377,7 +377,7 @@ class PermitWorkflowTest extends TestCase
             'address' => 'Barangay San Luis, Antipolo City',
             'age' => 22,
             'purpose' => 'Employment',
-            'status' => ServiceRequest::PENDING,
+            'status' => ServiceRequest::PROCESSING,
         ]);
 
         try {
@@ -393,7 +393,7 @@ class PermitWorkflowTest extends TestCase
 
         $this->assertDatabaseHas('service_requests', [
             'id' => $application->id,
-            'status' => ServiceRequest::PENDING,
+            'status' => ServiceRequest::PROCESSING,
         ]);
 
         $this->assertDatabaseCount('issued_documents', 0);
@@ -415,7 +415,7 @@ class PermitWorkflowTest extends TestCase
             'address' => 'Barangay San Luis, Antipolo City',
             'age' => 22,
             'purpose' => 'Employment',
-            'status' => ServiceRequest::PENDING,
+            'status' => ServiceRequest::PROCESSING,
         ]);
 
         $issuer = app(DocumentIssuer::class);
@@ -510,7 +510,7 @@ class PermitWorkflowTest extends TestCase
             'address' => 'Barangay San Luis, Antipolo City',
             'age' => 22,
             'purpose' => 'Employment',
-            'status' => ServiceRequest::PENDING,
+            'status' => ServiceRequest::PROCESSING,
         ]);
 
         $issuer = app(DocumentIssuer::class);
@@ -581,7 +581,7 @@ class PermitWorkflowTest extends TestCase
             'address' => 'Barangay San Luis, Antipolo City',
             'age' => 22,
             'purpose' => 'Employment',
-            'status' => ServiceRequest::PENDING,
+            'status' => ServiceRequest::PROCESSING,
         ]);
 
         $issuer = app(DocumentIssuer::class);

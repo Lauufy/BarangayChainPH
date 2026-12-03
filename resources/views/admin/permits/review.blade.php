@@ -10,6 +10,11 @@
         $reviewInputClass =
             'field-sizing-content min-h-14! wrap-anywhere read-only:cursor-text! read-only:opacity-100!';
         $isApproved = $isApproved ?? false;
+        $isPending = $application->status === \App\Models\ServiceRequest::PENDING;
+        $isProcessing = $application->status === \App\Models\ServiceRequest::PROCESSING;
+        $canActOnReview = $isProcessing && (
+            (int) $application->processed_by === (int) auth()->id() || auth()->user()->isAdmin()
+        );
         $canPrintLimit = $isApproved && auth()->user()->hasPermission('permits.print-limit');
         $hasActiveDocument = $isApproved && $activeDocuments->isNotEmpty();
         $hasTools = $canPrintLimit || $hasActiveDocument;
@@ -90,6 +95,21 @@
             </div>
         </header>
 
+        @if ($isProcessing)
+            <div class="rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-sm dark:border-blue-900 dark:bg-blue-950/40">
+                <span class="font-semibold text-blue-900 dark:text-blue-100">Reviewer:</span>
+                <span class="text-blue-800 dark:text-blue-200">{{ $application->processor?->name ?? 'Unassigned' }}</span>
+                <span class="mx-2 text-blue-400" aria-hidden="true">·</span>
+                <span class="font-semibold text-blue-900 dark:text-blue-100">Review started:</span>
+                <span class="text-blue-800 dark:text-blue-200">{{ $application->processed_at?->timezone('Asia/Manila')->format('M j, Y g:i A') ?? 'Timestamp unavailable' }}</span>
+                @if (auth()->user()->isAdmin())
+                    <button type="button" id="open-reassign-reviewer" class="ml-3 rounded-md border border-blue-300 px-3 py-1.5 text-xs font-semibold text-blue-900 hover:bg-blue-100 dark:border-blue-700 dark:text-blue-100 dark:hover:bg-blue-900/40">
+                        Reassign reviewer
+                    </button>
+                @endif
+            </div>
+        @endif
+
         <x-feedbacks.form-errors />
 
         {{-- Row 1: applicant | documents. Row 2: request details | certificate tools --}}
@@ -157,7 +177,12 @@
                 </ul>
 
                 {{-- Decision --}}
-                @if ($isOpen)
+                @if ($isPending && auth()->user()->hasPermission('permits.review'))
+                    <button type="button" id="open-start-review" aria-haspopup="dialog"
+                        class="mt-4 w-full rounded-md bg-[#0a1f6b] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#0c2788] dark:bg-blue-600 dark:hover:bg-blue-500">
+                        Start Review
+                    </button>
+                @elseif ($isProcessing && $canActOnReview)
                     <div class="mt-4 grid grid-cols-2 gap-3">
                         @if (auth()->user()->hasPermission('permits.reject'))
                             <button type="button" id="open-reject"
@@ -179,6 +204,15 @@
                             Request Resubmission
                         </button>
                     @endif
+                @elseif ($isProcessing)
+                    <div class="mt-4 space-y-3 rounded-md bg-blue-50 p-3 dark:bg-blue-500/10">
+                        <p class="text-sm font-semibold text-blue-800 dark:text-blue-300">
+                            Assigned to {{ $application->processor?->name ?? 'No reviewer' }}
+                        </p>
+                        @if ($application->processed_at)
+                            <p class="text-xs text-blue-700 dark:text-blue-200">Review started {{ $application->processed_at->timezone('Asia/Manila')->format('M j, Y g:i A') }}</p>
+                        @endif
+                    </div>
                 @elseif ($application->rejection_reason)
                     <div class="mt-4 rounded-md bg-red-50 p-3 dark:bg-red-500/10">
                         <p class="text-sm font-semibold text-red-800 dark:text-red-300">Application rejected</p>
@@ -429,7 +463,42 @@
     {{-- ============================================================ --}}
     {{-- DECISION MODALS (native <dialog>)                            --}}
     {{-- ============================================================ --}}
-    @if ($isOpen)
+    @if ($isPending && auth()->user()->hasPermission('permits.review'))
+        <dialog id="start-review-dialog" class="{{ $dialogClass }}">
+            <form method="POST" action="{{ route('admin.permits.start-review', $application) }}" class="p-4 sm:p-5">
+                @csrf
+                <h3 class="text-base font-semibold text-slate-900 dark:text-white">Start application review?</h3>
+                <p class="{{ $hintClass }} mt-2">You will be assigned as the reviewer. The review start time will be recorded.</p>
+                <div class="mt-5 flex items-center gap-3">
+                    <button type="button" data-close-dialog class="{{ $cancelClass }}">Cancel</button>
+                    <x-form.button type="submit" loadingText="Starting review..." color="blue" class="w-[50%]">Start Review</x-form.button>
+                </div>
+            </form>
+        </dialog>
+    @endif
+
+    @if ($isProcessing && auth()->user()->isAdmin())
+        <dialog id="reassign-reviewer-dialog" class="{{ $dialogClass }}">
+            <form id="reassign-reviewer-form" method="POST" action="{{ route('admin.permits.reassign-reviewer', $application) }}" class="p-4 sm:p-5">
+                @csrf
+                @method('PATCH')
+                <h3 class="text-base font-semibold text-slate-900 dark:text-white">Reassign reviewer</h3>
+                <label for="reviewer_id" class="mt-4 block text-sm font-medium text-slate-700 dark:text-slate-200">Authorized reviewer</label>
+                <select id="reviewer_id" name="reviewer_id" required aria-invalid="@error('reviewer_id') true @else false @enderror" class="mt-1 w-full rounded-md border border-slate-[300] bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white @error('reviewer_id') border-red-500 @enderror">
+                    @foreach ($reviewers as $reviewer)
+                        <option value="{{ $reviewer->id }}" @selected((int) old('reviewer_id', $application->processed_by) === $reviewer->id)>{{ $reviewer->name }}{{ $reviewer->isAdmin() ? ' (Admin)' : '' }}</option>
+                    @endforeach
+                </select>
+                @error('reviewer_id') <p class="mt-1 text-sm text-red-600" role="alert">{{ $message }}</p> @enderror
+                <div class="mt-5 flex items-center gap-3">
+                    <button type="button" data-close-dialog class="{{ $cancelClass }}">Cancel</button>
+                    <x-form.button type="submit" id="confirm-reassignment" loadingText="Reassigning..." color="blue" class="w-[50%]">Reassign</x-form.button>
+                </div>
+            </form>
+        </dialog>
+    @endif
+
+    @if ($isProcessing && $canActOnReview)
         @if (auth()->user()->hasPermission('permits.resubmission'))
             @include('admin.permits.request-corrections')
         @endif
@@ -464,7 +533,7 @@
 
                     <div class="mt-4 flex w-full items-center gap-3">
                         <button type="button" data-close-dialog class="{{ $cancelClass }}">Cancel</button>
-                        <x-form.button type="button" id="confirm-approve" loadingText="Approving..." color="blue"
+                        <x-form.button type="submit" id="confirm-approve" loadingText="Approving..." color="blue"
                             class="w-[50%]">Approve</x-form.button>
                     </div>
                 </form>
@@ -501,7 +570,7 @@
                             class="w-[50%] rounded-md bg-slate-100 px-6 py-3.5 text-sm font-bold text-red-600 transition hover:bg-slate-300 dark:bg-slate-800 dark:text-red-300 dark:hover:bg-slate-700">
                             Cancel
                         </button>
-                        <x-form.button type="button" id="confirm-reject" loadingText="Rejecting..." color="red"
+                        <x-form.button type="submit" id="confirm-reject" loadingText="Rejecting..." color="red"
                             class="w-[50%]">
                             Reject
                         </x-form.button>
@@ -630,29 +699,39 @@
                     openDialog('print-limit-dialog');
                 } else if (target.closest('#open-corrections')) {
                     openCorrections();
+                } else if (target.closest('#open-start-review')) {
+                    openDialog('start-review-dialog');
+                } else if (target.closest('#open-reassign-reviewer')) {
+                    openDialog('reassign-reviewer-dialog');
                 } else if (target.closest('#open-approve') && approveDialog) {
                     openDialog('approve-dialog');
                 } else if (target.closest('#open-reject') && rejectDialog) {
                     openDialog('reject-dialog');
                     document.getElementById('rejection_reason').focus();
-                } else if (target.closest('#confirm-approve')) {
-                    var form = document.getElementById('approve-form');
-                    if (!form.reportValidity()) return;
-                    target.closest('#confirm-approve').disabled = true; // prevent double submit
-                    form.submit();
+                } else if (target.closest('#confirm-reassignment')) {
+                    var assignmentForm = document.getElementById('reassign-reviewer-form');
+                    if (!assignmentForm.reportValidity()) return;
+                    e.preventDefault();
+                    tConfirmation({
+                        title: 'Reassign this application?',
+                        text: 'The selected staff member will become the assigned reviewer.',
+                        confirmLabel: 'Yes, reassign',
+                    }).then(function(ok) {
+                        if (!ok) return;
+                        assignmentForm.requestSubmit(target.closest('#confirm-reassignment'));
+                    });
                 } else if (target.closest('#confirm-reject')) {
                     var reason = document.getElementById('rejection_reason');
                     var error = document.getElementById('reason-error');
 
                     if (reason.value.trim().length < 5) {
+                        e.preventDefault();
                         error.textContent = 'Enter a reason of at least 5 characters.';
                         error.classList.remove('hidden');
                         reason.focus();
                         return;
                     }
 
-                    target.closest('#confirm-reject').disabled = true;
-                    document.getElementById('reject-form').submit();
                 }
             });
 
@@ -663,11 +742,13 @@
             });
 
             // Reopen the right dialog when the server refused the input
-            @if ($isOpen && $errors->hasAny(['flags', 'flags.*', 'notes.*', 'message']))
+            @if ($errors->has('reviewer_id'))
+                openDialog('reassign-reviewer-dialog');
+            @elseif ($isProcessing && $canActOnReview && $errors->hasAny(['flags', 'flags.*', 'notes.*', 'message']))
                 openCorrections();
-            @elseif ($isOpen && $errors->has('rejection_reason'))
+            @elseif ($isProcessing && $canActOnReview && $errors->has('rejection_reason'))
                 openDialog('reject-dialog');
-            @elseif ($isOpen && $errors->has('expires_at'))
+            @elseif ($isProcessing && $canActOnReview && $errors->has('expires_at'))
                 openDialog('approve-dialog');
             @elseif ($errors->has('expires_at'))
                 openDialog('reissue-dialog');

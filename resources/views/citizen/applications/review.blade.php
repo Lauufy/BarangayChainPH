@@ -355,11 +355,11 @@
                         <div class="flex items-center justify-between gap-3 border-t border-(--gray-100) px-3 py-3.5 sm:px-5 sm:py-4 dark:border-(--gray-700)">
                             <div>
                                 <p class="text-xs font-semibold text-(--gray-900) dark:text-(--gray-50)">Need assistance?</p>
-                                <p class="text-xs text-(--gray-500) dark:text-(--gray-400)">Reference ID auto-attached.</p>
+                                <p class="text-xs text-(--gray-500) dark:text-(--gray-400)">Check your request support ticket.</p>
                             </div>
                             <a href="{{ route('citizen.tickets.show', $application) }}"
                                 class="inline-flex items-center gap-1.5 rounded border border-(--gray-300) bg-(--white) px-2.5 py-1.5 text-xs font-semibold text-(--gray-800) hover:bg-(--gray-50) sm:gap-2 sm:px-4 sm:py-2 sm:text-sm dark:border-(--gray-600) dark:bg-(--gray-800) dark:text-(--gray-100) dark:hover:bg-(--gray-700)">
-                                <span class="sm:hidden">Open ticket</span><span class="hidden sm:inline">Open Support Ticket</span>
+                                <span class="sm:hidden">View Ticket</span><span class="hidden sm:inline">View Ticket</span>
                             </a>
                         </div>
                     </section>

@@ -27,8 +27,9 @@ class PermitResubmissionController extends Controller
     {
         $revision = DB::transaction(function () use ($request, $serviceRequest) {
             $application = ServiceRequest::whereKey($serviceRequest)->lockForUpdate()->firstOrFail();
-            if (! in_array($application->status, [ServiceRequest::PENDING, ServiceRequest::PROCESSING], true)) {
-                throw ValidationException::withMessages(['flags' => 'This application is no longer open for review.']);
+            if ($application->status !== ServiceRequest::PROCESSING ||
+                ((int) $application->processed_by !== (int) $request->user()->id && ! $request->user()->isAdmin())) {
+                throw ValidationException::withMessages(['flags' => 'Only the assigned reviewer or an administrator can request corrections while an application is processing.']);
             }
             $fields = PermitCorrectionFields::for($application);
             $data = $request->validate([
@@ -100,6 +101,7 @@ class PermitResubmissionController extends Controller
                 foreach ($values as $key => $value) {
                     if ($fields[$key]['type'] === 'file') {
                         $items[$key] = $this->replaceDocument($application, $key, $value, $items[$key], $created, $replaced);
+
                         continue;
                     }
                     $previous = $fields[$key]['value'];
