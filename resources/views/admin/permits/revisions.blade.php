@@ -25,7 +25,7 @@
                             @if ($revision->submitted_at)
                                 <div class="flex gap-1.5">
                                     <dt class="shrink-0">Submitted by</dt>
-                                    <dd class="font-medium text-slate-700 dark:text-slate-300">{{ $application->user->name }}</dd>
+                                    <dd class="font-medium text-slate-700 dark:text-slate-300">{{ $application->user?->name ?? $application->submitter?->name ?? 'Assisted by staff' }}</dd>
                                     <dd>· {{ $revision->submitted_at->format('M j, Y g:i A') }}</dd>
                                 </div>
                             @endif

@@ -1,8 +1,8 @@
-@extends('layouts.citizen')
+@extends(($adminAssisted ?? false) ? 'layouts.admin' : 'layouts.citizen')
 
 @section('title', $service['title'])
-@section('back_url', route('citizen.services'))
-@section('back_title', 'Services Requests')
+@section('back_url', $backUrl ?? route('citizen.services'))
+@section('back_title', $backTitle ?? 'Services Requests')
 
 @section('content')
     @php
@@ -40,7 +40,11 @@
                 {{ $service['title'] }}
             </h1>
             <p class="{{ $sub }} mx-auto mt-2 max-w-3xl">
-                Review your verified details, complete the required fields, and attach your documents before submitting.
+                @if ($adminAssisted ?? false)
+                    Review the resident’s details, inspect identity, complete the application, and attach the required documents.
+                @else
+                    Review your verified details, complete the required fields, and attach your documents before submitting.
+                @endif
             </p>
         </div>
 
@@ -49,7 +53,7 @@
         </div>
 
         <form id="apply-form" data-validate data-validation-steps method="POST"
-            action="{{ route('citizen.' . $slug . '.store') }}" enctype="multipart/form-data" novalidate>
+            action="{{ $formAction }}" enctype="multipart/form-data" novalidate>
             @csrf
 
             <div data-panel="1" class="space-y-4">
@@ -57,6 +61,21 @@
                 @include('citizen.service-requests.app-details')
                 @if ($requirements->isNotEmpty())
                     @include('citizen.service-requests.documents')
+                @endif
+                @if ($adminAssisted ?? false)
+                    <section class="{{ $card }} space-y-4" aria-labelledby="walk-in-check-heading">
+                        <div>
+                            <h3 id="walk-in-check-heading" class="{{ $h3 }}">Identity and resident confirmation</h3>
+                            <p class="{{ $sub }} mt-1">Record how staff checked the resident’s identity and how the resident confirmed consent.</p>
+                        </div>
+                        <x-form.input light name="verification_method" label="Identity verification method" type="select" required :options="$verificationMethods" :value="old('verification_method')" />
+                        <x-form.input light name="consent_method" label="Consent provided by resident" type="select" required :options="['verbal' => 'Verbal confirmation', 'written' => 'Written consent']" :value="old('consent_method')" />
+                        <label class="flex items-start gap-3 text-sm text-(--gray-800) dark:text-(--gray-100)">
+                            <input type="checkbox" name="resident_confirmed" value="1" required @checked(old('resident_confirmed')) class="mt-0.5 size-4 rounded border-(--gray-400) text-(--blue-700) focus:ring-(--blue-600)">
+                            <span>The resident reviewed these details and confirmed the application is accurate.</span>
+                        </label>
+                        @error('resident_confirmed')<p role="alert" class="text-sm text-red-700 dark:text-red-300">{{ $message }}</p>@enderror
+                    </section>
                 @endif
             </div>
 
@@ -83,7 +102,7 @@
             </div>
 
             <div id="submit-wrap" class="flex-2 hidden sm:flex-none">
-                <button type="submit" form="apply-form" id="submit-button"
+                <button type="submit" form="apply-form" id="submit-button" data-loading data-loading-text="{{ ($adminAssisted ?? false) ? 'Submitting application...' : 'Submitting...' }}"
                     class="{{ $btn }} bg-(--green-700) text-(--white) hover:bg-(--green-600) focus-visible:ring-(--green-500) w-full disabled:opacity-60 sm:w-auto sm:min-w-36">Submit</button>
             </div>
         </div>
@@ -92,7 +111,7 @@
     <div
         class="border-(--blue-200) bg-(--blue-50) text-(--gray-800) dark:border-(--blue-800) dark:text-(--gray-200) mt-4 rounded-md border px-4 py-3 text-sm dark:bg-[color-mix(in_srgb,var(--blue-900)_40%,transparent)]">
         Need to correct your profile? Update it through your
-        <a href="{{ route('citizen.profile') }}"
+        <a href="{{ ($adminAssisted ?? false) ? route('admin.residents.show', $walkInResident) : route('citizen.profile') }}"
             class="text-(--blue-700) hover:text-(--blue-800) dark:text-(--blue-300) dark:hover:text-(--blue-200) font-semibold underline">verified
             profile page</a>
         before applying.

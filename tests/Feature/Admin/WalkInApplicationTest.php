@@ -1,0 +1,243 @@
+<?php
+
+namespace Tests\Feature\Admin;
+
+use App\Jobs\RecordPermitOnBlockchain;
+use App\Models\BlockchainRecord;
+use App\Models\CitizenProfile;
+use App\Models\IssuedDocument;
+use App\Models\ServiceRequest;
+use App\Models\User;
+use App\Services\BlockchainRegistry;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class WalkInApplicationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_authorized_staff_can_submit_an_accountless_walk_in_and_print_its_acknowledgment(): void
+    {
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => ['permits.review', 'permits.walk-in'],
+        ]);
+        $resident = $this->resident($staff);
+
+        $this->actingAs($staff)->post(route('admin.permits.walk-in.store', [$resident, 'certificate-of-indigency']), [
+            'purpose' => 'Scholarship',
+            'agree_truth' => '1',
+            'verification_method' => 'original_id_seen',
+            'consent_method' => 'verbal',
+            'resident_confirmed' => '1',
+        ])->assertRedirect();
+
+        $application = ServiceRequest::query()->firstOrFail();
+        $this->assertNull($application->user_id);
+        $this->assertSame($resident->id, $application->citizen_profile_id);
+        $this->assertSame('walk_in', $application->submission_channel);
+        $this->assertSame($staff->id, $application->submitted_by);
+        $this->assertSame('original_id_seen', $application->verification_method);
+        $this->assertSame($staff->id, $application->identity_checked_by);
+        $this->assertNotNull($application->identity_checked_at);
+        $this->assertSame('verbal', $application->consent_method);
+        $this->assertSame($staff->id, $application->consent_confirmed_by);
+        $this->assertSame(ServiceRequest::PENDING, $application->status);
+        $this->assertDatabaseCount('tickets', 0);
+
+        $this->actingAs($staff)->get(route('admin.permits.walk-in.acknowledgment', $application))
+            ->assertOk()
+            ->assertSee($application->reference_number)
+            ->assertSee($resident->resident_number)
+            ->assertSee($staff->name);
+    }
+
+    public function test_walk_in_submission_rejects_missing_resident_confirmation_and_duplicate_open_requests(): void
+    {
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => ['permits.review', 'permits.walk-in'],
+        ]);
+        $resident = $this->resident($staff);
+        $url = route('admin.permits.walk-in.store', [$resident, 'certificate-of-indigency']);
+        $payload = [
+            'purpose' => 'Scholarship',
+            'agree_truth' => '1',
+            'verification_method' => 'original_id_seen',
+            'consent_method' => 'written',
+        ];
+
+        $this->actingAs($staff)->from(route('admin.permits.walk-in.create', [$resident, 'certificate-of-indigency']))
+            ->post($url, $payload)
+            ->assertRedirect(route('admin.permits.walk-in.create', [$resident, 'certificate-of-indigency']))
+            ->assertSessionHasErrors('resident_confirmed');
+        $this->assertDatabaseCount('service_requests', 0);
+
+        $payload['resident_confirmed'] = '1';
+        $this->actingAs($staff)->post($url, $payload)->assertRedirect();
+        $this->actingAs($staff)->from(route('admin.permits.walk-in.create', [$resident, 'certificate-of-indigency']))
+            ->post($url, $payload)
+            ->assertRedirect(route('admin.permits.walk-in.create', [$resident, 'certificate-of-indigency']))
+            ->assertSessionHas('error');
+        $this->assertDatabaseCount('service_requests', 1);
+    }
+
+    public function test_permit_detail_is_safe_for_an_accountless_walk_in(): void
+    {
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => ['permits.review'],
+        ]);
+        $resident = $this->resident($staff);
+        $application = ServiceRequest::factory()->create([
+            'user_id' => null,
+            'citizen_profile_id' => $resident->id,
+            'submission_channel' => 'walk_in',
+            'submitted_by' => $staff->id,
+            'verification_method' => 'original_id_seen',
+            'identity_checked_by' => $staff->id,
+            'identity_checked_at' => now(),
+            'consent_method' => 'verbal',
+            'consent_confirmed_by' => $staff->id,
+            'consent_confirmed_at' => now(),
+        ]);
+
+        $this->actingAs($staff)->get(route('admin.permits.show', $application))
+            ->assertOk()
+            ->assertSee($resident->resident_number)
+            ->assertSee('Assisted submission');
+    }
+
+    public function test_assigned_staff_can_assist_an_accountless_resident_with_corrections(): void
+    {
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => ['permits.review', 'permits.resubmission'],
+        ]);
+        $resident = $this->resident($staff);
+        $application = ServiceRequest::factory()->create([
+            'user_id' => null,
+            'citizen_profile_id' => $resident->id,
+            'service_type' => ServiceRequest::CERTIFICATE_OF_INDIGENCY,
+            'submission_channel' => 'walk_in',
+            'status' => ServiceRequest::RESUBMISSION_REQUIRED,
+            'processed_by' => $staff->id,
+            'details' => ['purpose' => 'Scholarship'],
+            'purpose' => 'Scholarship',
+        ]);
+        $revision = $application->revisions()->create([
+            'requested_by' => $staff->id,
+            'reviewer_name' => $staff->name,
+            'items' => ['purpose' => ['label' => 'Purpose', 'note' => 'Select the correct purpose.', 'old' => 'Scholarship']],
+        ]);
+
+        $this->actingAs($staff)->get(route('admin.permits.assisted-resubmission.edit', $application))
+            ->assertOk()->assertSee('Work with the resident');
+        $this->actingAs($staff)->post(route('admin.permits.assisted-resubmission.submit', $application), [
+            'revision' => $revision->id,
+            'corrections' => ['purpose' => 'Medical Assistance'],
+        ])->assertRedirect(route('admin.permits.show', $application));
+
+        $this->assertSame(ServiceRequest::PENDING, $application->fresh()->status);
+        $this->assertNull($application->fresh()->processed_by);
+        $this->assertSame('Medical Assistance', $application->fresh()->purpose);
+        $this->assertNotNull($revision->fresh()->submitted_at);
+    }
+
+    public function test_physical_release_requires_a_confirmed_chain_record_and_cannot_be_duplicated(): void
+    {
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => ['permits.review', 'permits.release'],
+        ]);
+        $application = ServiceRequest::factory()->create([
+            'status' => ServiceRequest::APPROVED,
+            'approved_at' => now(),
+        ]);
+        $document = IssuedDocument::query()->create([
+            'service_request_id' => $application->id,
+            'document_uuid' => (string) str()->uuid(),
+            'document_number' => 'PERMIT-TEST-001',
+            'version' => 1,
+            'disk' => 'supabase',
+            'file_path' => 'issued-documents/test.pdf',
+            'file_hash' => str_repeat('a', 64),
+            'issued_at' => now(),
+        ]);
+        $releaseUrl = route('admin.permits.release', $application);
+
+        $this->actingAs($staff)->post($releaseUrl, ['release_method' => 'resident_pickup'])
+            ->assertSessionHas('error');
+        $this->assertNull($document->fresh()->released_at);
+
+        BlockchainRecord::query()->create([
+            'issued_document_id' => $document->id,
+            'network' => 'sepolia',
+            'tx_hash' => '0x'.str_repeat('a', 64),
+            'recorded_at' => now(),
+        ]);
+        $this->actingAs($staff)->post($releaseUrl, ['release_method' => 'resident_pickup'])
+            ->assertSessionHas('success');
+        $this->assertSame($staff->id, $document->fresh()->released_by);
+        $this->assertSame('resident_pickup', $document->fresh()->release_method);
+        $this->assertNotNull($document->fresh()->released_at);
+
+        $this->actingAs($staff)->post($releaseUrl, ['release_method' => 'authorized_representative'])
+            ->assertSessionHas('error');
+        $this->assertSame('resident_pickup', $document->fresh()->release_method);
+    }
+
+    public function test_accountless_walk_in_uses_the_existing_approval_document_and_blockchain_queue(): void
+    {
+        Storage::fake('supabase');
+        Queue::fake();
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => ['permits.review', 'permits.approve'],
+        ]);
+        $resident = $this->resident($staff);
+        $application = ServiceRequest::factory()->create([
+            'user_id' => null,
+            'citizen_profile_id' => $resident->id,
+            'service_type' => ServiceRequest::CERTIFICATE_OF_INDIGENCY,
+            'submission_channel' => 'walk_in',
+            'status' => ServiceRequest::PROCESSING,
+            'processed_by' => $staff->id,
+            'purpose' => 'Scholarship',
+            'details' => ['purpose' => 'Scholarship', 'nationality' => 'Filipino'],
+        ]);
+        $this->mock(BlockchainRegistry::class)->shouldReceive('contractInfo')->once()->andReturn(['paused' => false]);
+
+        $this->actingAs($staff)->post(route('admin.permits.approve', $application), [
+            'expires_at' => now()->addYear()->toDateString(),
+        ])->assertRedirect(route('admin.permits.show', $application))->assertSessionHas('success');
+
+        $this->assertSame(ServiceRequest::APPROVED, $application->fresh()->status);
+        $this->assertNull($application->fresh()->user_id);
+        $document = $application->issuedDocuments()->sole();
+        $this->assertTrue(Storage::disk('supabase')->exists($document->file_path));
+        $this->assertDatabaseHas('blockchain_records', ['issued_document_id' => $document->id]);
+        Queue::assertPushed(RecordPermitOnBlockchain::class);
+    }
+
+    private function resident(User $staff): CitizenProfile
+    {
+        return CitizenProfile::query()->create([
+            'resident_number' => 'RES-'.strtoupper(str()->random(10)),
+            'full_name' => 'Accountless Resident',
+            'registered_by' => $staff->id,
+            'date_of_birth' => '1990-04-12',
+            'gender' => 'Female',
+            'civil_status' => 'Single',
+            'nationality' => 'Filipino',
+            'place_of_birth' => 'Antipolo City',
+            'barangay' => 'San Luis',
+            'city_municipality' => 'Antipolo City',
+            'province' => 'Rizal',
+            'zip_code' => '1870',
+            'address' => 'San Luis, Antipolo City, Rizal',
+        ]);
+    }
+}

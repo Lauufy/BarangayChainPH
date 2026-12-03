@@ -1,6 +1,6 @@
 @props(['reference' => null, 'person' => null, 'note' => null])
 
-<tr @if ($note) data-record-note="{{ $note }}" @endif>
+<tr {{ $attributes }} @if ($note) data-record-note="{{ $note }}" @endif>
     {{ $slot }}
     @if ($person)
         <td data-mobile-only data-person data-label="Applicant">{{ $person }}</td>

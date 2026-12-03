@@ -1,6 +1,6 @@
-{{-- Read-only account popup. Filled by JS from window.userRecords (set in index.blade.php). --}}
-<x-admin.modal id="viewUserModal" title="Account details" subtitle="Account information, role, and profile details."
-    size="max-w-xl">
+{{-- Read-only account/resident popup. Filled from the current directory page. --}}
+<x-admin.modal id="viewUserModal" title="Record details" subtitle="Account and resident profile information."
+    size="max-w-3xl">
 
     {{-- Identity --}}
     <div class="flex items-center gap-4 p-6">
@@ -57,6 +57,11 @@
                 Permissions
             </button>
 
+            <a id="viewResidentProfileBtn" href="#"
+                class="hidden items-center justify-center rounded-md border border-(--blue-700)/30 px-4 py-3 text-sm font-semibold text-(--blue-700) transition hover:bg-(--blue-50) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--blue-500) dark:border-(--celadon-500)/40 dark:text-(--celadon-500) dark:hover:bg-(--celadon-500)/10">
+                Open full resident profile
+            </a>
+
             <div class="grid grid-cols-2 gap-3 sm:ml-auto sm:w-80">
                 <button type="button" data-modal-close
                     class="w-full rounded-md border border-(--gray-300) bg-(--white) px-4 py-2.5 text-sm font-semibold text-(--gray-700) transition hover:bg-(--gray-100) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--blue-500) dark:border-white/20 dark:bg-transparent dark:text-(--gray-200) dark:hover:bg-white/10 dark:focus-visible:ring-(--celadon-500)">
@@ -76,10 +81,10 @@
             const $ = (id) => document.getElementById(id);
             let currentId = null;
 
-            window.openViewUserModal = function(id) {
-                const u = window.userRecords[id];
+            window.openDirectoryModal = function(key) {
+                const u = (window.directoryRecords || {})[key];
                 if (!u) return;
-                currentId = id;
+                currentId = u.id;
 
                 // Photo, or initials when there is no photo
                 const img = $('viewUserAvatar');
@@ -89,15 +94,15 @@
                 $('viewUserInitials').textContent = window.userInitials(u.name);
 
                 $('viewUserName').textContent = u.name;
-                $('viewUserEmail').textContent = u.email;
-                $('viewUserRole').textContent = u.role;
+                $('viewUserEmail').textContent = u.email || 'No email address';
+                $('viewUserRole').textContent = u.role_label || u.role;
 
                 // Show only the badge that matches this account's status
                 modal.querySelectorAll('[data-status-badge]').forEach((el) =>
                     el.classList.toggle('hidden', el.dataset.statusBadge !== u.status));
 
                 // Staff fields hide for citizens, citizen fields hide for staff / admin
-                const isCitizen = u.role === 'citizen';
+                const isCitizen = u.role === 'citizen' || u.role === 'resident';
                 modal.querySelectorAll('[data-field]').forEach((el) => {
                     const group = el.dataset.group;
                     el.textContent = u[el.dataset.field] || '—';
@@ -105,17 +110,27 @@
                         (group === 'staff' && isCitizen) || (group === 'citizen' && !isCitizen));
                 });
 
-                $('viewUserPermissions').classList.toggle('hidden', !u.is_staff);
-                $('viewUserPermissionCount').textContent = u.permission_count;
+                $('viewUserPermissions').classList.toggle('hidden', !u.is_account || !u.is_staff);
+                $('viewUserPermissionCount').textContent = u.permission_count || 0;
 
                 // Permissions button: staff only, and nobody manages their own
-                $('viewUserEditBtn').classList.toggle('hidden', !@json(auth()->user()->hasPermission('users.update')) || (u.role === 'admin' && !@json(auth()->user()->isAdmin())));
-                const showPerms = @json(auth()->user()->hasPermission('users.manage-permissions')) && u.is_staff && !u.is_self;
+                const canEditAccount = u.is_account && @json(auth()->user()->hasPermission('users.update')) && !(u.role === 'admin' && !@json(auth()->user()->isAdmin()));
+                $('viewUserEditBtn').classList.toggle('hidden', !canEditAccount);
+                const showPerms = u.is_account && @json(auth()->user()->hasPermission('users.manage-permissions')) && u.is_staff && !u.is_self;
                 $('viewUserPermissionsBtn').classList.toggle('hidden', !showPerms);
                 $('viewUserPermissionsBtn').classList.toggle('inline-flex', showPerms);
 
+                const profileLink = $('viewResidentProfileBtn');
+                profileLink.href = u.profile_url || '#';
+                profileLink.classList.toggle('hidden', !u.profile_url);
+                profileLink.classList.toggle('inline-flex', !!u.profile_url);
+
                 modal.classList.remove('hidden');
                 modal.classList.add('flex');
+            };
+
+            window.openViewUserModal = function(id) {
+                window.openDirectoryModal(`account-${id}`);
             };
 
             window.closeViewUserModal = function() {

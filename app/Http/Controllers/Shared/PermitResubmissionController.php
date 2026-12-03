@@ -61,7 +61,7 @@ class PermitResubmissionController extends Controller
         });
 
         try {
-            $serviceRequest->user->notify(new PermitCorrectionsRequested($serviceRequest, $revision));
+            $serviceRequest->user?->notify(new PermitCorrectionsRequested($serviceRequest, $revision));
         } catch (Throwable $exception) {
             report($exception);
         }
@@ -78,14 +78,36 @@ class PermitResubmissionController extends Controller
         ]);
     }
 
+    public function assistedEdit(Request $request, ServiceRequest $serviceRequest): View
+    {
+        $revision = $this->activeRevision($request, $serviceRequest, false, true);
+
+        return view('citizen.applications.resubmit', [
+            'application' => $serviceRequest,
+            'revision' => $revision,
+            'fields' => PermitCorrectionFields::for($serviceRequest),
+            'assisted' => true,
+        ]);
+    }
+
     public function submit(Request $request, ServiceRequest $serviceRequest): RedirectResponse
+    {
+        return $this->saveCorrections($request, $serviceRequest, false);
+    }
+
+    public function assistedSubmit(Request $request, ServiceRequest $serviceRequest): RedirectResponse
+    {
+        return $this->saveCorrections($request, $serviceRequest, true);
+    }
+
+    private function saveCorrections(Request $request, ServiceRequest $serviceRequest, bool $assisted): RedirectResponse
     {
         $created = [];
         $replaced = [];
         try {
-            DB::transaction(function () use ($request, $serviceRequest, &$created, &$replaced) {
+            DB::transaction(function () use ($request, $serviceRequest, $assisted, &$created, &$replaced) {
                 $application = ServiceRequest::whereKey($serviceRequest)->lockForUpdate()->firstOrFail();
-                $revision = $this->activeRevision($request, $application, true);
+                $revision = $this->activeRevision($request, $application, true, $assisted);
                 $items = $revision->items;
                 $fields = PermitCorrectionFields::for($application);
                 $rules = ['corrections' => ['required', 'array:'.implode(',', array_keys($items))]];
@@ -152,16 +174,27 @@ class PermitResubmissionController extends Controller
         }
         $this->removeFiles($replaced);
 
-        return redirect()->route('citizen.applications.show', $serviceRequest)->with('success', 'Corrections submitted. Your application is pending review.');
+        $destination = $assisted ? 'admin.permits.show' : 'citizen.applications.show';
+
+        return redirect()->route($destination, $serviceRequest)->with('success', 'Corrections submitted. Your application is pending review.');
     }
 
-    private function activeRevision(Request $request, ServiceRequest $application, bool $submitting = false): PermitRevision
+    private function activeRevision(Request $request, ServiceRequest $application, bool $submitting = false, bool $assisted = false): PermitRevision
     {
-        abort_unless($application->user_id === $request->user()->id, 404);
+        if ($assisted) {
+            abort_unless(
+                $request->user()->hasPermission('permits.resubmission')
+                    && ((int) $application->processed_by === (int) $request->user()->id || $request->user()->isAdmin()),
+                404
+            );
+        } else {
+            abort_unless($application->user_id === $request->user()->id, 404);
+        }
         $revision = $application->revisions()->whereNull('submitted_at')->latest('id')->first();
         if ($application->status !== ServiceRequest::RESUBMISSION_REQUIRED || ! $revision ||
             (($submitting || $request->has('revision')) && $request->integer('revision') !== $revision->id)) {
-            throw new HttpResponseException(redirect()->route('citizen.applications.show', $application)
+            $destination = $assisted ? 'admin.permits.show' : 'citizen.applications.show';
+            throw new HttpResponseException(redirect()->route($destination, $application)
                 ->with('warning', 'This correction link is no longer active. Check your application for the latest status.'));
         }
 

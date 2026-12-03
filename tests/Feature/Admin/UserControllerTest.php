@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Models\CitizenProfile;
 use App\Models\IssuedDocument;
 use App\Models\ServiceRequest;
 use App\Models\User;
@@ -123,7 +124,8 @@ class UserControllerTest extends TestCase
         $allResponse = $this->actingAs($admin)->get(route('admin.users.index'));
         $allResponse->assertOk()
             ->assertSee('id="viewUserModal"', false)
-            ->assertSee('id="editUserModal"', false);
+            ->assertSee('id="editUserModal"', false)
+            ->assertSee('Open full resident profile');
 
         $table = $this->actingAs($admin)->get(route('admin.users.sections.table'));
         $table->assertOk()
@@ -138,6 +140,60 @@ class UserControllerTest extends TestCase
         $this->get(route('admin.users.sections.table', ['users_tab' => 'citizens']))
             ->assertOk()
             ->assertViewHas('paginator', fn ($paginator): bool => $paginator->getPageName() === 'citizen_page');
+    }
+
+    public function test_directory_tabs_combine_citizen_accounts_with_unlinked_residents_without_duplicates(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $employee = User::factory()->create(['role' => 'staff', 'name' => 'Employee Example']);
+        $employee->employeeProfile()->create([
+            'employee_id' => 'BSLCNPH-TEST-0001',
+            'department' => 'Administration',
+            'position' => 'Clerk',
+        ]);
+        $citizen = User::factory()->create(['role' => 'citizen', 'name' => 'Linked Citizen']);
+        $profile = $citizen->citizenProfile()->create([
+            'full_name' => 'Linked Citizen',
+            'date_of_birth' => '1990-04-12',
+            'barangay' => 'San Luis',
+        ]);
+        $resident = CitizenProfile::query()->create([
+            'full_name' => 'Accountless Resident',
+            'date_of_birth' => '1988-05-10',
+            'barangay' => 'San Luis',
+        ]);
+
+        $this->actingAs($admin)->get(route('admin.users.sections.table', ['users_tab' => 'all']))
+            ->assertOk()
+            ->assertViewHas('paginator', fn ($paginator): bool => $paginator->total() === 4)
+            ->assertViewHas('rows', fn (Collection $rows): bool => $rows->contains(fn ($row): bool => $row->account?->is($citizen)
+                && $row->id === $profile->resident_number)
+                && $rows->contains(fn ($row): bool => $row->account?->is($employee)
+                    && $row->id === 'BSLCNPH-TEST-0001'))
+            ->assertViewHas('directoryRecords', fn (Collection $records): bool => $records->get('resident-'.$resident->id)['resident_number'] === $resident->resident_number
+                && $records->get('account-'.$citizen->id)['resident_number'] === $profile->resident_number)
+            ->assertSee('Accountless Resident')
+            ->assertSee($resident->resident_number)
+            ->assertSee('data-table-search-value="'.mb_strtolower($resident->resident_number.' Accountless Resident').'"', false)
+            ->assertSee('tbl-fixed min-w-[72rem] table-fixed', false)
+            ->assertSee('<col style="width: 12%">', false)
+            ->assertSee('aria-label="View"', false)
+            ->assertSee("openDirectoryModal('resident-{$resident->id}')", false)
+            ->assertSee('Account Status / Identity Status')
+            ->assertSee('Date Created / Registered');
+
+        $this->get(route('admin.users.sections.table', ['users_tab' => 'citizens']))
+            ->assertOk()
+            ->assertViewHas('paginator', fn ($paginator): bool => $paginator->total() === 2)
+            ->assertSee('Linked Citizen')
+            ->assertSee('Accountless Resident');
+
+        $this->get(route('admin.users.sections.table', ['users_tab' => 'employees']))
+            ->assertOk()
+            ->assertViewHas('paginator', fn ($paginator): bool => $paginator->total() === 1)
+            ->assertSee('Employee Example');
+
+        $this->assertSame($citizen->id, $profile->user_id);
     }
 
     public function test_users_full_page_fallback_renders_sections_and_preserves_fallback_pagination(): void
@@ -222,7 +278,7 @@ class UserControllerTest extends TestCase
             ->assertViewHas('userRecords', fn (Collection $records): bool => $records->has($staff->id)
                 && $records->has($citizen->id))
             ->assertSee('data-table-key="users"', false)
-            ->assertSee('placeholder="Search by name, email, or phone"', false)
+            ->assertSee('placeholder="Search by resident ID or name"', false)
             ->assertDontSee('search=')
             ->assertDontSee('search=no-match');
     }
@@ -247,6 +303,22 @@ class UserControllerTest extends TestCase
             ->assertViewHas('createFailed', true)
             ->assertSee('id="createUserModal"', false)
             ->assertSee('class="flex fixed inset-0', false);
+    }
+
+    public function test_admin_user_endpoint_does_not_create_citizen_login_accounts(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)->from(route('admin.users.index'))->post(route('admin.users.store'), [
+            'name' => 'Resident Without Account',
+            'email' => 'resident@example.test',
+            'role' => 'citizen',
+            'password' => 'StrongPassword123!',
+            'password_confirmation' => 'StrongPassword123!',
+        ])->assertRedirect(route('admin.users.index'))->assertSessionHasErrors('role');
+
+        $this->assertDatabaseCount('users', 1);
+        $this->assertDatabaseCount('citizen_profiles', 0);
     }
 
     public function test_update_validation_reopens_the_edit_modal_with_old_input(): void

@@ -118,6 +118,21 @@ create policy "Citizens and staff read service requests" on public.service_reque
 create policy "Citizens submit service requests" on public.service_requests
     for insert to authenticated
     with check (user_id = public.current_app_user_id());
+create policy "Authorized staff submit walk-in requests" on public.service_requests
+    for insert to authenticated
+    with check (
+        submission_channel = 'walk_in'
+        and submitted_by = public.current_app_user_id()
+        and identity_checked_by = public.current_app_user_id()
+        and consent_confirmed_by = public.current_app_user_id()
+        and (
+            public.current_app_role() = 'admin'
+            or (
+                public.current_app_role() = 'staff'
+                and coalesce(auth.jwt() -> 'app_metadata' -> 'permissions', '[]'::jsonb) ? 'permits.walk-in'
+            )
+        )
+    );
 create policy "Staff update service requests" on public.service_requests
     for update to authenticated
     using (public.current_app_role() in ('admin', 'staff'))

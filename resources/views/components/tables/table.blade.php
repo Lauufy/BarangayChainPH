@@ -9,6 +9,7 @@
     'selectable' => false,
     'cards' => true,
     'fixed' => false,
+    'columnWidths' => [],
     'message' => 'No records found.',
     'hint' => 'Try changing your search or filters.',
 ])
@@ -151,7 +152,7 @@
                 @endphp
                 <colgroup>
                     @for ($column = 0; $column < $columnCount; $column++)
-                        <col style="width: {{ 100 / max($columnCount, 1) }}%">
+                        <col style="width: {{ $columnWidths[$column] ?? (100 / max($columnCount, 1)) }}%">
                     @endfor
                 </colgroup>
             @endif

@@ -15,7 +15,7 @@
                         {{ $permit->reference_number ?? 'REQ-' . $permit->id }}
                     </td>
                     <td data-person>
-                        <x-tables.user-cell :name="$permit->user->name ?? '—'" :avatar="$permit->user->avatar_url ?? null" />
+                        <x-tables.user-cell :name="$permit->applicant_name ?: '—'" :avatar="$permit->user?->avatar_url" />
                     </td>
                     <td data-title>{{ $permit->serviceTitle() }}</td>
                     <td data-date class="whitespace-nowrap">{{ $permit->created_at?->format('j M Y') }}</td>

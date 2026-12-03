@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Citizen;
 
 use App\Http\Controllers\Controller;
+use App\Models\CitizenProfile;
 use App\Models\ServiceRequest;
 use App\Models\User;
 use App\Notifications\CitizenSubmissionReceived;
@@ -28,13 +29,13 @@ class ServiceApplicationController extends Controller
     public function create(Request $request, string $slug): View|RedirectResponse
     {
         $service = $this->service($slug);
+        $user = $request->user();
+        $profile = $user->citizenProfile;
 
-        if ($this->pendingQuery($request->user(), $service)->exists()) {
+        if ($profile && $this->pendingQuery($profile, $service)->exists()) {
             return $this->pendingBlocked();
         }
 
-        $user = $request->user();
-        $profile = $user->citizenProfile;
         $applicant = $this->applicant($user);
 
         if ($applicant === null) {
@@ -70,6 +71,8 @@ class ServiceApplicationController extends Controller
             ], filled(...)),
             'fields' => $this->formFields($service, $user),
             'maxMb' => self::MAX_FILE_KB / 1024,
+            'adminAssisted' => false,
+            'formAction' => route('citizen.'.$slug.'.store'),
         ]);
     }
 
@@ -110,64 +113,17 @@ class ServiceApplicationController extends Controller
         $storedPaths = []; // so uploaded files can be removed if the save fails
 
         try {
-            $serviceRequest = DB::transaction(function () use ($request, $user, $service, $applicant, $details, $purpose, &$storedPaths) {
-                // Block a second open request for the same service
-                if ($this->pendingQuery($user, $service)->lockForUpdate()->exists()) {
-                    return null;
-                }
-
-                $serviceRequest = ServiceRequest::create([
-                    'user_id' => $user->id,
-                    'citizen_profile_id' => $user->citizenProfile()->value('id'),
-                    'reference_number' => 'BRGY-'.now()->format('YmdHis').'-'.str_pad(random_int(1, 9999), 4, '0', STR_PAD_LEFT),
-                    'service_type' => $service['type'],
-                    'applicant_name' => $applicant['name'],
-                    'address' => $applicant['address'],
-                    'age' => $applicant['age'],
-                    'civil_status' => $applicant['civil_status'],
-                    'contact_number' => $details['contact_number'] ?? $details['business_contact_number'] ?? $applicant['contact_number'],
-                    'purpose' => $purpose,
-                    'details' => $details,
-                    'status' => ServiceRequest::PENDING,
-                ]);
-
-                // Store each required upload in private storage
-                foreach ($service['requirements'] as $key => $label) {
-                    $file = $request->file("requirements.{$key}");
-                    if (! $file) {
-                        continue;
-                    }
-
-                    $path = $file->store("service-requirements/{$serviceRequest->id}", self::DISK);
-
-                    if (! $path) {
-                        throw new RuntimeException("The {$label} could not be stored.");
-                    }
-
-                    $storedPaths[] = $path;
-
-                    $serviceRequest->documents()->create([
-                        'requirement_key' => $key,
-                        'label' => $label,
-                        'disk' => self::DISK,
-                        'path' => $path,
-                        'original_name' => $file->getClientOriginalName(),
-                        'mime_type' => $file->getMimeType() ?? 'application/octet-stream',
-                        'size' => $file->getSize(),
-                    ]);
-                }
-
-                // Open a ticket with an automatic first message
-                $serviceRequest->ticket()
-                    ->create(['user_id' => $user->id])
-                    ->messages()
-                    ->create([
-                        'body' => "Your request {$serviceRequest->reference_number} was submitted. The barangay will post updates here.",
-                        'is_system' => true,
-                    ]);
-
-                return $serviceRequest;
-            });
+            $serviceRequest = $this->persistApplication(
+                $request,
+                $service,
+                $user->citizenProfile,
+                $user,
+                $applicant,
+                $details,
+                $purpose,
+                ['submission_channel' => 'online'],
+                $storedPaths
+            );
         } catch (Throwable $e) {
             report($e);
             $this->deleteFiles($storedPaths);
@@ -179,11 +135,224 @@ class ServiceApplicationController extends Controller
             return $this->pendingBlocked();
         }
 
-        $this->notifyAdmins($user, $serviceRequest);
+        $this->notifyAdmins($applicant['name'], $serviceRequest);
 
         return redirect()
             ->route('citizen.applications')
             ->with('success', "Your request {$serviceRequest->reference_number} was submitted for barangay processing.");
+    }
+
+    public function walkIn(Request $request): View
+    {
+        $filters = $request->validate(['search' => ['nullable', 'string', 'max:120']]);
+        $term = trim($filters['search'] ?? '');
+        $like = '%'.mb_strtolower($term).'%';
+        $residents = CitizenProfile::query()
+            ->with('user')
+            ->when($term !== '', fn ($query) => $query->where(function ($query) use ($like): void {
+                $query->whereRaw('LOWER(resident_number) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(full_name) LIKE ?', [$like])
+                    ->orWhereHas('user', fn ($users) => $users->whereRaw('LOWER(name) LIKE ?', [$like]));
+            }))
+            ->orderByDesc('created_at')
+            ->paginate(15)
+            ->withQueryString();
+
+        return view('admin.permits.walk-in.index', compact('residents', 'term'));
+    }
+
+    public function walkInServices(CitizenProfile $resident): View
+    {
+        return view('admin.permits.walk-in.services', [
+            'resident' => $resident->load('user'),
+            'services' => config('barangay_services.services'),
+            'profileComplete' => $resident->hasCompleteDetails() && $resident->age() !== null,
+        ]);
+    }
+
+    public function walkInCreate(CitizenProfile $resident, string $slug): View|RedirectResponse
+    {
+        $service = $this->service($slug);
+        if (! $resident->hasCompleteDetails() || $resident->age() === null) {
+            return redirect()->route('admin.residents.show', $resident)
+                ->with('warning', 'Complete the required resident profile details before starting this application.');
+        }
+
+        if ($this->pendingQuery($resident, $service)->exists()) {
+            return redirect()->route('admin.permits.walk-in.services', $resident)
+                ->with('error', 'This resident already has an open application for this service. Review the existing application before creating another.');
+        }
+
+        $applicant = $this->profileApplicant($resident);
+        $errorKeys = request()->session()->get('errors')?->getBag('default')->keys() ?? [];
+
+        return view('citizen.service-requests.create', [
+            'slug' => $slug,
+            'service' => $service,
+            'steps' => ['Application form', 'Permit preview', 'Review and submit'],
+            'startStep' => $errorKeys === ['agree_truth'] ? 3 : 1,
+            'personalInfo' => $this->personalInfo($resident, $applicant),
+            'fields' => $this->formFields($service, [
+                'name' => $applicant['name'],
+                'phone' => $applicant['contact_number'],
+                'citizenProfile' => $resident,
+            ]),
+            'maxMb' => self::MAX_FILE_KB / 1024,
+            'adminAssisted' => true,
+            'walkInResident' => $resident,
+            'formAction' => route('admin.permits.walk-in.store', [$resident, $slug]),
+            'backUrl' => route('admin.permits.walk-in.services', $resident),
+            'backTitle' => 'Choose service',
+            'verificationMethods' => [
+                'original_id_seen' => 'Original government ID inspected',
+                'barangay_record_checked' => 'Barangay record checked',
+            ],
+        ]);
+    }
+
+    public function walkInStore(Request $request, CitizenProfile $resident, string $slug): RedirectResponse
+    {
+        $service = $this->service($slug);
+        if (! $resident->hasCompleteDetails() || $resident->age() === null) {
+            return redirect()->route('admin.residents.show', $resident)
+                ->with('warning', 'Complete the required resident profile details before submitting this application.');
+        }
+
+        $data = $request->validate([
+            ...$this->rules($service),
+            'verification_method' => ['required', Rule::in(['original_id_seen', 'barangay_record_checked'])],
+            'consent_method' => ['required', Rule::in(['verbal', 'written'])],
+            'resident_confirmed' => ['accepted'],
+        ], [
+            'resident_confirmed.accepted' => 'Confirm that the resident reviewed and confirmed the application details.',
+        ] + $this->messages($service), $this->attributes($service));
+
+        $applicant = $this->profileApplicant($resident);
+        [$details, $purpose] = $this->resolveDetails($service, $data);
+        if ($service['type'] === ServiceRequest::BARANGAY_CLEARANCE) {
+            $details['birthdate'] = $resident->date_of_birth->toDateString();
+            $details['birthplace'] = $resident->place_of_birth;
+        }
+        if (in_array($service['type'], [ServiceRequest::BARANGAY_CLEARANCE, ServiceRequest::CERTIFICATE_OF_INDIGENCY], true)) {
+            $details['nationality'] = $resident->nationality;
+        }
+
+        $actor = $request->user();
+        $now = now();
+        $storedPaths = [];
+        try {
+            $serviceRequest = $this->persistApplication(
+                $request,
+                $service,
+                $resident,
+                $resident->user,
+                $applicant,
+                $details,
+                $purpose,
+                [
+                    'submission_channel' => 'walk_in',
+                    'submitted_by' => $actor->id,
+                    'verification_method' => $data['verification_method'],
+                    'identity_checked_by' => $actor->id,
+                    'identity_checked_at' => $now,
+                    'consent_method' => $data['consent_method'],
+                    'consent_confirmed_by' => $actor->id,
+                    'consent_confirmed_at' => $now,
+                ],
+                $storedPaths
+            );
+        } catch (Throwable $exception) {
+            report($exception);
+            $this->deleteFiles($storedPaths);
+
+            return back()->withInput()->with('error', 'The application could not be submitted. Please try again.');
+        }
+
+        if (! $serviceRequest) {
+            return back()->withInput()->with('error', 'This resident already has an open application for this service. Review it before submitting another.');
+        }
+
+        $this->notifyAdmins($applicant['name'], $serviceRequest);
+
+        return redirect()->route('admin.permits.walk-in.acknowledgment', $serviceRequest)
+            ->with('success', 'Walk-in application submitted. Print the acknowledgment slip for the resident.');
+    }
+
+    public function acknowledgment(ServiceRequest $serviceRequest): View
+    {
+        abort_unless($serviceRequest->submission_channel === 'walk_in', 404);
+        $serviceRequest->load(['citizenProfile', 'submitter']);
+
+        return view('admin.permits.walk-in.acknowledgment', compact('serviceRequest'));
+    }
+
+    private function persistApplication(
+        Request $request,
+        array $service,
+        CitizenProfile $profile,
+        ?User $user,
+        array $applicant,
+        array $details,
+        string $purpose,
+        array $metadata,
+        array &$storedPaths
+    ): ?ServiceRequest {
+        return DB::transaction(function () use ($request, $service, $profile, $user, $applicant, $details, $purpose, $metadata, &$storedPaths): ?ServiceRequest {
+            // The stable resident row serializes submissions even when no matching request exists yet.
+            $lockedProfile = CitizenProfile::query()->lockForUpdate()->findOrFail($profile->id);
+            if ($this->pendingQuery($lockedProfile, $service)->exists()) {
+                return null;
+            }
+
+            $serviceRequest = ServiceRequest::create([
+                'user_id' => $user?->id,
+                'citizen_profile_id' => $lockedProfile->id,
+                'reference_number' => 'BRGY-'.now()->format('YmdHis').'-'.str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT),
+                'service_type' => $service['type'],
+                'applicant_name' => $applicant['name'],
+                'address' => $applicant['address'],
+                'age' => $applicant['age'],
+                'civil_status' => $applicant['civil_status'],
+                'contact_number' => $details['contact_number'] ?? $details['business_contact_number'] ?? $applicant['contact_number'],
+                'purpose' => $purpose,
+                'details' => $details,
+                'status' => ServiceRequest::PENDING,
+                ...$metadata,
+            ]);
+
+            foreach ($service['requirements'] as $key => $label) {
+                $file = $request->file("requirements.{$key}");
+                if (! $file) {
+                    continue;
+                }
+                $path = $file->store("service-requirements/{$serviceRequest->id}", self::DISK);
+                if (! $path) {
+                    throw new RuntimeException("The {$label} could not be stored.");
+                }
+                $storedPaths[] = $path;
+                $serviceRequest->documents()->create([
+                    'requirement_key' => $key,
+                    'label' => $label,
+                    'disk' => self::DISK,
+                    'path' => $path,
+                    'original_name' => $file->getClientOriginalName(),
+                    'mime_type' => $file->getMimeType() ?? 'application/octet-stream',
+                    'size' => $file->getSize(),
+                ]);
+            }
+
+            if ($user) {
+                $serviceRequest->ticket()
+                    ->create(['user_id' => $user->id])
+                    ->messages()
+                    ->create([
+                        'body' => "Your request {$serviceRequest->reference_number} was submitted. The barangay will post updates here.",
+                        'is_system' => true,
+                    ]);
+            }
+
+            return $serviceRequest;
+        });
     }
 
     // Applicant (from the verified profile)
@@ -209,7 +378,7 @@ class ServiceApplicationController extends Controller
     }
 
     /** Step 2 fields with their defaults and old input already resolved. */
-    private function formFields(array $service, User $user): array
+    private function formFields(array $service, User|array $user): array
     {
         return array_map(function (array $field) use ($user) {
             $key = $field['key'];
@@ -362,11 +531,47 @@ class ServiceApplicationController extends Controller
     // Helpers
 
     /** The user's open (pending or processing) requests for this service. */
-    private function pendingQuery(User $user, array $service): Builder
+    private function pendingQuery(CitizenProfile $profile, array $service): Builder
     {
-        return ServiceRequest::query()->whereBelongsTo($user)
+        return ServiceRequest::query()->where('citizen_profile_id', $profile->id)
             ->where('service_type', $service['type'])
             ->whereIn('status', [ServiceRequest::PENDING, ServiceRequest::PROCESSING, ServiceRequest::RESUBMISSION_REQUIRED]);
+    }
+
+    /** @return array{name:string,age:int,address:string,civil_status:?string,contact_number:?string} */
+    private function profileApplicant(CitizenProfile $profile): array
+    {
+        return [
+            'name' => $profile->full_name ?: $profile->user?->name ?: 'Resident',
+            'age' => $profile->age(),
+            'address' => $profile->address ?: $profile->full_address,
+            'civil_status' => $profile->civil_status,
+            'contact_number' => $profile->contact_phone ?: $profile->user?->phone,
+        ];
+    }
+
+    private function personalInfo(CitizenProfile $profile, array $applicant): array
+    {
+        return array_filter([
+            'Name' => $applicant['name'],
+            'Date of birth' => $profile->date_of_birth?->format('M j, Y'),
+            'Age' => $applicant['age'],
+            'Place of birth' => $profile->place_of_birth,
+            'Civil status' => $profile->civil_status,
+            'Gender' => $profile->gender,
+            'Nationality' => $profile->nationality,
+            'Religion' => $profile->religion,
+            'Occupation' => $profile->occupation,
+            'Email' => $profile->contact_email ?: $profile->user?->email,
+            'Phone' => $applicant['contact_number'],
+            'Address' => $applicant['address'],
+            'House number' => $profile->house_number,
+            'Street' => $profile->street,
+            'Barangay' => $profile->barangay,
+            'City / Municipality' => $profile->city_municipality,
+            'Province' => $profile->province,
+            'ZIP code' => $profile->zip_code,
+        ], filled(...));
     }
 
     private function deleteFiles(array $paths): void
@@ -381,7 +586,7 @@ class ServiceApplicationController extends Controller
     }
 
     // A failed notification must not break the submission
-    private function notifyAdmins(User $user, ServiceRequest $serviceRequest): void
+    private function notifyAdmins(string $applicantName, ServiceRequest $serviceRequest): void
     {
         try {
             $admins = User::where('role', 'admin')->get();
@@ -389,7 +594,7 @@ class ServiceApplicationController extends Controller
             if ($admins->isNotEmpty()) {
                 Notification::send($admins, new CitizenSubmissionReceived(
                     'New permit request',
-                    "{$user->name} submitted {$serviceRequest->reference_number} for review.",
+                    "{$applicantName} submitted {$serviceRequest->reference_number} for review.",
                     route('admin.permits.show', $serviceRequest),
                 ));
             }

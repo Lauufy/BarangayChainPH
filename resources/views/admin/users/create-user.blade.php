@@ -1,10 +1,13 @@
 {{-- Create account popup. Opened by the "Add New" button in index.blade.php. --}}
-<form action="{{ route('admin.users.store') }}" method="POST" class="contents">
+@php
+    $residentSelected = $createAsResident || ($createFailed && old('role') === 'citizen') || (! $createFailed && ! auth()->user()->hasPermission('users.add'));
+@endphp
+<form action="{{ $residentSelected ? route('admin.residents.store') : route('admin.users.store') }}" data-account-action="{{ route('admin.users.store') }}" data-resident-action="{{ route('admin.residents.store') }}" method="POST" class="contents">
     @csrf
 
-    <x-admin.modal id="createUserModal" title="Create an account"
-        subtitle="Staff and admin accounts receive a unique employee ID that can be used to sign in." size="max-w-3xl"
-        :open="$createFailed" :close-on-backdrop="false">
+    <x-admin.modal id="createUserModal" title="Create account or resident record"
+        subtitle="Staff and admin receive sign-in accounts. Citizens register their own accounts; use Citizen here to register a resident profile." size="max-w-3xl"
+        :open="$createFailed || $createAsResident" :close-on-backdrop="false">
 
 
         <div class="space-y-6 p-6">
@@ -17,26 +20,53 @@
                 </legend>
 
                 <div class="mt-3 grid gap-4 sm:grid-cols-2">
-                    <x-form.input light :use-old="$createFailed" name="name" label="Full Name" required autofocus
-                        autocomplete="name" placeholder="Enter full name" data-validate />
+                    <x-form.input light :use-old="false" id="createUserName" :name="$residentSelected ? 'full_name' : 'name'" label="Full Name" required autofocus
+                        autocomplete="name" placeholder="Enter full name" data-validate :value="$createFailed ? old('full_name', old('name')) : ''" />
 
-                    <x-form.input light :use-old="$createFailed" name="email" label="Email Address" type="email" required
-                        autocomplete="email" placeholder="Enter email address" data-validate />
+                    <div id="createUserEmailField" data-account-email @class(['hidden' => $residentSelected])>
+                        <x-form.input light :use-old="$createFailed" name="email" label="Email Address" type="email" :required="! $residentSelected" :disabled="$residentSelected"
+                            autocomplete="email" placeholder="Enter email address" data-validate />
+                    </div>
 
-                    <x-form.input light :use-old="$createFailed" name="role" label="Role" type="select" :options="[
-                        'staff' => 'Staff / Employee',
+                    <x-form.input light :use-old="false" id="createUserRole" name="role" label="Role / Record Type" type="select" :options="[
+                        ...(auth()->user()->hasPermission('users.add') ? ['staff' => 'Staff / Employee'] : []),
                         ...(auth()->user()->isAdmin() ? ['admin' => 'Administrator'] : []),
-                        'citizen' => 'Citizen',
+                        ...(auth()->user()->hasPermission('residents.add') ? ['citizen' => 'Citizen / Resident'] : []),
                     ]"
-                        value="{{ $createFailed ? old('role', 'staff') : 'staff' }}" required />
+                        :value="$createFailed ? old('role', $residentSelected ? 'citizen' : 'staff') : ($residentSelected ? 'citizen' : 'staff')" required />
 
-                    <x-form.input light :use-old="$createFailed" name="phone" label="Phone Number" type="tel"
-                        autocomplete="tel" placeholder="Enter phone number" />
+                    <x-form.input light :use-old="false" id="createUserPhone" :name="$residentSelected ? 'contact_phone' : 'phone'" label="Phone / contact number" type="tel"
+                        autocomplete="tel" placeholder="Enter phone number" :value="$createFailed ? old('contact_phone', old('phone')) : ''" />
+                </div>
+            </fieldset>
+
+            {{-- Accountless resident profile (Citizen selection) --}}
+            <fieldset id="createUserCitizenProfile" @class(['hidden' => ! $residentSelected, 'border-(--gray-200) border-t pt-5 dark:border-white/10']) @disabled(! $residentSelected)
+                <legend class="text-(--blue-700) dark:text-(--celadon-500) text-xs font-bold uppercase tracking-wide">
+                    Resident profile
+                </legend>
+                <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">This registers a resident only. Citizens create their own sign-in accounts through public registration.</p>
+                <div class="mt-3 grid gap-4 sm:grid-cols-2">
+                    <x-form.input light :use-old="$createFailed" name="date_of_birth" label="Date of birth" type="date" required max="{{ now()->toDateString() }}" />
+                    <x-form.input light :use-old="$createFailed" name="gender" label="Gender" type="select" :options="['Male' => 'Male', 'Female' => 'Female']" required />
+                    <x-form.input light :use-old="$createFailed" name="civil_status" label="Civil status" type="select" :options="array_combine(['Single', 'Married', 'Widowed', 'Separated', 'Divorced'], ['Single', 'Married', 'Widowed', 'Separated', 'Divorced'])" required />
+                    <x-form.input light :use-old="$createFailed" name="nationality" label="Nationality" required />
+                    <x-form.input light :use-old="$createFailed" name="place_of_birth" label="Place of birth" required />
+                    <x-form.input light :use-old="$createFailed" name="barangay" label="Barangay" required value="San Luis" />
+                    <x-form.input light :use-old="$createFailed" name="city_municipality" label="City / municipality" required value="Antipolo City" />
+                    <x-form.input light :use-old="$createFailed" name="province" label="Province" required value="Rizal" />
+                    <x-form.input light :use-old="$createFailed" name="zip_code" label="ZIP code" required value="1870" />
+                    <x-form.input light :use-old="$createFailed" name="house_number" label="House number (optional)" />
+                    <x-form.input light :use-old="$createFailed" name="street" label="Street (optional)" />
+                    <x-form.input light :use-old="$createFailed" name="religion" label="Religion (optional)" />
+                    <x-form.input light :use-old="$createFailed" name="occupation" label="Occupation (optional)" />
+                    <x-form.input light :use-old="$createFailed" name="contact_email" label="Contact email (optional)" type="email" autocomplete="email" />
+                    <input type="hidden" name="user_module_return" value="1" @disabled(! $residentSelected)>
                 </div>
             </fieldset>
 
             {{-- Employment (staff / admin only) --}}
-            <fieldset id="createUserEmployment" class="border-(--gray-200) border-t pt-5 dark:border-white/10">
+            <fieldset id="createUserEmployment" @class(['hidden' => $residentSelected, 'border-(--gray-200) border-t pt-5 dark:border-white/10']) @disabled($residentSelected)>
                 <legend class="text-(--blue-700) dark:text-(--celadon-500) text-xs font-bold uppercase tracking-wide">
                     Employment</legend>
 
@@ -114,7 +144,7 @@
             </fieldset>
 
             {{-- Security --}}
-            <fieldset class="border-(--gray-200) border-t pt-5 dark:border-white/10">
+            <fieldset id="createUserSecurity" @class(['hidden' => $residentSelected, 'border-(--gray-200) border-t pt-5 dark:border-white/10']) @disabled($residentSelected)>
                 <legend class="text-(--blue-700) dark:text-(--celadon-500) text-xs font-bold uppercase tracking-wide">
                     Security
                 </legend>
@@ -142,7 +172,7 @@
 
                 <x-form.button color="#1F3F7A" hoverColor="#173266" type="submit" loading-text="Creating..."
                     class="w-full">
-                    Create Account
+                    <span id="createUserSubmitLabel">Create Account</span>
                 </x-form.button>
             </div>
         </x-slot:footer>
@@ -178,6 +208,17 @@
         const modal = document.getElementById('createUserModal');
         const role = modal.querySelector('[name="role"]');
         const employment = document.getElementById('createUserEmployment');
+        const citizenProfile = document.getElementById('createUserCitizenProfile');
+        const security = document.getElementById('createUserSecurity');
+        const form = modal.closest('form');
+        const residentAction = form.dataset.residentAction;
+        const name = modal.querySelector('#createUserName');
+        const email = modal.querySelector('[name="email"]');
+        const emailField = modal.querySelector('[data-account-email]');
+        const phone = modal.querySelector('#createUserPhone');
+        const accountReturn = modal.querySelector('[name="user_module_return"]');
+        const submitLabel = document.getElementById('createUserSubmitLabel');
+        const submitButton = modal.querySelector('[data-loading]');
         const employeeId = modal.querySelector('[name="employee_id"]');
         const createButton = document.querySelector('[data-open-create-user]');
         let employeeIdRequest = null;
@@ -211,7 +252,7 @@
         createButton.addEventListener('click', () => {
             modal.classList.remove('hidden');
             modal.classList.add('flex');
-            loadEmployeeId();
+            if (role.value !== 'citizen') loadEmployeeId();
         });
 
         if (!role || !employment) return;
@@ -219,6 +260,20 @@
         function sync() {
             const isCitizen = role.value === 'citizen';
             employment.classList.toggle('hidden', isCitizen);
+            employment.disabled = isCitizen;
+            citizenProfile.classList.toggle('hidden', !isCitizen);
+            citizenProfile.disabled = !isCitizen;
+            security.classList.toggle('hidden', isCitizen);
+            security.disabled = isCitizen;
+            emailField.classList.toggle('hidden', isCitizen);
+            email.disabled = isCitizen;
+            email.required = !isCitizen;
+            name.name = isCitizen ? 'full_name' : 'name';
+            phone.name = isCitizen ? 'contact_phone' : 'phone';
+            accountReturn.disabled = !isCitizen;
+            form.action = isCitizen ? residentAction : form.dataset.accountAction;
+            submitLabel.textContent = isCitizen ? 'Register Resident' : 'Create Account';
+            submitButton.dataset.loadingText = isCitizen ? 'Registering resident...' : 'Creating account...';
             ['employee_id', 'employment_type', 'department', 'position'].forEach((name) => {
                 const input = modal.querySelector(`[name="${name}"]`);
                 if (input) input.required = !isCitizen;

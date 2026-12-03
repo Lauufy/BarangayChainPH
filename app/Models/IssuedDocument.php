@@ -24,6 +24,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'revoked_at',
     'canonical_fields',
     'replaced_by',
+    'release_method',
+    'released_by',
+    'released_at',
 ])]
 /** Stores an issued certificate and its verification metadata. */
 class IssuedDocument extends Model
@@ -38,6 +41,7 @@ class IssuedDocument extends Model
             'expires_at' => 'datetime',
             'qr_code_generated_at' => 'datetime',
             'revoked_at' => 'datetime',
+            'released_at' => 'datetime',
             'canonical_fields' => 'array',
         ];
     }
@@ -55,6 +59,11 @@ class IssuedDocument extends Model
     public function replacement(): BelongsTo
     {
         return $this->belongsTo(self::class, 'replaced_by');
+    }
+
+    public function releaser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'released_by');
     }
 
     public function isValid(): bool

@@ -33,6 +33,8 @@ return [
             'permits.print' => 'Print',
             'permits.reissue' => 'Reissue',
             'permits.print-limit' => 'Change permit print limit',
+            'permits.walk-in' => 'Create assisted walk-in applications',
+            'permits.release' => 'Record issued document release',
         ],
         'identity.review' => [
             'identity.approve' => 'Approve',

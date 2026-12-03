@@ -110,6 +110,21 @@
             </div>
         @endif
 
+        @if ($application->submission_channel === 'walk_in')
+            <section class="rounded-lg border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-900">
+                <h2 class="font-semibold text-slate-900 dark:text-white">Assisted submission</h2>
+                <dl class="mt-2 grid gap-2 sm:grid-cols-2">
+                    <div><dt class="text-slate-500">Resident ID</dt><dd>{{ $application->citizenProfile?->resident_number ?? 'Unavailable' }}</dd></div>
+                    <div><dt class="text-slate-500">Submitted by</dt><dd>{{ $application->submitter?->name ?? 'Staff account unavailable' }} · {{ $application->created_at?->timezone('Asia/Manila')->format('M j, Y g:i A') ?? 'Timestamp unavailable' }}</dd></div>
+                    <div><dt class="text-slate-500">Identity check</dt><dd>{{ Str::headline(str_replace('_', ' ', $application->verification_method ?? 'Unavailable')) }}{{ $application->identityChecker ? ' by '.$application->identityChecker->name : '' }}{{ $application->identity_checked_at ? ' · '.$application->identity_checked_at->timezone('Asia/Manila')->format('M j, Y g:i A') : '' }}</dd></div>
+                    <div><dt class="text-slate-500">Resident confirmation</dt><dd>{{ Str::headline($application->consent_method ?? 'Unavailable') }}{{ $application->consent_confirmed_at ? ' · '.$application->consent_confirmed_at->timezone('Asia/Manila')->format('M j, Y g:i A') : '' }}</dd></div>
+                </dl>
+                @if ($application->status === \App\Models\ServiceRequest::RESUBMISSION_REQUIRED && auth()->user()->hasPermission('permits.resubmission'))
+                    <a href="{{ route('admin.permits.assisted-resubmission.edit', $application) }}" class="mt-3 inline-flex rounded-md bg-(--blue-600) px-4 py-2 text-sm font-semibold text-white">Assist with corrections</a>
+                @endif
+            </section>
+        @endif
+
         <x-feedbacks.form-errors />
 
         {{-- Row 1: applicant | documents. Row 2: request details | certificate tools --}}
@@ -225,6 +240,33 @@
                 @elseif ($isApproved)
                     <div class="mt-4 rounded-md bg-emerald-50 p-3 dark:bg-emerald-500/10">
                         <p class="text-sm font-semibold text-emerald-800 dark:text-emerald-300">Application approved</p>
+                    </div>
+                @endif
+
+                @if ($isApproved && $hasActiveDocument && $currentRecord?->issuanceState() === 'confirmed')
+                    @php
+                        $activeIssuedDocument = $activeDocuments->sortByDesc('version')->first();
+                    @endphp
+                    <div class="mt-4 rounded-md border border-emerald-200 p-3 dark:border-emerald-900">
+                        <h3 class="text-sm font-semibold text-slate-900 dark:text-white">Physical document release</h3>
+                        @if ($activeIssuedDocument->released_at)
+                            <p class="mt-1 text-sm text-emerald-800 dark:text-emerald-300">
+                                Released by {{ $activeIssuedDocument->releaser?->name ?? 'Staff account unavailable' }} via {{ Str::headline(str_replace('_', ' ', $activeIssuedDocument->release_method)) }} on {{ $activeIssuedDocument->released_at->timezone('Asia/Manila')->format('M j, Y g:i A') }}.
+                            </p>
+                        @elseif (auth()->user()->hasPermission('permits.release'))
+                            <form method="POST" action="{{ route('admin.permits.release', $application) }}" class="mt-2 flex flex-wrap items-end gap-2" onsubmit="event.preventDefault(); const form=this; tConfirmation({title:'Record physical release?',text:'Confirm that the printed permit is being handed to the resident or authorized representative.',confirmLabel:'Record release'}).then(ok => { if(ok) form.submit(); });">
+                                @csrf
+                                <label class="min-w-56 flex-1 text-xs font-medium text-slate-700 dark:text-slate-200">Released to
+                                    <select name="release_method" required class="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800">
+                                        <option value="resident_pickup">Resident pickup</option>
+                                        <option value="authorized_representative">Authorized representative</option>
+                                    </select>
+                                </label>
+                                <x-form.button type="submit" loadingText="Recording release..." color="blue">Record release</x-form.button>
+                            </form>
+                        @else
+                            <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Not yet recorded.</p>
+                        @endif
                     </div>
                 @endif
             </section>

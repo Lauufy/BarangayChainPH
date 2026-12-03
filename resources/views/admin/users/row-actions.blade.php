@@ -1,6 +1,5 @@
-{{-- View / Edit / Status buttons for one account row. Expects $account. --}}
+{{-- Edit / Status buttons for one account row; the shared directory adds the View action. --}}
 <div class="flex justify-center gap-1">
-    <x-tables.action label="View" icon="file-search" onclick="openViewUserModal({{ $account->id }})" />
     @if (auth()->user()->hasPermission('users.update') && (auth()->user()->isAdmin() || !$account->isAdmin()))
     <x-tables.action label="Edit" icon="pencil" onclick="openEditUserModal({{ $account->id }})" />
 

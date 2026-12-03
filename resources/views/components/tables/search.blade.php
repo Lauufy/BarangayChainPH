@@ -20,7 +20,8 @@
                 scope.querySelectorAll('.tbl tbody > tr').forEach(function (tr) {
                     if (tr.hasAttribute('data-search-empty')) return;
                     real++;
-                    var match = !q || tr.textContent.toLowerCase().indexOf(q) !== -1;
+                    var searchableText = tr.dataset.tableSearchValue || tr.textContent;
+                    var match = !q || searchableText.toLowerCase().indexOf(q) !== -1;
                     tr.style.display = match ? '' : 'none';
                     if (match) shown++;
                 });

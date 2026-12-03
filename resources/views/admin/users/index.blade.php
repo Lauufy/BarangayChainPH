@@ -23,41 +23,29 @@
             ],
         ];
 
-        $tableHeads = [
-            'Account',
-            'Role / Type',
-            'Contact & Location',
-            'Status',
-            'Date Created',
-            ['label' => 'Actions', 'align' => 'center'],
-        ];
-
-        $directoryFilters = [
-            [
-                'name' => 'status',
-                'title' => 'Account status',
-                'allLabel' => 'All statuses',
-                'options' => $statuses,
-                'selected' => $status,
-            ],
-        ];
     @endphp
 
     <div class="admin-module space-y-5">
-        <x-admin.page-header title="User & Role Management" text="Manage employee and citizen accounts." :export-url="route('admin.exports.show', [
+        <x-admin.page-header title="Users & Residents" text="Manage staff and citizen accounts alongside resident profiles." :export-url="route('admin.exports.show', [
             'module' => 'users',
             'format' => 'csv',
             'users_tab' => $view,
             'users_status' => $status,
         ])">
-            @if (auth()->user()->hasPermission('users.add'))
+            @if (auth()->user()->hasPermission('users.add') || auth()->user()->hasPermission('residents.add'))
                 <button type="button" aria-haspopup="dialog" aria-controls="createUserModal" data-open-create-user
                     class="bg-(--blue-600) text-(--white) hover:bg-(--blue-700) focus-visible:outline-(--blue-500) inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2">
                     <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                         aria-hidden="true">
                         <path d="M12 5v14M5 12h14" />
                     </svg>
-                    New User
+                    @if (auth()->user()->hasPermission('users.add') && auth()->user()->hasPermission('residents.add'))
+                        New User or Resident
+                    @elseif (auth()->user()->hasPermission('users.add'))
+                        New User
+                    @else
+                        Register Resident
+                    @endif
                 </button>
             @endif
         </x-admin.page-header>
@@ -81,7 +69,7 @@
         @if (auth()->user()->hasPermission('users.manage-permissions'))
             @include('admin.users.permissions-user')
         @endif
-        @if (auth()->user()->hasPermission('users.add'))
+        @if (auth()->user()->hasPermission('users.add') || auth()->user()->hasPermission('residents.add'))
             @include('admin.users.create-user')
         @endif
     </div>

@@ -16,6 +16,7 @@ use App\Http\Controllers\Admin\SmartContractController;
 use App\Http\Controllers\Admin\TicketInboxController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Citizen\ServiceApplicationController;
 use App\Http\Controllers\Citizen\ServiceRequestController;
 use App\Http\Controllers\Shared\PermitResubmissionController;
 use App\Models\User;
@@ -113,6 +114,24 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
         Route::middleware('permission:permits.review')
             ->controller(PermitController::class)
             ->group(function () {
+                Route::get('/permits/walk-in', [ServiceApplicationController::class, 'walkIn'])
+                    ->middleware('permission:permits.walk-in')->name('permits.walk-in');
+                Route::get('/permits/walk-in/residents/{resident}/services', [ServiceApplicationController::class, 'walkInServices'])
+                    ->whereNumber('resident')->middleware('permission:permits.walk-in')->name('permits.walk-in.services');
+                Route::get('/permits/walk-in/residents/{resident}/{slug}', [ServiceApplicationController::class, 'walkInCreate'])
+                    ->whereNumber('resident')->where('slug', '[a-z\-]+')->middleware('permission:permits.walk-in')->name('permits.walk-in.create');
+                Route::post('/permits/walk-in/residents/{resident}/{slug}', [ServiceApplicationController::class, 'walkInStore'])
+                    ->whereNumber('resident')->where('slug', '[a-z\-]+')->middleware('permission:permits.walk-in')->name('permits.walk-in.store');
+                Route::get('/permits/walk-in/{serviceRequest}/acknowledgment', [ServiceApplicationController::class, 'acknowledgment'])
+                    ->middleware('permission:permits.walk-in')->name('permits.walk-in.acknowledgment');
+
+                Route::get('/permits/{serviceRequest}/assisted-resubmission', [PermitResubmissionController::class, 'assistedEdit'])
+                    ->middleware('permission:permits.resubmission')->name('permits.assisted-resubmission.edit');
+                Route::post('/permits/{serviceRequest}/assisted-resubmission', [PermitResubmissionController::class, 'assistedSubmit'])
+                    ->middleware('permission:permits.resubmission')->name('permits.assisted-resubmission.submit');
+                Route::post('/permits/{serviceRequest}/release', 'recordRelease')
+                    ->middleware('permission:permits.release')->name('permits.release');
+
                 Route::post('/permits/{serviceRequest}/resubmission', [PermitResubmissionController::class, 'requestCorrections'])->middleware('permission:permits.resubmission')->name('permits.resubmission');
 
                 Route::post('/permits/{serviceRequest}/print', [ServiceRequestController::class, 'printApplication'])

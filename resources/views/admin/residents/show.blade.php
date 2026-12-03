@@ -13,7 +13,18 @@
                         @csrf @method('PATCH')
                         <x-form.input light name="full_name" label="Full name" required :value="$resident->full_name ?: $resident->user?->name" />
                         <x-form.input light name="date_of_birth" label="Date of birth" type="date" required :value="$resident->date_of_birth?->format('Y-m-d')" />
+                        <x-form.input light name="gender" label="Gender" type="select" required :options="['Male' => 'Male', 'Female' => 'Female']" :value="$resident->gender" />
+                        <x-form.input light name="civil_status" label="Civil status" type="select" required :options="array_combine(['Single', 'Married', 'Widowed', 'Separated', 'Divorced'], ['Single', 'Married', 'Widowed', 'Separated', 'Divorced'])" :value="$resident->civil_status" />
+                        <x-form.input light name="nationality" label="Nationality" required :value="$resident->nationality" />
+                        <x-form.input light name="place_of_birth" label="Place of birth" required :value="$resident->place_of_birth" />
                         <x-form.input light name="barangay" label="Barangay" required :value="$resident->barangay" />
+                        <x-form.input light name="city_municipality" label="City / municipality" required :value="$resident->city_municipality" />
+                        <x-form.input light name="province" label="Province" required :value="$resident->province" />
+                        <x-form.input light name="zip_code" label="ZIP code" required :value="$resident->zip_code" />
+                        <x-form.input light name="house_number" label="House / unit number" :value="$resident->house_number" />
+                        <x-form.input light name="street" label="Street" :value="$resident->street" />
+                        <x-form.input light name="religion" label="Religion (optional)" :value="$resident->religion" />
+                        <x-form.input light name="occupation" label="Occupation (optional)" :value="$resident->occupation" />
                         <x-form.input light name="contact_phone" label="Phone (optional)" type="tel" :value="$resident->contact_phone" />
                         <x-form.input light name="contact_email" label="Email (optional)" type="email" :value="$resident->contact_email" />
                         <p class="text-xs text-slate-500">Contact information is encrypted in the database.</p>

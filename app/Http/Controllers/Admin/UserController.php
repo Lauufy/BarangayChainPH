@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Exports\UsersExport;
 use App\Http\Controllers\Controller;
+use App\Models\CitizenProfile;
 use App\Models\EmployeeProfile;
 use App\Models\ServiceRequest;
 use App\Models\User;
@@ -47,6 +48,7 @@ class UserController extends Controller
         $errors = $request->session()->get('errors');
         $createFailed = $errors !== null && $errors->getBag('default')->hasAny([
             'name',
+            'full_name',
             'email',
             'role',
             'employee_id',
@@ -58,7 +60,23 @@ class UserController extends Controller
             'date_hired',
             'password',
             'avatar',
+            'date_of_birth',
+            'gender',
+            'civil_status',
+            'nationality',
+            'place_of_birth',
+            'barangay',
+            'city_municipality',
+            'province',
+            'zip_code',
+            'religion',
+            'occupation',
+            'house_number',
+            'street',
+            'contact_phone',
+            'contact_email',
         ]);
+        $createAsResident = $request->query('create') === 'resident';
         $updateErrors = $errors?->getBag('updateUser');
         $reopenId = $updateErrors?->any() ? (int) $request->old('edit_user_id') : null;
         $editOld = $reopenId ? $request->old() : [];
@@ -77,6 +95,13 @@ class UserController extends Controller
         $employmentTypes = self::EMPLOYMENT_TYPES;
         $detailFields = [
             'status_label' => ['Account Status', null],
+            'resident_number' => ['Resident ID', 'citizen'],
+            'identity_status_label' => ['Identity Status', 'citizen'],
+            'registered_label' => ['Resident Registered', 'citizen'],
+            'account_link_label' => ['Online Account', 'citizen'],
+            'contact_phone' => ['Contact Phone', 'citizen'],
+            'contact_email' => ['Contact Email', 'citizen'],
+            'street' => ['Street', 'citizen'],
             'employee_id' => ['Employee ID', 'staff'],
             'employment_type_label' => ['Employment Type', 'staff'],
             'department' => ['Department', 'staff'],
@@ -99,6 +124,7 @@ class UserController extends Controller
         $viewData = compact(
             'status',
             'createFailed',
+            'createAsResident',
             'reopenId',
             'editOld',
             'statusReopenId',
@@ -178,14 +204,105 @@ class UserController extends Controller
             'administrators' => 'admin_page',
             default => 'all_page',
         };
-        $directoryQuery = array_filter(['users_tab' => $view, 'users_status' => $status, 'per_page' => $perPage]);
+        $directoryParams = array_filter(['users_tab' => $view, 'users_status' => $status, 'per_page' => $perPage]);
         if ($request->boolean('full')) {
-            $directoryQuery['full'] = 1;
+            $directoryParams['full'] = 1;
         }
-        $paginator = $this->usersExport->query($request)->paginate($perPage, ['*'], $pageName)->appends($directoryQuery);
+
+        $accountRows = DB::table('users')->selectRaw("'account' as source_type, id as source_id, created_at")
+            ->when($view === 'employees', fn ($query) => $query->where('role', 'staff'))
+            ->when($view === 'citizens', fn ($query) => $query->where('role', 'citizen'))
+            ->when($view === 'administrators', fn ($query) => $query->where('role', 'admin'))
+            ->when($status !== null, fn ($query) => $query->where('status', $status));
+
+        $canViewResidents = $request->user()->hasPermission('residents.view');
+        $residentRows = DB::table('citizen_profiles')->whereNull('user_id')
+            ->selectRaw("'resident' as source_type, id as source_id, created_at")
+            ->when(! $canViewResidents || in_array($view, ['employees', 'administrators'], true) || $status !== null,
+                fn ($query) => $query->whereRaw('1 = 0'));
+
+        $directoryQuery = $accountRows->unionAll($residentRows);
+        $paginator = DB::query()->fromSub($directoryQuery, 'directory')
+            ->orderByDesc('created_at')->orderByDesc('source_id')
+            ->paginate($perPage, ['*'], $pageName)->appends($directoryParams);
+
+        $pageRecords = $paginator->getCollection();
+        $accountIds = $pageRecords->where('source_type', 'account')->pluck('source_id');
+        $residentIds = $pageRecords->where('source_type', 'resident')->pluck('source_id');
+        $accounts = User::query()->with([
+            'employeeProfile',
+            'citizenProfile.latestIdentityVerification',
+            'latestIdentityVerification',
+        ])->whereKey($accountIds)->get()->keyBy('id');
+        $residentProfiles = CitizenProfile::query()->with('latestIdentityVerification')
+            ->whereKey($residentIds)->get()->keyBy('id');
+
+        $rows = $pageRecords->map(function ($record) use ($accounts, $residentProfiles): object {
+            if ($record->source_type === 'resident') {
+                $resident = $residentProfiles->get($record->source_id);
+
+                return (object) [
+                    'kind' => 'resident',
+                    'view_key' => 'resident-'.$resident->id,
+                    'id' => $resident->resident_number,
+                    'secondary_id' => null,
+                    'name' => $resident->full_name ?: 'Resident',
+                    'email' => $resident->contact_email,
+                    'phone' => $resident->contact_phone,
+                    'role' => 'Citizen / Resident',
+                    'account_status' => null,
+                    'identity_status' => $resident->identityStatus(),
+                    'avatar' => null,
+                    'created_at' => $resident->created_at,
+                    'account' => null,
+                    'resident' => $resident,
+                ];
+            }
+
+            $account = $accounts->get($record->source_id);
+            $resident = $account->citizenProfile;
+            $employee = $account->employeeProfile;
+
+            return (object) [
+                'kind' => 'account',
+                'view_key' => 'account-'.$account->id,
+                'id' => $resident?->resident_number
+                    ?? $employee?->employee_id
+                    ?? ($account->role === 'citizen' ? 'Not registered' : 'Not assigned'),
+                'secondary_id' => null,
+                'name' => $resident?->full_name ?: $account->name,
+                'email' => $account->email,
+                'phone' => $account->phone ?: $resident?->contact_phone,
+                'role' => match ($account->role) {
+                    'staff' => 'Employee',
+                    'admin' => 'Admin',
+                    default => 'Citizen',
+                },
+                'account_status' => $account->status,
+                'identity_status' => $resident?->identityStatus() ?? $account->identityStatus(),
+                'avatar' => $account->avatar_url,
+                'created_at' => $account->created_at,
+                'account' => $account,
+                'resident' => $resident,
+            ];
+        });
+        $paginator->setCollection($rows);
+
+        $directoryTabs = [
+            'all' => ['label' => 'All', 'count' => User::query()->count() + ($canViewResidents ? CitizenProfile::query()->whereNull('user_id')->count() : 0)],
+            'citizens' => ['label' => 'Citizen', 'count' => User::query()->where('role', 'citizen')->count() + ($canViewResidents ? CitizenProfile::query()->whereNull('user_id')->count() : 0)],
+            'employees' => ['label' => 'Employee', 'count' => User::query()->where('role', 'staff')->count()],
+        ];
 
         $detailFields = [
             'status_label' => ['Account Status', null],
+            'resident_number' => ['Resident ID', 'citizen'],
+            'identity_status_label' => ['Identity Status', 'citizen'],
+            'registered_label' => ['Resident Registered', 'citizen'],
+            'account_link_label' => ['Online Account', 'citizen'],
+            'contact_phone' => ['Contact Phone', 'citizen'],
+            'contact_email' => ['Contact Email', 'citizen'],
+            'street' => ['Street', 'citizen'],
             'employee_id' => ['Employee ID', 'staff'],
             'employment_type_label' => ['Employment Type', 'staff'],
             'department' => ['Department', 'staff'],
@@ -205,7 +322,7 @@ class UserController extends Controller
             'updated' => ['Last Updated', null],
         ];
 
-        $userRecords = $paginator->getCollection()->mapWithKeys(function (User $user) use ($request): array {
+        $userRecords = $accounts->mapWithKeys(function (User $user) use ($request): array {
             $employee = $user->employeeProfile;
             $citizen = $user->citizenProfile;
 
@@ -252,10 +369,67 @@ class UserController extends Controller
             ]];
         });
 
+        $directoryRecords = $rows->mapWithKeys(function (object $row) use ($userRecords, $request): array {
+            $account = $row->account;
+            $resident = $row->resident;
+            $accountData = $account ? ($userRecords->get($account->id) ?? []) : [];
+            $statusLabel = $account
+                ? (self::STATUSES[$account->status] ?? ucfirst($account->status))
+                : 'No online account';
+
+            return [$row->view_key => [
+                ...$accountData,
+                'id' => $account?->id,
+                'record_id' => $row->id,
+                'name' => $row->name,
+                'email' => $row->email,
+                'role' => $account?->role ?? 'citizen',
+                'role_label' => $row->role,
+                'status' => $account?->status,
+                'status_label' => $statusLabel,
+                'is_account' => (bool) $account,
+                'is_staff' => $account?->isStaff() ?? false,
+                'is_self' => $account ? $request->user()->is($account) : false,
+                'has_citizen' => (bool) $resident || $account?->isCitizen() === true,
+                'resident_number' => $resident?->resident_number ?? 'Not registered',
+                'identity_status_label' => ucfirst(str_replace('_', ' ', $row->identity_status)),
+                'registered_label' => $resident?->created_at?->timezone('Asia/Manila')->format('M j, Y g:i A') ?? '—',
+                'account_link_label' => $resident
+                    ? ($resident->user_id ? 'Linked' : 'Not linked')
+                    : ($account ? 'No resident profile linked' : 'Not linked'),
+                'contact_phone' => $resident?->contact_phone ?: $row->phone ?: '—',
+                'contact_email' => $resident?->contact_email ?: $row->email ?: '—',
+                'gender' => $resident?->gender ?? $accountData['gender'] ?? null,
+                'birth_label' => $resident?->date_of_birth?->format('M j, Y') ?? $accountData['birth_label'] ?? null,
+                'civil_status' => $resident?->civil_status ?? $accountData['civil_status'] ?? null,
+                'nationality' => $resident?->nationality ?? $accountData['nationality'] ?? null,
+                'place_of_birth' => $resident?->place_of_birth ?? $accountData['place_of_birth'] ?? null,
+                'religion' => $resident?->religion ?? $accountData['religion'] ?? null,
+                'occupation' => $resident?->occupation ?? $accountData['occupation'] ?? null,
+                'house_number' => $resident?->house_number ?? $accountData['house_number'] ?? null,
+                'street' => $resident?->street,
+                'barangay' => $resident?->barangay ?? $accountData['barangay'] ?? null,
+                'city_municipality' => $resident?->city_municipality ?? $accountData['city_municipality'] ?? null,
+                'province' => $resident?->province ?? $accountData['province'] ?? null,
+                'zip_code' => $resident?->zip_code ?? $accountData['zip_code'] ?? null,
+                'address' => $resident?->full_address ?? $accountData['address'] ?? null,
+                'phone' => $account?->phone ?: '—',
+                'created' => ($account?->created_at ?? $resident?->created_at)?->timezone('Asia/Manila')->format('M j, Y g:i A') ?? '—',
+                'updated' => ($account?->updated_at ?? $resident?->updated_at)?->timezone('Asia/Manila')->format('M j, Y g:i A') ?? '—',
+                'profile_url' => $resident && $request->user()->hasPermission('residents.view')
+                    ? route('admin.residents.show', $resident)
+                    : null,
+            ]];
+        });
+
         return [
             'paginator' => $paginator,
+            'rows' => $rows,
+            'directoryTabs' => $directoryTabs,
+            'activeTab' => in_array($view, ['citizens', 'employees'], true) ? $view : 'all',
             'detailFields' => $detailFields,
             'userRecords' => $userRecords,
+            'directoryRecords' => $directoryRecords,
             'statuses' => self::STATUSES,
             'statusVariants' => self::STATUS_VARIANTS,
             'view' => $view,
@@ -272,7 +446,7 @@ class UserController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
-            'role' => ['required', Rule::in(['staff', 'admin', 'citizen'])],
+            'role' => ['required', Rule::in(['staff', 'admin'])],
             'employee_id' => ['required_if:role,staff,admin', 'nullable', 'string', 'max:50', 'unique:employee_profiles,employee_id'],
             'employment_type' => ['required_if:role,staff,admin', 'nullable', Rule::in(array_keys(self::EMPLOYMENT_TYPES))],
             'department' => ['required_if:role,staff,admin', 'nullable', 'string', 'max:255'],

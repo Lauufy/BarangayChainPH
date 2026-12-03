@@ -1,8 +1,8 @@
-@extends('layouts.citizen')
+@extends(($assisted ?? false) ? 'layouts.admin' : 'layouts.citizen')
 
 @section('title', 'Resubmit application')
-@section('back_url', route('citizen.applications'))
-@section('back_title', 'My Applications')
+@section('back_url', ($assisted ?? false) ? route('admin.permits.show', $application) : route('citizen.applications'))
+@section('back_title', ($assisted ?? false) ? 'Permit Review' : 'My Applications')
 
 @section('content')
 @php
@@ -32,7 +32,7 @@
     {{-- Header --}}
     <header class="hidden items-start justify-between gap-2 border-b border-(--gray-200) pb-3 sm:flex sm:items-center sm:gap-3 sm:pb-4 dark:border-(--gray-700)">
         <div class="min-w-0 flex-1 space-y-0.5 sm:space-y-1">
-            <a href="{{ route('citizen.applications.show', $application) }}"
+            <a href="{{ ($assisted ?? false) ? route('admin.permits.show', $application) : route('citizen.applications.show', $application) }}"
                 class="text-xs text-(--gray-500) hover:text-(--blue-700) dark:text-(--gray-400) dark:hover:text-(--blue-300)">
                 {{ $application->serviceTitle() }} · {{ $application->reference_number }}
             </a>
@@ -40,7 +40,7 @@
                 Resubmit application
             </h1>
             <p class="text-[11px] leading-4 text-(--gray-600) sm:text-sm sm:leading-normal dark:text-(--gray-300)">
-                Update the {{ $count === 1 ? 'item' : 'items' }} below and send your application back for review.
+                {{ ($assisted ?? false) ? 'Work with the resident to update the flagged ' : 'Update the ' }}{{ $count === 1 ? 'item' : 'items' }} below and send your application back for review.
             </p>
         </div>
 
@@ -51,7 +51,7 @@
     </header>
 
     <form id="resubmit-form" method="POST" enctype="multipart/form-data"
-        action="{{ route('citizen.resubmissions.submit', $application) }}" novalidate>
+        action="{{ ($assisted ?? false) ? route('admin.permits.assisted-resubmission.submit', $application) : route('citizen.resubmissions.submit', $application) }}" novalidate>
         @csrf
         <input type="hidden" name="revision" value="{{ $revision->id }}">
 

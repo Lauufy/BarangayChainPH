@@ -23,6 +23,14 @@ use Illuminate\Support\Str;
 #[Fillable([
     'user_id',
     'citizen_profile_id',
+    'submission_channel',
+    'submitted_by',
+    'verification_method',
+    'identity_checked_by',
+    'identity_checked_at',
+    'consent_method',
+    'consent_confirmed_by',
+    'consent_confirmed_at',
     'civil_status',
     'details',
     'contact_number',
@@ -84,6 +92,8 @@ class ServiceRequest extends Model
             'processed_at' => 'datetime',
             'cancelled_at' => 'datetime',
             'approved_at' => 'datetime',
+            'identity_checked_at' => 'datetime',
+            'consent_confirmed_at' => 'datetime',
         ];
     }
 
@@ -100,6 +110,21 @@ class ServiceRequest extends Model
     public function processor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'processed_by');
+    }
+
+    public function submitter(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'submitted_by');
+    }
+
+    public function identityChecker(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'identity_checked_by');
+    }
+
+    public function consentConfirmer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'consent_confirmed_by');
     }
 
     public function verificationLogs(): HasMany

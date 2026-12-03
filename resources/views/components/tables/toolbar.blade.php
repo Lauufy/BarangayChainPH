@@ -3,6 +3,7 @@
     'tabs' => [],
     'active' => null,
     'tabRoute' => null,
+    'tabReset' => [],
     'total' => null,
     'totalLabel' => 'All',
     'totalIcon' => 'M3 7l9-5 9 5-9 5-9-5Zm0 5 9 5 9-5M3 17l9 5 9-5',
@@ -51,8 +52,8 @@
                         $tab = is_array($tab) ? $tab : ['label' => $tab];
                     @endphp
                     <a href="{{ $tabRoute
-                        ? route($tabRoute, array_merge(request()->except([$pageParam, 'page', 'search']), [$tabParam => $value]))
-                        : request()->fullUrlWithQuery([$tabParam => $value, $pageParam => null, 'page' => null, 'search' => null]) }}"
+                        ? route($tabRoute, array_merge(request()->except(array_merge([$pageParam, 'page', 'search'], $tabReset)), [$tabParam => $value]))
+                        : request()->fullUrlWithQuery(array_merge(array_fill_keys($tabReset, null), [$tabParam => $value, $pageParam => null, 'page' => null, 'search' => null])) }}"
                         @if ($isActive) aria-current="page" @endif
                         class="inline-flex items-center gap-2 rounded-md px-4 py-1.5 text-sm transition {{ $isActive ? 'bg-white font-semibold text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white' : 'font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white' }}">
                         @if (!empty($tab['icon']))

@@ -34,6 +34,45 @@ class ResidentControllerTest extends TestCase
             ->assertOk()->assertSee('Maria Santos')->assertSee($profile->resident_number);
     }
 
+    public function test_citizen_selection_in_user_management_registers_a_profile_without_creating_a_login_account(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $existingUsers = User::query()->count();
+
+        $this->actingAs($admin)->get(route('admin.users.index', ['create' => 'resident']))
+            ->assertOk()
+            ->assertSee('Create account or resident record')
+            ->assertSee('This registers a resident only.')
+            ->assertSee('Resident profile');
+
+        $this->actingAs($admin)->post(route('admin.residents.store'), [
+            'role' => 'citizen',
+            'user_module_return' => '1',
+            'full_name' => 'Accountless Maria Santos',
+            'date_of_birth' => '1990-04-12',
+            'gender' => 'Female',
+            'civil_status' => 'Single',
+            'nationality' => 'Filipino',
+            'place_of_birth' => 'Antipolo City',
+            'barangay' => 'San Luis',
+            'city_municipality' => 'Antipolo City',
+            'province' => 'Rizal',
+            'zip_code' => '1870',
+            'house_number' => '12',
+            'street' => 'Rizal Street',
+            'contact_phone' => '09171234567',
+            'contact_email' => 'maria@example.test',
+        ])->assertRedirect(route('admin.residents.index'));
+
+        $profile = CitizenProfile::query()->sole();
+        $this->assertNull($profile->user_id);
+        $this->assertSame($admin->id, $profile->registered_by);
+        $this->assertSame('RES-', substr($profile->resident_number, 0, 4));
+        $this->assertSame('Filipino', $profile->nationality);
+        $this->assertSame('12, Rizal Street, San Luis, Antipolo City, Rizal, 1870', $profile->address);
+        $this->assertSame($existingUsers, User::query()->count());
+    }
+
     public function test_duplicate_resident_candidates_are_rejected_without_creating_a_second_profile(): void
     {
         $staff = User::factory()->create(['role' => 'staff', 'permissions' => ['residents.view', 'residents.add']]);
@@ -88,6 +127,42 @@ class ResidentControllerTest extends TestCase
         $this->actingAs($staff)->get(route('admin.residents.index'))->assertForbidden();
         $this->actingAs($staff)->post(route('admin.residents.store'), [])->assertForbidden();
         $this->assertDatabaseCount('citizen_profiles', 0);
+    }
+
+    public function test_resident_registry_uses_the_combined_directory_for_account_managers(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $resident = CitizenProfile::query()->create([
+            'full_name' => 'Directory Resident',
+            'date_of_birth' => '1990-04-12',
+            'barangay' => 'San Luis',
+        ]);
+
+        $this->actingAs($admin)->get(route('admin.users.index'))
+            ->assertOk()
+            ->assertSee('Users & Residents')
+            ->assertSee('New User or Resident');
+        $this->actingAs($admin)->get(route('admin.residents.index'))
+            ->assertRedirect(route('admin.users.index', ['users_tab' => 'citizens']));
+        $this->actingAs($admin)->get(route('admin.users.sections.table', ['users_tab' => 'citizens']))
+            ->assertOk()->assertSee('Directory Resident')->assertSee($resident->resident_number);
+    }
+
+    public function test_resident_only_staff_uses_the_shared_directory_table(): void
+    {
+        $staff = User::factory()->create(['role' => 'staff', 'permissions' => ['residents.view']]);
+        $resident = CitizenProfile::query()->create([
+            'full_name' => 'Registry Only Resident',
+            'date_of_birth' => '1990-04-12',
+            'barangay' => 'San Luis',
+        ]);
+
+        $this->actingAs($staff)->get(route('admin.residents.index'))
+            ->assertOk()
+            ->assertSee('ID')
+            ->assertSee('Account / Name')
+            ->assertSee('Registry Only Resident')
+            ->assertSee($resident->resident_number);
     }
 
     public function test_account_deletion_unlinks_but_preserves_the_resident_profile(): void

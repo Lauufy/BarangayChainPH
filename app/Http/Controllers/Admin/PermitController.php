@@ -28,6 +28,7 @@ use Illuminate\Notifications\Notification;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use RuntimeException;
@@ -111,7 +112,11 @@ class PermitController extends Controller
 
     public function show(ServiceRequest $serviceRequest, AuditLogsExport $auditExport): View
     {
-        $application = $serviceRequest->load(['user', 'processor', 'issuedDocuments.blockchainRecord', 'documents', 'revisions' => fn ($query) => $query->latest('id')]);
+        $application = $serviceRequest->load([
+            'user', 'citizenProfile', 'processor', 'submitter', 'identityChecker',
+            'issuedDocuments.blockchainRecord', 'issuedDocuments.releaser', 'documents',
+            'revisions' => fn ($query) => $query->latest('id'),
+        ]);
         $status = $application->status;
         $isApproved = $status === ServiceRequest::APPROVED;
         $isOpen = in_array($status, [ServiceRequest::PENDING, ServiceRequest::PROCESSING], true);
@@ -131,7 +136,7 @@ class PermitController extends Controller
             'Age' => $application->age,
             'Civil status' => $application->civil_status,
             'Contact number' => $application->contact_number,
-            'Email' => $application->user->email,
+            'Email' => $application->user?->email ?: $application->citizenProfile?->contact_email,
             'Date submitted' => $application->created_at->timezone(config('app.timezone'))->format('M j, Y g:i A'),
             'Permit number' => $application->permit_number,
             'Prints remaining' => $isApproved
@@ -166,6 +171,45 @@ class PermitController extends Controller
             'processingHistory' => AuditLog::query()->forSubject($application)->latest('created_at')->limit(25)->get()
                 ->map(fn (AuditLog $log): array => $auditExport->tableRow($log)),
         ]);
+    }
+
+    /** Record physical handover only after the active document is confirmed on chain. */
+    public function recordRelease(Request $request, ServiceRequest $serviceRequest): RedirectResponse
+    {
+        $data = $request->validate([
+            'release_method' => ['required', 'string', Rule::in(['resident_pickup', 'authorized_representative'])],
+        ]);
+
+        $recorded = DB::transaction(function () use ($request, $serviceRequest, $data): bool {
+            $application = ServiceRequest::query()->whereKey($serviceRequest->id)->lockForUpdate()->firstOrFail();
+            if ($application->status !== ServiceRequest::APPROVED) {
+                return false;
+            }
+
+            $document = IssuedDocument::query()
+                ->where('service_request_id', $application->id)
+                ->whereNull('revoked_at')
+                ->orderByDesc('version')
+                ->lockForUpdate()
+                ->first();
+            if (! $document || $document->release_method || $document->blockchainRecord?->issuanceState() !== 'confirmed') {
+                return false;
+            }
+
+            $document->update([
+                'release_method' => $data['release_method'],
+                'released_by' => $request->user()->id,
+                'released_at' => now(),
+            ]);
+
+            return true;
+        });
+
+        if (! $recorded) {
+            return $this->back($serviceRequest, 'error', 'Release was not recorded. Confirm the permit is approved, its active document is on the blockchain, and it has not already been released.');
+        }
+
+        return $this->back($serviceRequest, 'success', 'Physical document release was recorded.');
     }
 
     /** Explicit Pending -> Processing transition; opening the detail page stays read-only. */
@@ -486,7 +530,7 @@ class PermitController extends Controller
     private function notify(ServiceRequest $serviceRequest, Notification $notification): void
     {
         try {
-            $serviceRequest->user->notify($notification);
+            $serviceRequest->user?->notify($notification);
         } catch (Throwable $e) {
             report($e);
         }
