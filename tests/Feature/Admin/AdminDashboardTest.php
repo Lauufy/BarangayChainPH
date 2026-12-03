@@ -37,7 +37,7 @@ class AdminDashboardTest extends TestCase
             ->assertDontSee('data-lazy-section', false);
     }
 
-    public function test_recent_permit_requests_are_listed(): void
+    public function test_recent_permit_requests_include_only_review_queue_statuses(): void
     {
         $staff = User::factory()->create([
             'role' => 'staff',
@@ -56,10 +56,25 @@ class AdminDashboardTest extends TestCase
             'status' => ServiceRequest::PENDING,
         ]);
 
+        foreach ([
+            'BRGY-DASH-PROCESSING' => ServiceRequest::PROCESSING,
+            'BRGY-DASH-RESUBMISSION' => ServiceRequest::RESUBMISSION_REQUIRED,
+            'BRGY-DASH-APPROVED' => ServiceRequest::APPROVED,
+            'BRGY-DASH-REJECTED' => ServiceRequest::REJECTED,
+            'BRGY-DASH-CANCELLED' => ServiceRequest::CANCELLED,
+        ] as $reference => $status) {
+            ServiceRequest::factory()->create(['reference_number' => $reference, 'status' => $status]);
+        }
+
         $this->actingAs($staff)
             ->get(route('admin.dashboard.sections.recent'))
             ->assertOk()
-            ->assertSee('BRGY-DASH-0001');
+            ->assertSee('BRGY-DASH-0001')
+            ->assertSee('BRGY-DASH-PROCESSING')
+            ->assertSee('BRGY-DASH-RESUBMISSION')
+            ->assertDontSee('BRGY-DASH-APPROVED')
+            ->assertDontSee('BRGY-DASH-REJECTED')
+            ->assertDontSee('BRGY-DASH-CANCELLED');
     }
 
     public function test_pending_permit_count_includes_processing_requests(): void

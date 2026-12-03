@@ -87,6 +87,7 @@ class DashboardDataService
                 'user.citizenProfile:user_id,photo_path',
             ])
             ->select(['id', 'user_id', 'reference_number', 'purpose', 'service_type', 'status', 'created_at'])
+            ->whereIn('status', [ServiceRequest::PENDING, ServiceRequest::PROCESSING, ServiceRequest::RESUBMISSION_REQUIRED])
             ->latest()
             ->limit(5)
             ->get();

@@ -7,7 +7,7 @@ Last updated: 2026-12-03 (Asia/Singapore)
 - Documentation setup: complete.
 - Phase 1 — Project Assessment: complete (static, read-only review). No application code, configuration, or database records changed.
 - Phase 2 — Audit Logs, Staff Accountability, and UI Improvements: implemented; focused regression checks pass. Migration is not applied to any database.
-- Phase 3 onward: awaiting user approval.
+- Phase 3: pending. Phase 4: complete. Phase 5: in progress; Step 1 is complete and Steps 2–3 await the user's `next` instruction.
 
 ## Project assessment
 
@@ -101,3 +101,11 @@ The migration files show that the catch-all RLS migration only covers tables pre
 - **Database:** No migration or live database operation. Existing assignment and review-start columns were reused. Database feature tests run on in-memory SQLite; tests verify read-only GET behavior, duplicate/stale decisions, reassignment, and the resubmission queue. PostgreSQL `lockForUpdate()` protects simultaneous requests in production, but a true parallel PostgreSQL integration test was not available in this local test setup.
 - **Verification:** Four focused permit/issuance suites: 41 passed, 262 assertions. Follow-up resubmission and permit table search suites: 5 passed, 74 assertions (the three resubmission tests overlap the first run); final workflow and search reruns passed 10 tests/50 assertions and 2 tests/23 assertions. Pint passed on changed PHP files; PHP lint and `git diff --check` passed; Impeccable detector returned `[]`. The initial sandbox test launch could not open the existing vendor autoloader; elevated test execution completed successfully. No live database was accessed.
 - **Remaining security/environment limits:** Actual production Supabase RLS, database-role privileges, and production `APP_DEBUG` remain unverified as recorded in the security checkpoint. Concurrency locking is covered by the PostgreSQL row-locking implementation, not a concurrent PostgreSQL integration test.
+
+## Phase 5 — Admin Dashboard Recent Permit Requests
+
+- **Step 1 complete:** Filtered `DashboardDataService::recentPermits()` to `pending`, `processing`, and `resubmission_required` using `ServiceRequest` constants. Existing newest-first ordering and five-row limit are unchanged. The actual query is in `DashboardDataService`; `DashboardController` delegates to it.
+- **Classification:** MODIFY `app/Services/DashboardDataService.php::recentPermits`; MODIFY its existing `AdminDashboardTest` coverage; REUSE existing `ServiceRequest` status constants and dashboard flow; NO CHANGE to database, Blade, or dashboard controller.
+- **Status evidence:** `ServiceRequest` defines `PENDING='pending'`, `PROCESSING='processing'`, and `RESUBMISSION_REQUIRED='resubmission_required'`. The attached/named `resubmission` value is not the model value.
+- **Verification:** `php artisan test tests/Feature/Admin/AdminDashboardTest.php` — 8 passed, 33 assertions. Pint check passed. No database records were modified.
+- **Pending steps:** Step 2 — reduce the Blade badge `match()` to those three statuses. Step 3 — add the Action column/button after the user specifies its behavior and we confirm the existing route. Stop between steps until the user replies `next`.
