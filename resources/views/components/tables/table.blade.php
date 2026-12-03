@@ -8,6 +8,7 @@
     'empty' => false,
     'selectable' => false,
     'cards' => true,
+    'fixed' => false,
     'message' => 'No records found.',
     'hint' => 'Try changing your search or filters.',
 ])
@@ -21,6 +22,17 @@
 
 @once
     <style>
+        .tbl-fixed {
+            table-layout: fixed;
+        }
+
+        .tbl-fixed th,
+        .tbl-fixed td {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
         .tbl {
             --tbl-card: #fff;
             --tbl-card-active: #f8fafc;
@@ -132,7 +144,17 @@
 
 <div class="tbl-container">
     <div class="tbl {{ $cards ? 'tbl-cards' : '' }} overflow-x-auto">
-        <table class="{{ $cards ? '' : 'min-w-max' }} w-full text-left text-xs sm:text-sm">
+        <table class="{{ $fixed ? 'tbl-fixed min-w-[72rem] table-fixed' : ($cards ? '' : 'min-w-max') }} w-full text-left text-xs sm:text-sm">
+            @if ($fixed)
+                @php
+                    $columnCount = count($heads) + ($selectable ? 1 : 0);
+                @endphp
+                <colgroup>
+                    @for ($column = 0; $column < $columnCount; $column++)
+                        <col style="width: {{ 100 / max($columnCount, 1) }}%">
+                    @endfor
+                </colgroup>
+            @endif
             <thead>
                 <tr>
                     @if ($selectable)

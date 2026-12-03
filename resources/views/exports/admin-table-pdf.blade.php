@@ -14,7 +14,10 @@
 </head>
 <body>
     <h1>{{ $title }}</h1>
-    <p>Generated {{ $generatedAt->timezone(config('app.timezone'))->format('Y-m-d H:i:s') }}</p>
+    <p>Generated {{ $generatedAt->timezone('Asia/Manila')->format('F j, Y, g:i:s A') }} (PHT) by {{ $generatedBy ?? 'Unknown actor' }}</p>
+    @if (!empty($filters))
+        <p>Filters: {{ collect($filters)->map(fn ($value, $key) => $key.': '.(is_scalar($value) ? ($value === '' ? 'all' : $value) : json_encode($value)))->implode(' | ') }}</p>
+    @endif
     <table>
         <thead>
             <tr>

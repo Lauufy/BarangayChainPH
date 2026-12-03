@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Exports\AuditLogsExport;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -14,11 +15,17 @@ class AuditLogController extends Controller
     public function index(Request $request, AuditLogsExport $export): View
     {
         if (! $request->boolean('full')) {
-            return view('admin.audit-logs.index', ['fullPage' => false]);
+            return view('admin.audit-logs.index', [
+                'fullPage' => false,
+                'categories' => AuditLogsExport::CATEGORIES,
+                'activeCategory' => $request->input('category', 'all'),
+            ]);
         }
 
         return view('admin.audit-logs.index', [
             'fullPage' => true,
+            'categories' => AuditLogsExport::CATEGORIES,
+            'activeCategory' => $request->input('category', 'all'),
             'tableData' => $this->tableData($request, $export),
         ]);
     }
@@ -34,17 +41,14 @@ class AuditLogController extends Controller
         $perPage = $request->integer('per_page', 20);
         $perPage = in_array($perPage, [10, 15, 20, 25, 50], true) ? $perPage : 20;
         $logs = $export->queryFromFilters($filters)->paginate($perPage)->appends($request->except('search'));
-        $logs->setCollection($logs->getCollection()->map(function (AuditLog $log) use ($export): array {
-            [$date, $user, $action, $record, $changes] = $export->row($log);
-
-            return compact('date', 'user', 'action', 'record', 'changes');
-        }));
+        $logs->setCollection($logs->getCollection()->map(fn (AuditLog $log): array => $export->tableRow($log)));
 
         return [
             'logs' => $logs,
-            'userFilter' => $filters['user_id'] ?? '',
-            'actionFilter' => $filters['action'] ?? '',
-            'dateFilter' => $filters['date'] ?? '',
+            'filters' => $filters,
+            'categories' => AuditLogsExport::CATEGORIES,
+            'actions' => $export->actions($filters['category']),
+            'staff' => User::query()->whereIn('role', ['admin', 'staff'])->orderBy('name')->get(['id', 'name']),
             'isEmpty' => $logs->isEmpty(),
         ];
     }

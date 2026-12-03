@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exports\AuditLogsExport;
 use App\Exports\PermitsExport;
 use App\Http\Controllers\Concerns\UpdatesTwoFactor;
 use App\Http\Controllers\Controller;
 use App\Jobs\RecordPermitOnBlockchain;
 use App\Jobs\RevokePermitOnBlockchain;
+use App\Models\AuditLog;
 use App\Models\BlockchainRecord;
 use App\Models\IssuedDocument;
 use App\Models\ServiceRequest;
@@ -105,7 +107,7 @@ class PermitController extends Controller
         return compact('requests', 'total');
     }
 
-    public function show(ServiceRequest $serviceRequest): View
+    public function show(ServiceRequest $serviceRequest, AuditLogsExport $auditExport): View
     {
         if ($serviceRequest->status === ServiceRequest::PENDING && $this->canStartProcessing(auth()->user())) {
             $serviceRequest = $this->markProcessing($serviceRequest);
@@ -161,6 +163,8 @@ class PermitController extends Controller
             'statusVariant' => $statusVariant,
             'details' => $details,
             'requestDetails' => $requestDetails,
+            'processingHistory' => AuditLog::query()->forSubject($application)->latest('created_at')->limit(25)->get()
+                ->map(fn (AuditLog $log): array => $auditExport->tableRow($log)),
         ]);
     }
 

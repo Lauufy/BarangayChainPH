@@ -112,11 +112,20 @@ class AuditLogger
         $authenticatedActor = Auth::user();
         $actor ??= $authenticatedActor instanceof Model ? $authenticatedActor : null;
         $request = app()->bound('request') ? app('request') : null;
+        $isBackground = getenv('AUDIT_BACKGROUND_EXECUTION') === '1';
+        $result = strtolower((string) ($newValues['result'] ?? ''));
+        $outcome = str_contains(strtolower($action), 'fail') || in_array($result, ['failed', 'failure', 'error'], true)
+            ? 'failed'
+            : (in_array($result, ['dispatched', 'queued', 'pending', 'submitted', 'unknown'], true) ? 'pending' : 'success');
 
         return AuditLog::create([
             'user_id' => $actor?->getKey(),
             'user_role' => $actor?->getAttribute('role'),
+            'actor_reference' => $actor?->getKey() === null ? null : (string) $actor->getKey(),
+            'actor_name' => $actor?->getAttribute('name'),
+            'actor_type' => $actor ? 'user' : ($isBackground ? 'system' : 'anonymous'),
             'action' => $action,
+            'outcome' => $outcome,
             'subject_type' => $subject?->getMorphClass() ?? User::class,
             'subject_id' => $subject ? (string) $subject->getKey() : 'unknown',
             'old_values' => $this->redactValues($oldValues) ?: null,
@@ -124,6 +133,7 @@ class AuditLogger
             'ip_address' => $request instanceof Request ? $request->ip() : null,
             'user_agent' => $request instanceof Request ? $request->userAgent() : null,
             'created_at' => now(),
+            'occurred_at_utc' => now('UTC')->format('Y-m-d H:i:sP'),
         ]);
     }
 

@@ -25,7 +25,7 @@ return [
         'audit-logs' => [
             'export' => AuditLogsExport::class,
             'permission' => 'audit.view',
-            'filters' => ['user_id', 'action', 'date'],
+            'filters' => ['category', 'user_id', 'user_role', 'action', 'outcome', 'date', 'from', 'to', 'from_time', 'to_time', 'sort'],
         ],
         'blockchain-ledger' => [
             'export' => BlockchainLedgerExport::class,

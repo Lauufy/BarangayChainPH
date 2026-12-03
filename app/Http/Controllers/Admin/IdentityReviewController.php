@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exports\AuditLogsExport;
 use App\Exports\IdentityVerificationsExport;
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\IdentityVerification;
 use App\Notifications\CitizenSubmissionReceived;
 use App\Notifications\IdentityVerificationReviewed;
@@ -78,7 +80,7 @@ class IdentityReviewController extends Controller
     }
 
     // Show one application
-    public function show(Request $request, IdentityVerification $verification)
+    public function show(Request $request, IdentityVerification $verification, AuditLogsExport $auditExport)
     {
         abort_if($verification->status === IdentityVerification::DRAFT, 404);
 
@@ -125,6 +127,8 @@ class IdentityReviewController extends Controller
                 && ! str_ends_with($verification->document_back_key, '.pdf'),
             'rejectedBefore' => IdentityVerification::where('user_id', $verification->user_id)
                 ->where('status', IdentityVerification::REJECTED)->count(),
+            'processingHistory' => AuditLog::query()->forSubject($verification)->latest('created_at')->limit(25)->get()
+                ->map(fn (AuditLog $log): array => $auditExport->tableRow($log)),
         ]);
     }
 
@@ -211,14 +215,20 @@ class IdentityReviewController extends Controller
     {
         $route = 'admin.identity-verification.index';
 
-        $updated = IdentityVerification::whereKey($verification->getKey())
-            ->where('status', IdentityVerification::PENDING)
-            ->update([
-                'status' => $status,
-                'reviewed_by' => $request->user()->id,
-                'reviewed_at' => now(),
-                'rejection_reason' => $reason,
-            ]);
+        $updated = DB::transaction(function () use ($verification, $status, $reason, $request): bool {
+            $locked = IdentityVerification::query()->lockForUpdate()->find($verification->getKey());
+
+            if (! $locked || $locked->status !== IdentityVerification::PENDING) {
+                return false;
+            }
+
+            $locked->status = $status;
+            $locked->reviewed_by = $request->user()->id;
+            $locked->reviewed_at = now();
+            $locked->rejection_reason = $reason;
+
+            return $locked->save();
+        });
 
         if (! $updated) {
             $verification->refresh();

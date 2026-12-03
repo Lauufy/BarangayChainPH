@@ -103,16 +103,32 @@ class DataErasureService
                 'erased_at' => now(),
             ])->save();
 
-            DataSubjectRequest::where('user_id', $lockedUser->id)
+            $privacyRequests = DataSubjectRequest::query()
+                ->where('user_id', $lockedUser->id)
                 ->where('type', 'erasure')
                 ->whereIn('status', ['pending', 'in_review'])
-                ->update([
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($privacyRequests as $privacyRequest) {
+                $handledAt = now();
+                $previousStatus = $privacyRequest->status;
+                $privacyRequest->update([
                     'status' => 'completed',
                     'details' => null,
                     'handled_by' => $actor?->id,
-                    'handled_at' => now(),
+                    'handled_at' => $handledAt,
                     'note' => "Erased. {$kept} issued permit(s) kept for legal retention.",
                 ]);
+
+                app(AuditLogger::class)->log(
+                    'privacy.data_subject_request_completed',
+                    $privacyRequest,
+                    ['status' => $previousStatus],
+                    ['status' => 'completed', 'handled_by' => $actor?->id, 'handled_at' => $handledAt],
+                    actor: $actor
+                );
+            }
         });
 
         $files = $identityFilesDeleted + $this->deleteFiles($paths);

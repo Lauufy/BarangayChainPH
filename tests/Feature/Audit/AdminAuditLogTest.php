@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\IssuedDocument;
 use App\Models\ServiceRequest;
 use App\Models\User;
+use App\Services\AuditLogger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -36,7 +37,7 @@ class AdminAuditLogTest extends TestCase
             ->assertSee('Status: pending -> processing');
     }
 
-    public function test_audit_search_query_is_ignored_and_client_search_keeps_the_pager(): void
+    public function test_audit_search_stays_in_the_rendered_table_and_is_not_a_server_filter(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
 
@@ -51,7 +52,7 @@ class AdminAuditLogTest extends TestCase
             ]);
         }
 
-        AuditLog::create([
+        $log = AuditLog::create([
             'user_id' => $admin->id,
             'user_role' => 'admin',
             'action' => 'unrelated.event',
@@ -68,13 +69,86 @@ class AdminAuditLogTest extends TestCase
         $response->assertOk()
             ->assertSee('Needle Audit Event')
             ->assertSee('Unrelated Event')
+            ->assertSee('Service Request #999')
             ->assertSee('data-table-key="audit-logs"', false)
-            ->assertSee('placeholder="Search user, action, or record"', false)
+            ->assertSee('placeholder="Search rows on this page"', false)
+            ->assertSee('data-table-search', false)
+            ->assertSee('data-audit-download-menu', false)
+            ->assertSee('Download')
+            ->assertSee('PDF')
+            ->assertSee('Reset filters')
+            ->assertDontSee('Apply filters')
 
             ->assertSee('aria-label="Pagination"', false)
             ->assertDontSee('name="search"', false)
-            ->assertDontSee('search=')
+            ->assertDontSee('search=needle')
             ->assertSee('Next page', false);
+    }
+
+    public function test_audit_logger_keeps_actor_snapshots_and_utc_event_time(): void
+    {
+        $admin = User::factory()->create(['name' => 'Avery Santos', 'role' => 'admin']);
+        $application = $this->createServiceRequest();
+
+        $this->actingAs($admin);
+        $log = app(AuditLogger::class)->log('service_request_reviewed', $application, newValues: [
+            'result' => 'confirmed',
+        ]);
+
+        $this->assertSame((string) $admin->id, $log->actor_reference);
+        $this->assertSame('Avery Santos', $log->actor_name);
+        $this->assertSame('admin', $log->user_role);
+        $this->assertSame('user', $log->actor_type);
+        $this->assertSame('success', $log->outcome);
+        $this->assertLessThanOrEqual(2, abs($log->created_at->utc()->diffInSeconds($log->occurred_at_utc->utc())));
+    }
+
+    public function test_permit_detail_shows_processing_history_from_existing_audit_events(): void
+    {
+        $admin = User::factory()->create(['name' => 'Review Staff', 'role' => 'admin']);
+        $application = $this->createServiceRequest();
+
+        $this->actingAs($admin)
+            ->get(route('admin.permits.show', $application))
+            ->assertOk()
+            ->assertSee('Processing history')
+            ->assertSee('Review Staff')
+            ->assertSee('Status Changed');
+    }
+
+    public function test_category_search_role_outcome_and_pht_date_filters_are_combined_server_side(): void
+    {
+        $admin = User::factory()->create(['name' => 'Jordan Admin', 'role' => 'admin']);
+        $application = $this->createServiceRequest();
+        $log = AuditLog::create([
+            'user_id' => $admin->id,
+            'user_role' => 'admin',
+            'actor_reference' => (string) $admin->id,
+            'actor_name' => 'Jordan Admin',
+            'actor_type' => 'user',
+            'action' => 'service_requests.reviewed',
+            'outcome' => 'success',
+            'subject_type' => ServiceRequest::class,
+            'subject_id' => (string) $application->id,
+            'new_values' => ['reference_number' => 'PERMIT-SEARCH-42'],
+            'created_at' => now('Asia/Manila')->setTime(9, 35, 24),
+            'occurred_at_utc' => now('Asia/Manila')->setTime(9, 35, 24)->utc(),
+        ]);
+        $this->assertSame('09:35:24', $log->displayTimestamp()->format('H:i:s'));
+        $this->assertSame('09:35:24', $log->fresh()->displayTimestamp()->format('H:i:s'));
+
+        $this->actingAs($admin)
+            ->get(route('admin.audit-logs.sections.table', [
+                'category' => 'service-requests',
+                'user_role' => 'admin',
+                'outcome' => 'success',
+                'from' => now('Asia/Manila')->toDateString(),
+                'to' => now('Asia/Manila')->toDateString(),
+            ]))
+            ->assertOk()
+            ->assertSee('Jordan Admin')
+            ->assertSee('Service Requests')
+            ->assertSee('9:35:24 AM (PHT)');
     }
 
     public function test_audit_log_full_page_fallback_renders_records_and_preserves_pagination(): void

@@ -28,6 +28,7 @@ return [
         '*passport_number*',
         '*license_number*',
         '*employee_id*',
+        '*email*',
 
         // Files and uploads
         '*url*',
@@ -57,5 +58,9 @@ return [
         'details',
         'contact_number',
         'phone',
+        'name',
+        'first_name',
+        'middle_name',
+        'last_name',
     ],
 ];

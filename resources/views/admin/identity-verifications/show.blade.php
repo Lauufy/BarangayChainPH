@@ -510,8 +510,10 @@
                     </svg></button>
             </div>
         </div>
-        <img id="lightbox-img" src="" alt="" class="max-h-[80vh] w-full rounded-md object-contain">
+        <div id="lightbox-media"></div>
     </dialog>
+
+    @include('admin.audit-logs.partials.history', ['processingHistory' => $processingHistory])
 
     <script>
         (function() {
@@ -519,6 +521,9 @@
             // The admin layout refreshes the page content every 5 seconds and replaces every
             // element inside it, so handlers attached to those elements would stop working.
             var backdropPress = null;
+            document.getElementById('lightbox-dialog')?.addEventListener('close', function() {
+                document.getElementById('lightbox-media')?.replaceChildren();
+            });
 
             // The submit button stays disabled until at least one item is ticked
             function updateCorrections(dialog) {
@@ -548,7 +553,11 @@
                 // ---- Lightbox ----
                 var lightboxButton = target.closest('[data-lightbox]');
                 if (lightboxButton) {
-                    document.getElementById('lightbox-img').src = lightboxButton.dataset.src;
+                    var lightboxImage = document.createElement('img');
+                    lightboxImage.alt = lightboxButton.dataset.title || 'Identity evidence';
+                    lightboxImage.className = 'max-h-[80vh] w-full rounded-md object-contain';
+                    lightboxImage.src = lightboxButton.dataset.src;
+                    document.getElementById('lightbox-media').replaceChildren(lightboxImage);
                     document.getElementById('lightbox-open').href = lightboxButton.dataset.src;
                     document.getElementById('lightbox-title').textContent = lightboxButton.dataset.title || '';
                     document.getElementById('lightbox-dialog').showModal();
@@ -557,6 +566,7 @@
 
                 if (target.closest('#lightbox-close')) {
                     document.getElementById('lightbox-dialog').close();
+                    document.getElementById('lightbox-media').replaceChildren();
                     return;
                 }
 

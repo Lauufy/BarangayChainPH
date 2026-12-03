@@ -511,6 +511,8 @@
         @endif
     @endif
 
+    @include('admin.audit-logs.partials.history', ['processingHistory' => $processingHistory])
+
     <script @if (app()->bound('csp-nonce')) nonce="{{ app('csp-nonce') }}" @endif>
         (function() {
             // Handlers live on `document`: the admin layout replaces page content every 5 seconds,

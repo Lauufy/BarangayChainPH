@@ -5,19 +5,32 @@
 @section('content')
     <div class="admin-module space-y-5">
         <x-admin.page-header title="Audit Logs"
-            text="Review changes made to applications and issued documents." />
+            text="Review accountable actions across services, identity checks, and system operations." />
+
+        <nav aria-label="Audit log categories" class="overflow-x-auto border-b border-slate-200 dark:border-slate-700">
+            <div class="flex min-w-max gap-1">
+                @foreach ($categories as $category => $label)
+                    @php($tabQuery = array_merge(request()->except(['action', 'page', 'category', 'search']), ['category' => $category]))
+                    <a href="{{ route('admin.audit-logs.index', $tabQuery) }}"
+                        @if ($activeCategory === $category) aria-current="page" @endif
+                        class="-mb-px border-b-2 px-3 py-3 text-sm font-medium transition {{ $activeCategory === $category ? 'border-blue-600 text-blue-700 dark:border-blue-400 dark:text-blue-300' : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white' }}">
+                        {{ $label }}
+                    </a>
+                @endforeach
+            </div>
+        </nav>
 
         {{-- Audit directory --}}
         @if ($fullPage)
             @include('admin.audit-logs.partials.table', $tableData)
         @else
             <x-lazy
-                :url="route('admin.audit-logs.sections.table', request()->query())"
-                :fallback-url="route('admin.audit-logs.index', array_merge(request()->query(), ['full' => 1]))"
+                :url="route('admin.audit-logs.sections.table', request()->except('search'))"
+                :fallback-url="route('admin.audit-logs.index', array_merge(request()->except('search'), ['full' => 1]))"
                 trigger="visible"
                 skeleton="table"
                 :rows="20"
-                :cols="5"
+                :cols="6"
                 scope="audit-logs"
             />
         @endif
@@ -26,14 +39,22 @@
     {{-- Changes modal (filled by the script below). --}}
     <x-admin.modal id="audit-dialog" title="Change details" size="max-w-lg">
         <div class="space-y-5 px-6 py-5">
-            <dl class="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
-                <dt class="text-slate-500 dark:text-(--gray-300)">User</dt>
+            <dl class="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
+                <dt class="text-slate-500 dark:text-(--gray-300)">Audit ID</dt>
+                <dd id="audit-id" class="wrap-break-word font-medium"></dd>
+                <dt class="text-slate-500 dark:text-(--gray-300)">Performed by</dt>
                 <dd id="audit-user" class="wrap-break-word font-medium"></dd>
+                <dt class="text-slate-500 dark:text-(--gray-300)">Actor ID and role</dt>
+                <dd id="audit-actor" class="wrap-break-word"></dd>
+                <dt class="text-slate-500 dark:text-(--gray-300)">Module</dt>
+                <dd id="audit-module" class="wrap-break-word"></dd>
                 <dt class="text-slate-500 dark:text-(--gray-300)">Action</dt>
-                <dd id="audit-action" class="wrap-break-word font-mono text-xs"></dd>
-                <dt class="text-slate-500 dark:text-(--gray-300)">Record</dt>
+                <dd id="audit-action" class="wrap-break-word"></dd>
+                <dt class="text-slate-500 dark:text-(--gray-300)">Affected record</dt>
                 <dd id="audit-record" class="wrap-break-word font-medium"></dd>
-                <dt class="text-slate-500 dark:text-(--gray-300)">Date</dt>
+                <dt class="text-slate-500 dark:text-(--gray-300)">Outcome</dt>
+                <dd id="audit-outcome" class="wrap-break-word"></dd>
+                <dt class="text-slate-500 dark:text-(--gray-300)">Date and time</dt>
                 <dd id="audit-date" class="wrap-break-word"></dd>
             </dl>
 
@@ -143,9 +164,13 @@
                     if (m !== modal) m.remove();
                 });
 
+                document.getElementById('audit-id').textContent = d.id || '—';
                 document.getElementById('audit-user').textContent = d.user || '—';
+                document.getElementById('audit-actor').textContent = (d.userId || '—') + ' · ' + (d.role || 'Unknown');
+                document.getElementById('audit-module').textContent = d.module || '—';
                 document.getElementById('audit-action').textContent = d.action || '—';
                 document.getElementById('audit-record').textContent = d.record || '—';
+                document.getElementById('audit-outcome').textContent = d.outcome || 'Unknown';
                 document.getElementById('audit-date').textContent = d.date || '—';
                 renderChanges(document.getElementById('audit-changes'), d.changes);
 

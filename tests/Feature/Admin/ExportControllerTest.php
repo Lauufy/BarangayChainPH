@@ -77,7 +77,7 @@ class ExportControllerTest extends TestCase
         $this->assertStringContainsString('Unrelated Search Record', $csv);
     }
 
-    public function test_audit_log_export_respects_user_action_and_date_filters(): void
+    public function test_audit_log_export_uses_server_filters_and_ignores_local_table_search(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
         $otherUser = User::factory()->create(['role' => 'staff']);
@@ -108,8 +108,8 @@ class ExportControllerTest extends TestCase
             'search' => 'not-in-record',
         ]))->streamedContent();
 
-        $this->assertStringContainsString('Service request #101', $csv);
-        $this->assertStringNotContainsString('Service request #102', $csv);
+        $this->assertStringContainsString('Service Request #101', $csv);
+        $this->assertStringNotContainsString('Service Request #102', $csv);
     }
 
     public function test_blockchain_export_ignores_the_client_side_search_parameter(): void
