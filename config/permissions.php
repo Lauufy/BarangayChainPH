@@ -4,6 +4,7 @@ return [
     // Every permission an admin can give to a staff member
     'list' => [
         'users.view' => 'Users',
+        'residents.view' => 'Resident Registry',
         'identity.review' => 'Identity Verification',
         'permits.review' => 'Permit Management',
         'tickets.reply' => 'Ticket Messages',
@@ -20,6 +21,10 @@ return [
             'users.update' => 'Update user',
             'users.manage-permissions' => 'Manage permissions',
             'users.change-status' => 'Change status',
+        ],
+        'residents.view' => [
+            'residents.add' => 'Register residents',
+            'residents.update' => 'Update resident profiles',
         ],
         'permits.review' => [
             'permits.approve' => 'Approve',

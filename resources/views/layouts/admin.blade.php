@@ -206,6 +206,7 @@
 
                 {{-- Management --}}
                 @if (auth()->user()->hasPermission('users.view') ||
+                        auth()->user()->hasPermission('residents.view') ||
                         auth()->user()->hasPermission('identity.review') ||
                         auth()->user()->hasPermission('permits.review'))
                     <div>
@@ -217,6 +218,13 @@
                                 <x-admin.nav-link href="/admin/users" match="admin/users*">
                                     <x-slot:icon><circle cx="9" cy="8" r="4"/><path d="M2 20a7 7 0 0 1 14 0z"/><circle cx="17" cy="9" r="3"/><path d="M17.5 14a4.5 4.5 0 0 1 4.5 4.5V20h-4.2a8.6 8.6 0 0 0-2-5 4.6 4.6 0 0 1 1.7-1z"/></x-slot:icon>
                                     Users & Roles
+                                </x-admin.nav-link>
+                            @endif
+
+                            @if (auth()->user()->hasPermission('residents.view'))
+                                <x-admin.nav-link href="/admin/residents" match="admin/residents*">
+                                    <x-slot:icon><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M20 8v6M17 11h6"/></x-slot:icon>
+                                    Resident Registry
                                 </x-admin.nav-link>
                             @endif
 

@@ -118,6 +118,7 @@ class ServiceApplicationController extends Controller
 
                 $serviceRequest = ServiceRequest::create([
                     'user_id' => $user->id,
+                    'citizen_profile_id' => $user->citizenProfile()->value('id'),
                     'reference_number' => 'BRGY-'.now()->format('YmdHis').'-'.str_pad(random_int(1, 9999), 4, '0', STR_PAD_LEFT),
                     'service_type' => $service['type'],
                     'applicant_name' => $applicant['name'],

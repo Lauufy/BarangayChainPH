@@ -32,6 +32,12 @@ class IdentityVerificationStorageTest extends TestCase
     {
         Storage::fake('supabase');
         $user = User::factory()->create(['role' => 'citizen']);
+        $profile = $user->citizenProfile()->create([
+            'full_name' => $user->name,
+            'date_of_birth' => '1990-01-01',
+            'barangay' => 'San Luis',
+            'address' => 'Private address',
+        ]);
         $paths = [
             "identity-documents/{$user->id}/front.jpg",
             "identity-documents/{$user->id}/back.jpg",
@@ -62,6 +68,12 @@ class IdentityVerificationStorageTest extends TestCase
             Storage::disk('supabase')->assertMissing($path);
         }
         $this->assertDatabaseMissing('identity_verifications', ['user_id' => $user->id]);
+        $this->assertDatabaseHas('citizen_profiles', [
+            'id' => $profile->id,
+            'user_id' => null,
+            'full_name' => null,
+            'date_of_birth' => null,
+        ]);
     }
 
     public function test_failed_identity_file_deletion_keeps_paths_for_a_later_erasure_retry(): void

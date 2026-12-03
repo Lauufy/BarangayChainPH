@@ -84,25 +84,26 @@ class IdentityReviewController extends Controller
     {
         abort_if($verification->status === IdentityVerification::DRAFT, 404);
 
-        $verification->load('user.citizenProfile', 'reviewer');
+        $verification->load('user.citizenProfile', 'citizenProfile', 'reviewer');
         $user = $verification->user;
+        $profile = $verification->citizenProfile ?? $user->citizenProfile;
         $documentUrl = route('admin.identity-verification.document', $verification);
         $documentBackUrl = route('admin.identity-verification.document-back', $verification);
         $selfieUrl = route('admin.identity-verification.selfie', $verification);
         $fields = [
             'Name' => $user->name,
-            'Date of birth' => $user->citizenProfile?->date_of_birth?->format('M j, Y'),
-            'Gender' => $user->citizenProfile?->gender,
-            'Civil status' => $user->citizenProfile?->civil_status,
-            'Nationality' => $user->citizenProfile?->nationality,
-            'Place of birth' => $user->citizenProfile?->place_of_birth,
-            'Religion' => $user->citizenProfile?->religion,
-            'Occupation' => $user->citizenProfile?->occupation,
+            'Date of birth' => $profile?->date_of_birth?->format('M j, Y'),
+            'Gender' => $profile?->gender,
+            'Civil status' => $profile?->civil_status,
+            'Nationality' => $profile?->nationality,
+            'Place of birth' => $profile?->place_of_birth,
+            'Religion' => $profile?->religion,
+            'Occupation' => $profile?->occupation,
             'Phone' => $user->phone,
         ];
         $wideFields = [
             'Email' => $user->email,
-            'Address' => $user->citizenProfile?->address,
+            'Address' => $profile?->address,
         ];
         $selfieCaption = ! $verification->selfie_path
             ? 'Not provided'
@@ -110,7 +111,7 @@ class IdentityReviewController extends Controller
 
         return view('admin.identity-verifications.show', [
             'verification' => $verification,
-            'profile' => $user->citizenProfile,
+            'profile' => $profile,
             'user' => $user,
             'documentUrl' => $documentUrl,
             'documentBackUrl' => $documentBackUrl,

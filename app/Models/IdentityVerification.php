@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable([
     'user_id',
+    'citizen_profile_id',
     'status',
     'document_type',
     'document_path',
@@ -73,6 +74,11 @@ class IdentityVerification extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function citizenProfile(): BelongsTo
+    {
+        return $this->belongsTo(CitizenProfile::class);
     }
 
     // The staff or admin who reviewed it

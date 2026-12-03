@@ -7,9 +7,17 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Str;
 
 #[Fillable([
     'user_id',
+    'resident_number',
+    'full_name',
+    'contact_phone',
+    'contact_email',
+    'registered_by',
     'date_of_birth',
     'address',
     'barangay',
@@ -30,6 +38,13 @@ class CitizenProfile extends Model
 {
     // Records every profile change in the audit log.
     use Auditable;
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $profile): void {
+            $profile->resident_number ??= 'RES-'.Str::upper((string) Str::ulid());
+        });
+    }
 
     private const REQUIRED_FIELDS = [
         'date_of_birth',
@@ -54,12 +69,41 @@ class CitizenProfile extends Model
             'occupation' => 'encrypted',
             'house_number' => 'encrypted',
             'street' => 'encrypted',
+            'contact_phone' => 'encrypted',
+            'contact_email' => 'encrypted',
         ];
     }
 
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function registrar(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'registered_by');
+    }
+
+    public function serviceRequests(): HasMany
+    {
+        return $this->hasMany(ServiceRequest::class);
+    }
+
+    public function identityVerifications(): HasMany
+    {
+        return $this->hasMany(IdentityVerification::class);
+    }
+
+    public function latestIdentityVerification(): HasOne
+    {
+        return $this->hasOne(IdentityVerification::class)->latestOfMany();
+    }
+
+    public function identityStatus(): string
+    {
+        $status = $this->latestIdentityVerification?->status;
+
+        return $status === IdentityVerification::DRAFT ? 'unverified' : ($status ?? 'unverified');
     }
 
     public function hasCompleteDetails(): bool

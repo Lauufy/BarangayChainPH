@@ -1,0 +1,114 @@
+<?php
+
+namespace Tests\Feature\Admin;
+
+use App\Models\CitizenProfile;
+use App\Models\ServiceRequest;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class ResidentControllerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_staff_can_register_and_search_for_a_resident_without_an_account(): void
+    {
+        $staff = User::factory()->create(['role' => 'staff', 'permissions' => ['residents.view', 'residents.add']]);
+
+        $this->actingAs($staff)->post(route('admin.residents.store'), [
+            'full_name' => 'Maria Santos',
+            'date_of_birth' => '1990-04-12',
+            'barangay' => 'San Luis',
+            'contact_phone' => '09171234567',
+        ])->assertRedirect(route('admin.residents.index'))
+            ->assertSessionHas('success');
+
+        $profile = CitizenProfile::query()->firstOrFail();
+        $this->assertNull($profile->user_id);
+        $this->assertSame($staff->id, $profile->registered_by);
+        $this->assertStringStartsWith('RES-', $profile->resident_number);
+        $this->assertSame('09171234567', $profile->contact_phone);
+
+        $this->actingAs($staff)->get(route('admin.residents.index', ['search' => $profile->resident_number]))
+            ->assertOk()->assertSee('Maria Santos')->assertSee($profile->resident_number);
+    }
+
+    public function test_duplicate_resident_candidates_are_rejected_without_creating_a_second_profile(): void
+    {
+        $staff = User::factory()->create(['role' => 'staff', 'permissions' => ['residents.view', 'residents.add']]);
+        CitizenProfile::query()->create([
+            'full_name' => 'Maria Santos',
+            'date_of_birth' => '1990-04-12',
+            'barangay' => 'San Luis',
+            'registered_by' => $staff->id,
+        ]);
+
+        $this->actingAs($staff)->from(route('admin.residents.index'))->post(route('admin.residents.store'), [
+            'full_name' => ' maria santos ',
+            'date_of_birth' => '1990-04-12',
+            'barangay' => 'san luis',
+        ])->assertRedirect(route('admin.residents.index'))
+            ->assertSessionHasErrors('full_name')
+            ->assertSessionHasInput('full_name', 'maria santos');
+
+        $this->assertDatabaseCount('citizen_profiles', 1);
+    }
+
+    public function test_resident_profile_updates_and_displays_linked_application_history(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $citizen = User::factory()->create(['role' => 'citizen']);
+        $profile = $citizen->citizenProfile()->create([
+            'full_name' => $citizen->name,
+            'date_of_birth' => '1990-04-12',
+            'barangay' => 'San Luis',
+        ]);
+        $application = ServiceRequest::factory()->for($citizen)->create(['citizen_profile_id' => $profile->id]);
+
+        $this->actingAs($admin)->get(route('admin.residents.show', $profile))
+            ->assertOk()->assertSee($profile->resident_number)->assertSee($application->reference_number);
+
+        $this->actingAs($admin)->patch(route('admin.residents.update', $profile), [
+            'full_name' => 'Maria Santos Updated',
+            'date_of_birth' => '1990-04-12',
+            'barangay' => 'San Luis',
+            'contact_email' => 'maria@example.test',
+        ])->assertRedirect(route('admin.residents.show', $profile));
+
+        $this->assertSame('Maria Santos Updated', $profile->fresh()->full_name);
+        $this->assertSame('maria@example.test', $profile->fresh()->contact_email);
+        $this->assertSame($profile->id, $application->fresh()->citizen_profile_id);
+    }
+
+    public function test_staff_without_resident_permissions_cannot_view_or_register_residents(): void
+    {
+        $staff = User::factory()->create(['role' => 'staff', 'permissions' => []]);
+
+        $this->actingAs($staff)->get(route('admin.residents.index'))->assertForbidden();
+        $this->actingAs($staff)->post(route('admin.residents.store'), [])->assertForbidden();
+        $this->assertDatabaseCount('citizen_profiles', 0);
+    }
+
+    public function test_account_deletion_unlinks_but_preserves_the_resident_profile(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $citizen = User::factory()->create(['role' => 'citizen', 'name' => 'Linked Resident']);
+        $profile = $citizen->citizenProfile()->create([
+            'full_name' => $citizen->name,
+            'date_of_birth' => '1990-04-12',
+            'barangay' => 'San Luis',
+        ]);
+
+        $this->actingAs($admin)->delete(route('admin.users.destroy', $citizen))
+            ->assertRedirect(route('admin.users.index'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseMissing('users', ['id' => $citizen->id]);
+        $this->assertDatabaseHas('citizen_profiles', [
+            'id' => $profile->id,
+            'user_id' => null,
+            'full_name' => 'Linked Resident',
+        ]);
+    }
+}

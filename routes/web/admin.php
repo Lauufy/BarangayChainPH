@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\NotificationController as AdminNotificationContro
 use App\Http\Controllers\Admin\PermitController;
 use App\Http\Controllers\Admin\ProfileController as AdminProfileController;
 use App\Http\Controllers\Admin\ReportController;
+use App\Http\Controllers\Admin\ResidentController;
 use App\Http\Controllers\Admin\SmartContractController;
 use App\Http\Controllers\Admin\TicketInboxController;
 use App\Http\Controllers\Admin\UserController;
@@ -91,6 +92,14 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
                 'admin.exports.show',
                 ['module' => 'users', 'format' => 'csv'] + $request->query()
             ))->name('users.export');
+        });
+
+        // Resident registry is separate from account management.
+        Route::middleware('permission:residents.view')->group(function (): void {
+            Route::get('/residents', [ResidentController::class, 'index'])->name('residents.index');
+            Route::get('/residents/{resident}', [ResidentController::class, 'show'])->whereNumber('resident')->name('residents.show');
+            Route::post('/residents', [ResidentController::class, 'store'])->middleware('permission:residents.add')->name('residents.store');
+            Route::patch('/residents/{resident}', [ResidentController::class, 'update'])->whereNumber('resident')->middleware('permission:residents.update')->name('residents.update');
         });
 
         // Shared export endpoint for all modules, limited to 10 per minute.

@@ -181,7 +181,7 @@ class OtpController extends Controller
                 'phone_verified_at' => $isSms ? now() : null,
             ])->save();
 
-            $user->citizenProfile()->create([]);
+            $user->citizenProfile()->create(['full_name' => $user->name]);
 
             return $user;
         });

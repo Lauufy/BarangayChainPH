@@ -35,7 +35,8 @@ class DataErasureService
         DB::transaction(function () use ($user, $actor, &$paths, &$deleted, &$kept, &$identityFilesDeleted): void {
             $lockedUser = User::query()->lockForUpdate()->findOrFail($user->id);
             // Identity file paths remain in the database until all private evidence is deleted.
-            $paths[] = $lockedUser->citizenProfile?->photo_path;
+            $profile = $lockedUser->citizenProfile;
+            $paths[] = $profile?->photo_path;
 
             $identityPaths = [];
             foreach ($lockedUser->identityVerifications()->lockForUpdate()->get() as $verification) {
@@ -73,7 +74,28 @@ class DataErasureService
             }
 
             $lockedUser->identityVerifications()->delete();
-            $lockedUser->citizenProfile()->delete();
+            // Keep the pseudonymous resident record and official permit links, while erasing profile PII.
+            $profile?->forceFill([
+                'user_id' => null,
+                'full_name' => null,
+                'date_of_birth' => null,
+                'address' => null,
+                'barangay' => null,
+                'civil_status' => null,
+                'nationality' => null,
+                'religion' => null,
+                'gender' => null,
+                'house_number' => null,
+                'street' => null,
+                'city_municipality' => null,
+                'province' => null,
+                'zip_code' => null,
+                'place_of_birth' => null,
+                'occupation' => null,
+                'contact_phone' => null,
+                'contact_email' => null,
+                'photo_path' => null,
+            ])->save();
 
             if (Schema::hasTable('notifications')) {
                 DB::table('notifications')

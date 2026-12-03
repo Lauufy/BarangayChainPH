@@ -440,6 +440,7 @@ class IdentityVerificationController extends Controller
                     $existingDraft->selfie_path,
                 ] : [];
                 $this->persistDetails($lockedUser, $details);
+                $attributes['citizen_profile_id'] = $lockedUser->citizenProfile()->value('id');
                 if ($existingDraft) {
                     $existingDraft->update($attributes);
                     $verification = $existingDraft;

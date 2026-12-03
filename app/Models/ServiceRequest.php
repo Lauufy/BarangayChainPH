@@ -22,6 +22,7 @@ use Illuminate\Support\Str;
  */
 #[Fillable([
     'user_id',
+    'citizen_profile_id',
     'civil_status',
     'details',
     'contact_number',
@@ -89,6 +90,11 @@ class ServiceRequest extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function citizenProfile(): BelongsTo
+    {
+        return $this->belongsTo(CitizenProfile::class);
     }
 
     public function processor(): BelongsTo

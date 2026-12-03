@@ -489,7 +489,7 @@ class UserController extends Controller
                         $citizen['zip_code'],
                     ]));
 
-                    $user->citizenProfile?->update($citizen);
+                    $user->citizenProfile?->update($citizen + ['full_name' => $validated['name']]);
                 }
             });
         } catch (\Throwable $e) {
@@ -558,7 +558,13 @@ class UserController extends Controller
                 }
 
                 $user->employeeProfile()->delete();
-                $user->citizenProfile()->delete();
+                if ($profile = $user->citizenProfile) {
+                    $profile->forceFill([
+                        'full_name' => $profile->full_name ?: $user->name,
+                        'user_id' => null,
+                        'photo_path' => null,
+                    ])->save();
+                }
                 $user->delete();
 
                 return true;
