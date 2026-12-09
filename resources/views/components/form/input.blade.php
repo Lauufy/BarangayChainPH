@@ -213,6 +213,9 @@
             <select id="{{ $fieldId }}" name="{{ $name }}"
                 {{ $attributes->except('placeholder')->class([$base, $optionBg, 'h-14 appearance-none pr-10'])->merge($defaults) }}>
                 <option value="">{{ $attributes->get('placeholder', 'Select an option') }}</option>
+                @if ($attributes->has('data-address') && is_string($current) && $current !== '' && !array_key_exists($current, $options))
+                    <option value="{{ $current }}" selected>{{ $current }}</option>
+                @endif
                 @foreach ($options as $optionValue => $optionLabel)
                     <option value="{{ $optionValue }}" @selected((string) $current === (string) $optionValue)>
                         {{ $optionLabel }}

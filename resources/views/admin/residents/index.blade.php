@@ -9,14 +9,19 @@
         @if (auth()->user()->hasPermission('residents.add') && ($walkIn || !auth()->user()->hasPermission('users.view')))
             <section class="rounded-xl border border-(--gray-200) bg-(--white) p-5 shadow-sm dark:border-white/10 dark:bg-(--blue-850)">
                 <h2 class="mb-4 text-lg font-semibold text-(--gray-900) dark:text-white">Register Resident</h2>
-                <form method="POST" action="{{ route('admin.residents.store') }}" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <form method="POST" action="{{ route('admin.residents.store') }}" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-address-group>
                     @csrf
                     @if ($walkIn)
                         <input type="hidden" name="walk_in_return" value="1">
                     @endif
                     <x-form.input light name="full_name" label="Full name" required autocomplete="name" />
                     <x-form.input light name="date_of_birth" label="Date of birth" type="date" required />
-                    <x-form.input light name="barangay" label="Barangay" required value="San Luis" />
+                    <x-form.input light name="province" label="Province" required type="select" data-address="province"
+                        :value="config('app.resident_address_defaults.province')" />
+                    <x-form.input light name="city_municipality" label="City / Municipality" required type="select" data-address="city"
+                        :value="config('app.resident_address_defaults.city_municipality')" />
+                    <x-form.input light name="barangay" label="Barangay" required type="select" data-address="barangay"
+                        :value="config('app.resident_address_defaults.barangay')" />
                     <x-form.input light name="contact_phone" label="Phone (optional)" type="tel" autocomplete="tel" />
                     <x-form.input light name="contact_email" label="Email (optional)" type="email" autocomplete="email" />
                     <div class="flex items-end">

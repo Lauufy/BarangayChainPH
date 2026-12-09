@@ -107,7 +107,9 @@
             </x-admin.edit-section>
 
             {{-- Citizen details (citizens with a profile only) --}}
-            <x-admin.edit-section label="Citizen Details" id="editUserCitizen" class="hidden">
+            <x-admin.edit-section label="Citizen Details" id="editUserCitizen" class="hidden"
+                :data-address-group="$reopenId ? 'restore' : 'manual'"
+                :data-address-defaults="json_encode(config('app.resident_address_defaults', []))">
                 <x-form.input light id="editUser_residentId" name="display_resident_id" label="Resident ID"
                     readonly raised :use-old="false" />
                 <x-form.input light id="editUser_civil_status" name="civil_status" label="Civil Status"
@@ -129,15 +131,15 @@
                     label="House Number (Optional)" placeholder="Enter house number" :use-old="false"
                     :value="$editOld['house_number'] ?? null" />
 
-                <x-form.input light id="editUser_barangay" name="barangay" label="Barangay" required
-                    placeholder="Enter barangay" :use-old="false" :value="$editOld['barangay'] ?? null" />
+                <x-form.input light id="editUser_province" name="province" label="Province" required
+                    type="select" data-address="province" :use-old="false" :value="$editOld['province'] ?? null" />
 
                 <x-form.input light id="editUser_city_municipality" name="city_municipality"
-                    label="City / Municipality" required placeholder="Enter city or municipality"
+                    label="City / Municipality" required type="select" data-address="city"
                     :use-old="false" :value="$editOld['city_municipality'] ?? null" />
 
-                <x-form.input light id="editUser_province" name="province" label="Province" required
-                    placeholder="Enter province" :use-old="false" :value="$editOld['province'] ?? null" />
+                <x-form.input light id="editUser_barangay" name="barangay" label="Barangay" required
+                    type="select" data-address="barangay" :use-old="false" :value="$editOld['barangay'] ?? null" />
 
                 <x-form.input light id="editUser_zip_code" name="zip_code" label="Zip Code" required
                     placeholder="Enter zip code" :use-old="false" :value="$editOld['zip_code'] ?? null" />
@@ -173,10 +175,12 @@
     </x-admin.modal>
 </form>
 
-<script>
-    (function() {
+<script @if (app()->bound('csp-nonce')) nonce="{{ app('csp-nonce') }}" @endif>
+    (function initializeEditUser(event) {
         const modal = document.getElementById('editUserModal');
         const form = document.getElementById('editUserForm');
+        if (!modal || modal.dataset.editUserInitialized) return;
+        modal.dataset.editUserInitialized = 'true';
         const $ = (id) => document.getElementById(id);
 
         // Fields filled from the user record
@@ -236,7 +240,10 @@
 
             if (!keepOld) {
                 $('editUserErrors')?.remove();
-                fields.forEach((f) => $('editUser_' + f).value = u[f] ?? '');
+                fields.forEach((f) => {
+                    const field = $('editUser_' + f);
+                    if (!field.hasAttribute('data-address')) field.value = u[f] ?? '';
+                });
                 picks.forEach((f) => fillPick(f, u[f]));
             }
 
@@ -265,6 +272,11 @@
             $('editUser_residentId').value = u.resident_number || '';
             $('editUserEmployment').classList.toggle('hidden', isCitizen);
             $('editUserCitizen').classList.toggle('hidden', !showCitizen);
+            if (!keepOld) {
+                $('editUserCitizen').dispatchEvent(new CustomEvent('address:load', {
+                    detail: showCitizen ? u : null,
+                }));
+            }
             requiredStaff.forEach((f) => $('editUser_' + f).required = !isCitizen);
             setRequired('email', !u.is_barangay_issued);
             requiredCitizen.forEach((field) => setRequired(field, showCitizen && (!u.is_barangay_issued || !!u[field])));
@@ -293,8 +305,9 @@
             openPermissionsModal(id);
         });
 
+        document.addEventListener('admin:content-swapped', initializeEditUser);
         @if ($reopenId)
-            openEditUserModal({{ $reopenId }}, true);
+            if (!event) window.openEditUserModal({{ $reopenId }}, true);
         @endif
     })();
 </script>

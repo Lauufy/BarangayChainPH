@@ -690,6 +690,10 @@
         }
 
         function hasUnsavedInput() {
+            const addressFields = document.querySelectorAll('#admin-page-content select[data-address]');
+            if ([...addressFields].some((field) => field.getClientRects().length > 0 && field.value !==
+                    ([...field.options].find((option) => option.defaultSelected)?.value ?? ''))) return true;
+
             const fields = document.querySelectorAll(
                 '#admin-page-content input:not([type=hidden]), #admin-page-content textarea');
             return [...fields].some((field) =>

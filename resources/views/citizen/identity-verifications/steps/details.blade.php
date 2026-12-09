@@ -1,6 +1,7 @@
 {{-- STEP 1: Personal information --}}
 <form id="details-form" method="POST" action="{{ route('citizen.identity-verification.details') }}" class="space-y-6"
-    data-validate>
+    data-validate data-address-group="{{ $errors->any() ? 'restore' : 'auto' }}"
+    data-address-defaults="{{ json_encode(config('app.resident_address_defaults', [])) }}">
     @csrf
 
     @if (!auth()->user()->email)
@@ -39,7 +40,7 @@
 
             <div class="lg:col-span-2">
                 <x-form.input light name="gender" label="Gender" type="select" required placeholder="Select"
-                    :options="['Male' => 'Male', 'Female' => 'Female']" :value="old('gender', $formDetails['gender'] ?? null)" error-message="Please select your gender." />
+                    :options="\App\Models\CitizenProfile::GENDER_OPTIONS" :value="old('gender', $formDetails['gender'] ?? null)" error-message="Please select your gender." />
             </div>
 
             <div class="lg:col-span-2">
@@ -102,18 +103,18 @@
 
             {{-- Row 2: Administrative Location (Province -> City -> Barangay) --}}
             <div class="lg:col-span-2">
-                <x-form.input light name="province" label="Province" required :value="old('province', $formDetails['province'] ?? null)" placeholder="e.g. Rizal"
-                    maxlength="60" error-message="Enter your province." />
+                <x-form.input light name="province" label="Province" required type="select" data-address="province"
+                    :value="$formDetails['province'] ?? null" error-message="Select your province or area." />
             </div>
 
             <div class="lg:col-span-2" data-address-after="province">
-                <x-form.input light name="city_municipality" label="City / Municipality" required :value="old('city_municipality', $formDetails['city_municipality'] ?? null)"
-                    placeholder="e.g. Morong" maxlength="60" error-message="Enter your city or municipality." />
+                <x-form.input light name="city_municipality" label="City / Municipality" required type="select" data-address="city"
+                    :value="$formDetails['city_municipality'] ?? null" error-message="Select your city or municipality." />
             </div>
 
             <div class="lg:col-span-2" data-address-after="city_municipality">
-                <x-form.input light name="barangay" label="Barangay" required :value="old('barangay', $formDetails['barangay'] ?? null)"
-                    placeholder="e.g. San Juan" maxlength="60" error-message="Enter your barangay." />
+                <x-form.input light name="barangay" label="Barangay" required type="select" data-address="barangay"
+                    :value="$formDetails['barangay'] ?? null" error-message="Select your barangay." />
             </div>
 
             {{-- Row 3: Street Details + ZIP Code (4 cols + 2 cols) --}}

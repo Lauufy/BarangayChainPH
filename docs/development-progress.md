@@ -305,3 +305,20 @@ The migration files show that the catch-all RLS migration only covers tables pre
 - **Completed.** PDF and Excel offer All Citizens, All Registered Accounts, and Selected Date. All Citizens includes current unlinked residents and citizen accounts in every status. All Registered Accounts includes citizen, employee, and administrator accounts. Selected Date includes accounts and current unlinked residents created on the chosen Manila day and prefills the directory's date filter.
 - **Reuse.** `CitizensExport` feeds the existing `ExportService` and `CitizenWorkbook` download paths. The export keeps administrator-only access, rate limiting, locking, validation, and audit logging. Linked and superseded profiles do not add extra rows. No live data or schema changes were made.
 - **Results.** The focused `ExportControllerTest` suite passed **22 tests, 136 assertions** on in-memory SQLite, including all three workbook selections, exact membership, Manila date boundaries, PDF download, validation, and authorization. A synthetic headless Chrome fixture verified the modal, date prefill, and form data when switching scopes. The frontend build, Pint, and `git diff --check` passed. The separate directory suite passed 17 of 20 tests. Its three failures expect the removed full-profile link, no occurrence of “Citizen” in a table containing that label, and an earlier search-input attribute sequence.
+
+## Resident registration address dropdowns
+
+- Moved the address group in `admin/users/create-user.blade.php` to the Resident profile grid and repaired its fieldset opening tag. Reused the existing modal, select component, and PSGC script. No database changes.
+- The rendered modal contained all three selects in both initial states. The cascade loaded and preselected the three levels with mocked PSGC responses. `ResidentControllerTest` passed **14 tests, 169 assertions** on in-memory SQLite. The local Vite server was unreachable, so the live browser flow remains unverified.
+
+## Project-wide address dropdowns
+
+- Reused the shared form input and PSGC cascade across account and resident editors, Resident Registry and walk-in registration, Citizen Profile, and Identity Verification. The Create User form uses the same cascade. Request fields, permissions, and database schema remain unchanged.
+- The cascade retains saved or resubmitted address values, supports Metro Manila and independent cities, retries failed requests, and ignores stale responses when a user changes a selection. The admin refresh reinitializes replaced controls, and the browser connection policy allows the PSGC origin.
+- The resident, issued-account actions, walk-in, profile, and identity draft suites passed **62 tests, 746 assertions** on in-memory SQLite. The Vite build and `git diff --check` passed. Headless Chrome with mocked PSGC responses verified legacy prefill, inline resident editing, dependent resets, concurrent changes, Metro Manila, independent cities, retry, and refreshed controls. The stale local Vite marker was backed up, and Laravel resolved the built bundle. Authenticated browser flows against live PSGC remain unverified.
+
+## San Luis address defaults and gender option
+
+- Centralized the Rizal, City of Antipolo, and San Luis defaults in `config/app.php`. Registration and wholly blank editable address groups use the defaults. The shared cascade preserves existing, partial, and validation-retry values. All six views list Province, City/Municipality, and Barangay in that order.
+- Added Others to the shared citizen gender options used by resident creation, resident editing, and Identity Verification. The corresponding Laravel validation rules accept the new value. No database changes.
+- **62 Laravel tests and 754 assertions** passed on in-memory SQLite. Headless Chrome with mocked PSGC responses verified defaults, saved values, partial values, validation retries, and the profile Edit action. The Vite build, PHP and JavaScript syntax checks, and `git diff --check` passed. Pint passed the model, controllers, and tests. The configuration file has a pre-existing array-indentation finding.

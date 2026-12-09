@@ -40,6 +40,12 @@ class CitizenProfile extends Model
     // Records every profile change in the audit log.
     use Auditable;
 
+    public const GENDER_OPTIONS = [
+        'Male' => 'Male',
+        'Female' => 'Female',
+        'Others' => 'Others',
+    ];
+
     protected static function booted(): void
     {
         static::creating(function (self $profile): void {

@@ -102,7 +102,7 @@ class IdentityVerificationDraftTest extends TestCase
         Queue::fake([ProcessIdentityOcr::class]);
         config(['queue.default' => 'database']);
 
-        $this->saveDetails($citizen, ['email' => 'final-citizen@example.test']);
+        $this->saveDetails($citizen, ['email' => 'final-citizen@example.test', 'gender' => 'Others']);
         $this->saveId($citizen);
         $this->saveSelfie($citizen);
         $stagedPaths = array_intersect_key(session('identity_verification.draft'), array_flip([
@@ -141,6 +141,7 @@ class IdentityVerificationDraftTest extends TestCase
         $this->assertSame('+639181234567', $citizen->fresh()->phone);
         $this->assertSame('final-citizen@example.test', $citizen->fresh()->email);
         $this->assertSame('1991-04-03', $citizen->citizenProfile->fresh()->date_of_birth->format('Y-m-d'));
+        $this->assertSame('Others', $citizen->citizenProfile->fresh()->gender);
 
         foreach ($stagedPaths as $path) {
             Storage::disk('supabase')->assertMissing($path);

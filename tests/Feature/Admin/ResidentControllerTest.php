@@ -52,14 +52,19 @@ class ResidentControllerTest extends TestCase
             ->assertOk()
             ->assertSee('Create account or resident record')
             ->assertSee('This registers a resident only.')
-            ->assertSee('Resident profile');
+            ->assertSee('Resident profile')
+            ->assertSeeInOrder(['id="createUserProvince"', 'id="createUserCity"', 'id="createUserBarangay"'], false)
+            ->assertSee('<option value="Rizal" selected>', false)
+            ->assertSee('<option value="City of Antipolo" selected>', false)
+            ->assertSee('<option value="San Luis" selected>', false)
+            ->assertSee('value="Others"', false);
 
         $response = $this->actingAs($admin)->post(route('admin.residents.store'), [
             'role' => 'citizen',
             'user_module_return' => '1',
             'full_name' => 'Accountless Maria Santos',
             'date_of_birth' => '1990-04-12',
-            'gender' => 'Female',
+            'gender' => 'Others',
             'civil_status' => 'Single',
             'nationality' => 'Filipino',
             'place_of_birth' => 'Antipolo City',
@@ -81,6 +86,7 @@ class ResidentControllerTest extends TestCase
         ]));
         $this->assertNull($profile->user_id);
         $this->assertSame($admin->id, $profile->registered_by);
+        $this->assertSame('Others', $profile->gender);
         $this->assertMatchesRegularExpression('/\ACTZ-\d{4}-01-[A-Z]{4}\z/', $profile->resident_number);
         $this->assertSame('Filipino', $profile->nationality);
         $this->assertSame('12, Rizal Street, San Luis, Antipolo City, Rizal, 1870', $profile->address);
@@ -327,11 +333,13 @@ class ResidentControllerTest extends TestCase
             'full_name' => 'Maria Santos Updated',
             'date_of_birth' => '1990-04-12',
             'barangay' => 'San Luis',
+            'gender' => 'Others',
             'contact_email' => 'maria@example.test',
         ])->assertRedirect($profile->directoryUrl($admin));
 
         $this->assertSame('Maria Santos Updated', $profile->fresh()->full_name);
         $this->assertSame('maria@example.test', $profile->fresh()->contact_email);
+        $this->assertSame('Others', $profile->fresh()->gender);
         $this->assertSame($profile->id, $application->fresh()->citizen_profile_id);
     }
 

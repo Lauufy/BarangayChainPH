@@ -111,19 +111,20 @@
             <fieldset>
                 <legend class="{{ $legend }}">{{ $user->hasBarangayCredentials() ? 'Address' : 'Contact and Address' }}</legend>
 
-                <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                <div class="mt-4 grid gap-4 sm:grid-cols-2" data-address-group="{{ $editing ? 'restore' : 'auto' }}"
+                    data-address-defaults="{{ json_encode(config('app.resident_address_defaults', [])) }}">
                     @unless ($user->hasBarangayCredentials())
                         <x-form.input light placeholder=" " name="phone" label="Phone number" type="tel"
                             :value="$user->phone" data-editable :disabled="!$editing" />
                     @endunless
                     <x-form.input light placeholder=" " name="house_number" label="House number" :value="$profile?->house_number"
                         data-editable :disabled="!$editing" />
-                    <x-form.input light placeholder=" " name="barangay" label="Barangay" :value="$profile?->barangay" data-editable
-                        :disabled="!$editing" />
-                    <x-form.input light placeholder=" " name="city_municipality" label="City / Municipality"
+                    <x-form.input light name="province" label="Province" type="select" data-address="province"
+                        :value="$profile?->province" data-editable :disabled="!$editing" />
+                    <x-form.input light name="city_municipality" label="City / Municipality" type="select" data-address="city"
                         :value="$profile?->city_municipality" data-editable :disabled="!$editing" />
-                    <x-form.input light placeholder=" " name="province" label="Province" :value="$profile?->province" data-editable
-                        :disabled="!$editing" />
+                    <x-form.input light name="barangay" label="Barangay" type="select" data-address="barangay"
+                        :value="$profile?->barangay" data-editable :disabled="!$editing" />
                     <x-form.input light placeholder=" " name="zip_code" label="ZIP code" :value="$profile?->zip_code" data-editable
                         :disabled="!$editing" />
                 </div>
@@ -176,6 +177,10 @@
 
                 editButton.addEventListener('click', () => {
                     form.querySelectorAll('[data-editable]').forEach((field) => (field.disabled = false));
+                    const address = form.querySelector('[data-address-group]');
+                    if (address && ![...address.querySelectorAll('select[data-address]')].some((field) => field.value)) {
+                        address.dispatchEvent(new CustomEvent('address:load', { detail: {} }));
+                    }
                     editButton.classList.add('hidden');
                     actions.classList.remove('hidden');
                 });

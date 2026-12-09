@@ -11,11 +11,13 @@ document.addEventListener('click', event => {
     form.elements.display_resident_id.value = action.dataset.residentNumber;
     form.querySelector('[data-resident-edit-errors]').hidden = true;
 
-    for (const [name, value] of Object.entries(JSON.parse(action.dataset.residentFields))) {
+    const values = JSON.parse(action.dataset.residentFields);
+    for (const [name, value] of Object.entries(values)) {
         const field = form.elements.namedItem(name);
-        field.value = value ?? '';
+        if (!field.hasAttribute('data-address')) field.value = value ?? '';
         field.removeAttribute('aria-invalid');
     }
+    form.querySelector('[data-address-group]')?.dispatchEvent(new CustomEvent('address:load', { detail: values }));
 
     form.querySelectorAll('[data-error-for]').forEach(error => error.classList.add('hidden'));
 }, true);

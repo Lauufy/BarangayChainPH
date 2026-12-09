@@ -16,20 +16,22 @@
                 <x-form.input light id="resident-edit-contact_phone" error-bag="editResident" :use-old="$errors->hasBag('editResident')" name="contact_phone" label="Phone number (optional)" type="tel" :value="$resident?->contact_phone" />
             </x-admin.edit-section>
 
-            <x-admin.edit-section label="Citizen Details">
+            <x-admin.edit-section label="Citizen Details"
+                :data-address-group="$errors->hasBag('editResident') ? 'restore' : ($resident ? 'auto' : 'manual')"
+                :data-address-defaults="json_encode(config('app.resident_address_defaults', []))">
                 <x-form.input light id="resident-edit-number" name="display_resident_id" label="Resident ID"
                     readonly raised :use-old="false" :value="$resident?->resident_number" />
                 <x-form.input light id="resident-edit-civil_status" error-bag="editResident" :use-old="$errors->hasBag('editResident')" name="civil_status" label="Civil status" type="select" required :options="array_combine(['Single', 'Married', 'Widowed', 'Separated', 'Divorced'], ['Single', 'Married', 'Widowed', 'Separated', 'Divorced'])" :value="$resident?->civil_status" />
                 <x-form.input light id="resident-edit-religion" error-bag="editResident" :use-old="$errors->hasBag('editResident')" name="religion" label="Religion (optional)" :value="$resident?->religion" />
                 <x-form.input light id="resident-edit-occupation" error-bag="editResident" :use-old="$errors->hasBag('editResident')" name="occupation" label="Occupation (optional)" :value="$resident?->occupation" />
                 <x-form.input light id="resident-edit-house_number" error-bag="editResident" :use-old="$errors->hasBag('editResident')" name="house_number" label="House / unit number" :value="$resident?->house_number" />
-                <x-form.input light id="resident-edit-barangay" error-bag="editResident" :use-old="$errors->hasBag('editResident')" name="barangay" label="Barangay" required :value="$resident?->barangay" />
-                <x-form.input light id="resident-edit-city_municipality" error-bag="editResident" :use-old="$errors->hasBag('editResident')" name="city_municipality" label="City / municipality" required :value="$resident?->city_municipality" />
-                <x-form.input light id="resident-edit-province" error-bag="editResident" :use-old="$errors->hasBag('editResident')" name="province" label="Province" required :value="$resident?->province" />
+                <x-form.input light id="resident-edit-province" error-bag="editResident" :use-old="$errors->hasBag('editResident')" name="province" label="Province" required type="select" data-address="province" :value="$resident?->province" />
+                <x-form.input light id="resident-edit-city_municipality" error-bag="editResident" :use-old="$errors->hasBag('editResident')" name="city_municipality" label="City / municipality" required type="select" data-address="city" :value="$resident?->city_municipality" />
+                <x-form.input light id="resident-edit-barangay" error-bag="editResident" :use-old="$errors->hasBag('editResident')" name="barangay" label="Barangay" required type="select" data-address="barangay" :value="$resident?->barangay" />
                 <x-form.input light id="resident-edit-zip_code" error-bag="editResident" :use-old="$errors->hasBag('editResident')" name="zip_code" label="ZIP code" required :value="$resident?->zip_code" />
                 <x-form.input light id="resident-edit-street" error-bag="editResident" :use-old="$errors->hasBag('editResident')" name="street" label="Street" :value="$resident?->street" />
                 <x-form.input light id="resident-edit-date_of_birth" error-bag="editResident" :use-old="$errors->hasBag('editResident')" name="date_of_birth" label="Date of birth" type="date" required :value="$resident?->date_of_birth?->format('Y-m-d')" />
-                <x-form.input light id="resident-edit-gender" error-bag="editResident" :use-old="$errors->hasBag('editResident')" name="gender" label="Gender" type="select" required :options="['Male' => 'Male', 'Female' => 'Female']" :value="$resident?->gender" />
+                <x-form.input light id="resident-edit-gender" error-bag="editResident" :use-old="$errors->hasBag('editResident')" name="gender" label="Gender" type="select" required :options="\App\Models\CitizenProfile::GENDER_OPTIONS" :value="$resident?->gender" />
                 <x-form.input light id="resident-edit-nationality" error-bag="editResident" :use-old="$errors->hasBag('editResident')" name="nationality" label="Nationality" required :value="$resident?->nationality" />
                 <x-form.input light id="resident-edit-place_of_birth" error-bag="editResident" :use-old="$errors->hasBag('editResident')" name="place_of_birth" label="Place of birth" required :value="$resident?->place_of_birth" />
             </x-admin.edit-section>

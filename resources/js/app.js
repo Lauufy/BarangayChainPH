@@ -11,6 +11,7 @@ import './global/theme';
 import './reveal';
 import './help-search';
 import './ticket-composer';
+import './address-select.js';
 
 if (document.getElementById('id-scanner')) {
     window.idImageValidatorReady = () => import('./identity/id-image-validator.js');

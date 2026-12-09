@@ -497,11 +497,12 @@
                         for (const group of dependents) {
                             const parent = form.elements.namedItem(group.dataset.addressAfter);
                             group.hidden = parent.disabled || !parent.value.trim();
-                            group.querySelector('input').disabled = group.hidden;
+                            group.querySelector('input, select').disabled = group.hidden;
                         }
                     };
                     form.addEventListener('input', syncAddress);
                     form.addEventListener('change', syncAddress);
+                    form.addEventListener('address:updated', syncAddress);
                     window.addEventListener('pageshow', syncAddress);
                     syncAddress();
                 }

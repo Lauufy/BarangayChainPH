@@ -15,6 +15,11 @@ return [
 
     'name' => env('APP_NAME', 'Laravel'),
     'barangay_name' => env('BARANGAY_NAME', 'Barangay San Luis'),
+    'resident_address_defaults' => [
+        'province' => 'Rizal',
+        'city_municipality' => 'City of Antipolo',
+        'barangay' => 'San Luis',
+    ],
 
     /*
     |--------------------------------------------------------------------------

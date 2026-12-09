@@ -29,6 +29,7 @@ return [
             'media-src' => ["'self'", 'blob:', 'https://storage.googleapis.com'],
             'connect-src' => [
                 "'self'",
+                'https://psgc.gitlab.io',
                 'https://*.supabase.co',
                 'https://www.tuqlas.com',
                 'https://cdn.jsdelivr.net',
