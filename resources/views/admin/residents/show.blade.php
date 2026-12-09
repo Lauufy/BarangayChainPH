@@ -52,7 +52,22 @@
                         <thead class="text-xs uppercase tracking-wide text-slate-500"><tr><th class="py-2 pr-3">Reference</th><th class="py-2 pr-3">Service</th><th class="py-2 pr-3">Status</th><th class="py-2">Submitted</th></tr></thead>
                         <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
                             @forelse ($applications as $application)
-                                <tr><td class="whitespace-nowrap py-3 pr-3">{{ $application->reference_number }}</td><td class="py-3 pr-3">{{ $application->serviceTitle() }}</td><td class="whitespace-nowrap py-3 pr-3 capitalize">{{ str_replace('_', ' ', $application->status) }}</td><td class="whitespace-nowrap py-3">{{ $application->created_at?->timezone('Asia/Manila')->format('M j, Y g:i A') ?? '—' }}</td></tr>
+                                <tr>
+                                    <td class="whitespace-nowrap py-3 pr-3">{{ $application->reference_number }}</td>
+                                    <td class="py-3 pr-3">{{ $application->serviceTitle() }}</td>
+                                    <td class="py-3 pr-3">
+                                        <x-tables.badge status :variant="match ($application->status) {
+                                            'pending', 'resubmission_required' => 'warning',
+                                            'processing' => 'info',
+                                            'approved' => 'success',
+                                            'rejected' => 'danger',
+                                            default => 'neutral',
+                                        }">
+                                            {{ str_replace('_', ' ', $application->status) }}
+                                        </x-tables.badge>
+                                    </td>
+                                    <td class="whitespace-nowrap py-3">{{ $application->created_at?->timezone('Asia/Manila')->format('M j, Y g:i A') ?? '—' }}</td>
+                                </tr>
                             @empty
                                 <tr><td colspan="4" class="py-8 text-center text-slate-500">No linked applications.</td></tr>
                             @endforelse

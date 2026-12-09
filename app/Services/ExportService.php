@@ -3,20 +3,25 @@
 namespace App\Services;
 
 use App\Exports\AuditLogsExport;
+use App\Exports\CitizensExport;
+use App\Exports\CitizenWorkbook;
 use App\Exports\Contracts\AdminExport;
 use App\Exports\Contracts\AdminReportExport;
 use App\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 use UnexpectedValueException;
 
 class ExportService
 {
-    // Largest table a PDF export may hold. CSV streams in chunks, so it has no cap.
+    // Largest table a PDF export may hold. Spreadsheet exports read rows in chunks.
     private const PDF_MAX_ROWS = 5000;
 
     // Exports contain citizen data, so browsers and proxies must not store them.
@@ -60,21 +65,44 @@ class ExportService
 
         $query = $export->query($request);
 
-        // Count first: it is logged, and it protects the PDF path from huge exports.
-        $rowCount = (clone $query)->count();
-
-        if ($format === 'pdf') {
-            abort_if(
-                $rowCount > self::PDF_MAX_ROWS,
-                422,
-                'Too many rows for a PDF export. Use CSV or narrow the filters.'
-            );
-        }
-
-        $this->logExport($actor, $module, $format, $filters, $auditAction);
         $filename = $this->filename($export->filename(), $format);
 
+        if ($format === 'xlsx') {
+            $path = app(CitizenWorkbook::class)->write(
+                $export->headings(),
+                $query->reorder()->lazyByIdDesc(250)->map(fn ($model): array => $export->row($model))
+            );
+
+            try {
+                $stream = fopen($path, 'rb');
+                if ($stream === false) {
+                    throw new RuntimeException('Unable to read the completed workbook.');
+                }
+                File::delete($path);
+                $response = response()->streamDownload(function () use ($stream, $path): void {
+                    try {
+                        fpassthru($stream);
+                    } finally {
+                        fclose($stream);
+                        File::delete($path);
+                    }
+                }, $filename, ['Content-Type' => CitizenWorkbook::CONTENT_TYPE] + self::DOWNLOAD_HEADERS);
+                $this->logExport($actor, $module, $format, $filters, $auditAction);
+
+                return $response;
+            } catch (Throwable $exception) {
+                if (isset($stream) && is_resource($stream)) {
+                    fclose($stream);
+                }
+                File::delete($path);
+
+                throw $exception;
+            }
+        }
+
         if ($format === 'csv') {
+            $this->logExport($actor, $module, $format, $filters, $auditAction);
+
             return $this->csvResponse($filename, function ($stream) use ($query, $export): void {
                 if ($export instanceof AuditLogsExport) {
                     $this->writeCsvRow($stream, ['Generated at (PHT)', now('Asia/Manila')->format('F j, Y, g:i:s A')]);
@@ -93,15 +121,36 @@ class ExportService
             });
         }
 
-        return Pdf::loadView('exports.admin-table-pdf', [
+        $citizenExport = $export instanceof CitizensExport;
+        $rows = $query->limit(self::PDF_MAX_ROWS + 1)->get();
+        if ($rows->count() > self::PDF_MAX_ROWS) {
+            if ($citizenExport) {
+                throw ValidationException::withMessages(['format' => 'This PDF would contain more than 5,000 accounts. Choose Excel or select a creation date.']);
+            }
+
+            abort(422, 'Too many rows for a PDF export. Use CSV or narrow the filters.');
+        }
+
+        $pdf = Pdf::loadView('exports.admin-table-pdf', [
             'title' => Str::headline($module),
             'headings' => $export->headings(),
-            'rows' => $query->get()->map(fn ($model): array => $export->row($model)),
+            'rows' => $rows->map(fn ($model): array => $export->row($model)),
             'generatedAt' => now('Asia/Manila'),
             'generatedBy' => $actor->name,
             'filters' => $export instanceof AuditLogsExport ? $export->filters($request) : [],
-        ])->download($filename)
+            'selection' => $citizenExport ? (isset($filters['date']) ? 'Accounts created on '.$filters['date'].' (PHT)' : 'All citizen accounts') : null,
+            'emptyMessage' => $citizenExport ? 'No citizen accounts match this selection.' : null,
+        ]);
+
+        if ($citizenExport) {
+            $pdf->setPaper('a4', 'landscape');
+        }
+
+        $response = $pdf->download($filename)
             ->withHeaders(self::DOWNLOAD_HEADERS);
+        $this->logExport($actor, $module, $format, $filters, $auditAction);
+
+        return $response;
     }
 
     private function csvResponse(string $filename, callable $write): StreamedResponse

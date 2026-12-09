@@ -1,6 +1,6 @@
 # Development Progress
 
-Last updated: 2026-12-03 (Asia/Singapore)
+Last updated: 2026-12-09 (Asia/Singapore)
 
 ## Phase status
 
@@ -174,3 +174,58 @@ The migration files show that the catch-all RLS migration only covers tables pre
 - Headless Chrome checks used synthetic account and resident records. They covered the desktop and tablet toolbar, phone cards in light and dark mode, keyboard focus, dropdown submission, and the existing View dialog.
 - The text brief guided the layout because the two reference images were unavailable. Other admin tables remain pending separate approval.
 - The All, Citizen, and Employee tabs use layers, person, and briefcase icons through the shared toolbar's existing icon support.
+
+## Permit management header alignment
+
+- **Completed:** Moved the New Walk-in Application link into the shared `x-admin.page-header` slot in `resources/views/admin/permits/index.blade.php`. It sits beside the title and description on desktop and stacks below them on phones.
+- **Reuse:** The existing `permits.walk-in` permission, route, and button styles. No database changes.
+- **Verification:** Headless Chrome confirmed the header layout at 1440 px and 390 px. Blade rendering confirmed the link appears for an administrator and is hidden for staff without the permission. The permit index and walk-in feature suites passed (8 tests, 77 assertions). The production frontend build and layout detector passed.
+
+## Walk-in resident picker layout
+
+- **Completed:** `resources/views/admin/permits/walk-in/index.blade.php` uses the Digital Identity Verification page's shared table card, toolbar, rows, resident cells, badges, actions, and pagination. The search field, Search button, and Register Resident button are 40 px tall. Phone cards retain the resident ID and Select resident action.
+- **Reuse:** `resources/views/components/tables/search.blade.php` accepts a named input for opt-in server-side search. The walk-in picker keeps the existing name and ID query, pagination, permissions, and routes. No migrations or database changes.
+- **Verification:** `tests/Feature/Admin/WalkInApplicationTest.php` covers registry-wide search, filtered pagination, the empty state, and registration permissions. It passed alongside the identity and permit index suites (14 tests, 190 assertions on in-memory SQLite). The production build, Pint, layout detector, and `git diff --check` passed. Headless Chrome verified control alignment, resident IDs and actions, and table fit at 320, 390, 650, 746, and 1440 px using synthetic records.
+- **Header placement follow-up:** Moved Register Resident from the table toolbar into the shared page header beside the title and subtitle on desktop and below them on phones. The search controls remain in the table toolbar. Headless Chrome confirmed the placement and 40 px control heights, and the walk-in suite passed (7 tests, 71 assertions).
+- **Resident action follow-up:** Added a right-arrow icon to `resources/views/components/tables/action.blade.php` and used it for the walk-in picker at 640 px and wider. On phones, the same action shows only Select resident and fills the card’s content width. Chrome verified the breakpoint, keyboard focus, and service link. The walk-in and identity suites passed (12 tests, 167 assertions), along with the production build and layout detector.
+
+## Register Resident from the walk-in picker
+
+- **Completed:** Register Resident on `resources/views/admin/permits/walk-in/index.blade.php` opens Citizen & Roles with the existing registration modal visible and Citizen selected when staff have both relevant permissions. New Walk-in Application opens the resident picker, where staff with resident-only registration access can still reach their registration form.
+- **Reuse:** `UserController::index` authorizes the modal state. `resources/views/admin/users/create-user.blade.php` offers a link back to the picker and carries the walk-in context through the existing resident form. `ResidentController::store` continues to service selection after registration for staff with walk-in permission. No database or route changes.
+- **Verification:** The walk-in, resident, permit index, and targeted create-modal suites passed (20 tests, 195 assertions). They covered the two links, permission fallback, retaining input after validation, and continuation to service selection. Chrome verified that the modal opens with Citizen selected and receives focus at desktop and phone widths. The production build, Pint, and layout detector passed.
+
+## Walk-in live search and selection icon
+
+- **Completed:** Removed the separate Search button from the walk-in toolbar. The shared search field queries the full registry after a short pause in typing. It displays a loading state, keeps keyboard focus, and accepts Enter through the existing GET form. Select resident uses a person-with-check icon on desktop and remains a full-width text button on phones.
+- **Reuse:** The walk-in Blade view uses the shared search, card, action, and loading components. The opt-in behavior in `resources/js/global/table-details.js` refreshes the existing server-rendered table and pagination. No database or route changes.
+- **Verification:** The walk-in, identity, and permit index suites passed (16 tests, 232 assertions). Chrome verified typing, loading, focus, stale response handling, clearing and recovery, and both responsive action styles using synthetic results. The production build and layout detector passed.
+
+## Shorter resident IDs
+
+- **Completed:** The shared `CitizenProfile` creation hook issues `CTZ-YYYY-NN-LLLL` for new profiles. It uses the profile’s creation year in Asia/Manila, starts the counter at `01` each year, expands to three or more digits as needed, and generates four random uppercase letters. Staff registration, walk-ins, and citizen signup share the generator. Legacy `RES-…` IDs remain valid and searchable by fragments.
+- **Database:** `2026_12_09_000001_create_resident_number_counters_table.php` adds a year-keyed counter with atomic allocation. PostgreSQL enables RLS for the counter and revokes access from the public API roles. The existing unique `resident_number` constraint continues to protect full IDs. The migration refuses rollback once any numbers have been allocated. The hosted migration is pending.
+- **Verification:** Resident, walk-in, signup, and identity storage suites passed (79 tests, 643 assertions in SQLite), covering the Manila year rollover, number `100`, and legacy ID search. A separate concurrent SQLite check allocated 100 distinct year-number pairs. Pint, PHP lint, and `git diff --check` passed. PostgreSQL runtime verification remains pending because an isolated PostgreSQL instance was unavailable.
+
+## Consistent table status badges
+
+- **Completed:** Added a status style to `resources/views/components/tables/badge.blade.php` and used it across 14 admin and citizen table views. It renders a rounded pill with a decorative colored dot and visible status text. The existing component continues to serve role and network labels. The change is limited to Blade and requires no database work.
+- **Verification:** The production build and design detector passed. Chrome verified light and dark mode at desktop and phone widths, including long labels and a minimum text contrast of 4.85:1. The targeted suites passed 74 of 75 tests. The permit-detail processing-history assertion expecting `Status Changed` failed in `AdminAuditLogTest`; that view and its audit labels were outside this phase.
+
+## Walk-in barangay service cards
+
+- **Completed:** Updated `resources/views/admin/permits/walk-in/services.blade.php` to follow the public service cards’ numbered layout, badges, dividers, and arrow links. The grid uses the available content width to switch between one, two, and three columns. The existing admin theme toggle updates the card surface, borders, text, and focus indicator.
+- **Reuse:** The service catalog, resident profile checks, and Start application routes continue to drive all five cards. The cards use walk-in descriptions. No database changes.
+- **Verification:** The walk-in and permit index suites passed (11 tests, 137 assertions on in-memory SQLite). The production frontend build and design detector passed. Chrome used synthetic resident data to confirm both themes at 320, 390, 900, and 1440 px, along with theme persistence, keyboard focus, and the incomplete profile warning. Measured card text contrast was at least 7.24:1.
+
+## Citizen account exports
+
+- **Completed.** The Citizen & Roles header opens an admin-only dialog for PDF and Excel (.xlsx). Admins can download all citizen accounts or accounts created on one Philippine calendar date. Both formats use the same six columns and account scope. The directory’s selected date prefills the export date when present.
+- **Files and reuse.** `admin/users/index.blade.php` and `admin/users/partials/export-citizens.blade.php` use the shared admin modal, inputs, buttons, confirmation, and loading controls. `resources/js/global/citizen-export.js` handles downloads and feedback. `ExportController::show`, `config/exports.php`, and `ExportService::download` use the existing export route and audit logger. `CitizensExport` reuses the citizen tab’s account query. PDF uses `exports/admin-table-pdf.blade.php`. `CitizenWorkbook` writes a native workbook using PHP ZipArchive and XMLWriter.
+- **Database.** This phase requires no migrations or live data changes. The existing audit log captures the requesting admin, format, selection, outcome, and timestamp. Large PDF exports prompt the admin to select Excel or choose a creation date. The workbook preserves leading zeros and treats formula-like values as text.
+- **Verification.** `ExportControllerTest.php` passed 21 tests and 115 assertions on isolated SQLite. Chrome verified desktop and phone layouts, focus, cancellation, date validation and retry, and all four format and scope combinations. Independent readers opened the downloaded PDFs and workbooks and confirmed matching selections. PDF rendering, the production build, the layout detector, Pint, PHP lint, and `git diff --check` passed. The nearby directory and audit suites had three failing assertions covering two directory markup expectations and the permit history label documented above.
+
+## Permit review submission date
+
+- **Completed.** `resources/views/admin/permits/review.blade.php` displays the submitted date and time after the application reference in the review header. The header reuses the date already formatted by `PermitController::show`. No database changes.
+- **Verification.** The header rendered the reference followed by the submitted date and time, including a UTC timestamp that fell on the next day in Asia/Manila. Five targeted page tests passed (50 assertions on in-memory SQLite). The broader run completed 22 tests, with two failures and one error on approval tests. PDF image readability triggered the error.

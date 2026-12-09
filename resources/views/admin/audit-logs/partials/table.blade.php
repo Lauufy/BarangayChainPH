@@ -121,7 +121,7 @@
                 <td data-label="Action">{{ $log['action'] }}</td>
                 <td data-label="Affected record"><span class="block truncate">{{ $log['record'] }}</span></td>
                 <td data-label="Outcome">
-                    <x-tables.badge :variant="match ($log['outcome']) { 'success' => 'success', 'failed' => 'danger', 'pending' => 'info', default => 'neutral' }">{{ ucfirst($log['outcome']) }}</x-tables.badge>
+                    <x-tables.badge status :variant="match ($log['outcome']) { 'success' => 'success', 'failed' => 'danger', 'pending' => 'warning', default => 'neutral' }">{{ ucfirst($log['outcome']) }}</x-tables.badge>
                 </td>
                 <td data-date data-label="Date & time" class="whitespace-nowrap text-slate-500 dark:text-slate-400">{{ $log['date'] ?? 'Unknown timestamp' }}</td>
                 <td data-label="Details">

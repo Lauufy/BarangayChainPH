@@ -5,7 +5,9 @@ namespace Tests\Feature\Admin;
 use App\Models\CitizenProfile;
 use App\Models\ServiceRequest;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class ResidentControllerTest extends TestCase
@@ -27,10 +29,11 @@ class ResidentControllerTest extends TestCase
         $profile = CitizenProfile::query()->firstOrFail();
         $this->assertNull($profile->user_id);
         $this->assertSame($staff->id, $profile->registered_by);
-        $this->assertStringStartsWith('RES-', $profile->resident_number);
+        $year = $profile->created_at->setTimezone('Asia/Manila')->year;
+        $this->assertMatchesRegularExpression('/\ACTZ-'.$year.'-01-[A-Z]{4}\z/', $profile->resident_number);
         $this->assertSame('09171234567', $profile->contact_phone);
 
-        $this->actingAs($staff)->get(route('admin.residents.index', ['search' => $profile->resident_number]))
+        $this->actingAs($staff)->get(route('admin.residents.index', ['search' => strtolower(substr($profile->resident_number, -4))]))
             ->assertOk()->assertSee('Maria Santos')->assertSee($profile->resident_number);
     }
 
@@ -67,10 +70,33 @@ class ResidentControllerTest extends TestCase
         $profile = CitizenProfile::query()->sole();
         $this->assertNull($profile->user_id);
         $this->assertSame($admin->id, $profile->registered_by);
-        $this->assertSame('RES-', substr($profile->resident_number, 0, 4));
+        $this->assertMatchesRegularExpression('/\ACTZ-\d{4}-01-[A-Z]{4}\z/', $profile->resident_number);
         $this->assertSame('Filipino', $profile->nationality);
         $this->assertSame('12, Rizal Street, San Luis, Antipolo City, Rizal, 1870', $profile->address);
         $this->assertSame($existingUsers, User::query()->count());
+    }
+
+    public function test_resident_numbers_follow_manila_registration_years_and_expand_after_99(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-31T15:59:59Z'));
+
+        $first = CitizenProfile::query()->create(['full_name' => 'First Resident']);
+        $second = CitizenProfile::query()->create(['full_name' => 'Second Resident']);
+
+        $this->assertMatchesRegularExpression('/\ACTZ-2026-01-[A-Z]{4}\z/', $first->resident_number);
+        $this->assertMatchesRegularExpression('/\ACTZ-2026-02-[A-Z]{4}\z/', $second->resident_number);
+
+        DB::table('resident_number_counters')->where('registration_year', 2026)->update(['last_number' => 99]);
+
+        $hundredth = CitizenProfile::query()->create(['full_name' => 'Hundredth Resident']);
+        $this->assertMatchesRegularExpression('/\ACTZ-2026-100-[A-Z]{4}\z/', $hundredth->resident_number);
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-31T16:00:00Z'));
+
+        $nextYear = CitizenProfile::query()->create(['full_name' => 'New Year Resident']);
+        $this->assertMatchesRegularExpression('/\ACTZ-2027-01-[A-Z]{4}\z/', $nextYear->resident_number);
+        $this->assertSame(2027, $nextYear->refresh()->created_at->setTimezone('Asia/Manila')->year);
+        $this->assertSame($first->resident_number, $first->fresh()->resident_number);
     }
 
     public function test_duplicate_resident_candidates_are_rejected_without_creating_a_second_profile(): void

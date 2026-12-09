@@ -78,7 +78,8 @@ class UserController extends Controller
             'contact_phone',
             'contact_email',
         ]);
-        $createAsResident = $request->query('create') === 'resident';
+        $createAsResident = $request->query('create') === 'resident' && $request->user()->hasPermission('residents.add');
+        $walkInRegistration = $createAsResident && $request->boolean('walk_in') && $request->user()->hasPermission('permits.walk-in');
         $updateErrors = $errors?->getBag('updateUser');
         $reopenId = $updateErrors?->any() ? (int) $request->old('edit_user_id') : null;
         $editOld = $reopenId ? $request->old() : [];
@@ -127,6 +128,7 @@ class UserController extends Controller
             'status',
             'createFailed',
             'createAsResident',
+            'walkInRegistration',
             'reopenId',
             'editOld',
             'statusReopenId',

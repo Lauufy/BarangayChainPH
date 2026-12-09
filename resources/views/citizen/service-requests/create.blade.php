@@ -97,8 +97,7 @@
 
             <div id="next-wrap" class="flex-2 sm:flex-none">
                 <button type="button" id="next-button"
-                    class="{{ $btn }} bg-(--blue-600) text-(--white) hover:bg-(--blue-700) focus-visible:ring-(--blue-600) w-full sm:w-auto sm:min-w-36">Next
-                    <span class="ml-1.5" aria-hidden="true">›</span></button>
+                    class="{{ $btn }} bg-(--blue-600) text-(--white) hover:bg-(--blue-700) focus-visible:ring-(--blue-600) w-full sm:w-auto sm:min-w-36">Next</button>
             </div>
 
             <div id="submit-wrap" class="flex-2 hidden sm:flex-none">

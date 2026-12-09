@@ -44,7 +44,7 @@ class ResidentController extends Controller
             'name' => $resident->full_name ?: $resident->user?->name ?: 'Resident',
             'email' => $resident->contact_email ?: $resident->user?->email,
             'phone' => $resident->contact_phone ?: $resident->user?->phone,
-            'role' => 'Citizen / Resident',
+            'role' => 'Citizen',
             'account_status' => null,
             'identity_status' => $resident->identityStatus(),
             'avatar' => null,
@@ -128,7 +128,7 @@ class ResidentController extends Controller
             ]);
         });
 
-        if ($request->boolean('walk_in_return')) {
+        if ($request->boolean('walk_in_return') && $request->user()->hasPermission('permits.walk-in')) {
             return redirect()->route('admin.permits.walk-in.services', $resident)
                 ->with('success', 'Resident registered. Complete any missing profile details before starting the application.');
         }

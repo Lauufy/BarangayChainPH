@@ -18,6 +18,159 @@ class WalkInApplicationTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_walk_in_register_resident_opens_the_modal_and_continues_to_service_selection(): void
+    {
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => ['permits.review', 'permits.walk-in', 'users.view', 'residents.view', 'residents.add'],
+        ]);
+        $entryUrl = route('admin.users.index', ['create' => 'resident', 'walk_in' => 1]);
+        $pickerUrl = route('admin.permits.walk-in');
+
+        $this->actingAs($staff)->get(route('admin.permits.index'))
+            ->assertOk()
+            ->assertSee($pickerUrl)
+            ->assertDontSee($entryUrl);
+
+        $this->get($pickerUrl)
+            ->assertOk()
+            ->assertSee($entryUrl);
+
+        $this->get($entryUrl)
+            ->assertOk()
+            ->assertViewHasAll(['createAsResident' => true, 'walkInRegistration' => true])
+            ->assertSee('id="createUserModal"', false)
+            ->assertSee('class="flex fixed inset-0', false)
+            ->assertSee('<option value="citizen" selected>', false)
+            ->assertSee('name="walk_in_return" value="1"', false)
+            ->assertSee($pickerUrl)
+            ->assertSee('Select existing resident');
+
+        $payload = [
+            'role' => 'citizen',
+            'user_module_return' => '1',
+            'walk_in_return' => '1',
+            'full_name' => 'Walk-in Sample Resident',
+            'date_of_birth' => '1990-04-12',
+            'gender' => 'Female',
+            'civil_status' => 'Single',
+            'nationality' => 'Filipino',
+            'place_of_birth' => 'Antipolo City',
+            'barangay' => 'San Luis',
+            'city_municipality' => 'Antipolo City',
+            'province' => 'Rizal',
+            'zip_code' => '1870',
+        ];
+        $invalid = $payload;
+        unset($invalid['gender']);
+
+        $validation = $this->from($entryUrl)->post(route('admin.residents.store'), $invalid)
+            ->assertRedirect($entryUrl)
+            ->assertSessionHasErrors('gender')
+            ->assertSessionHasInput('full_name', $payload['full_name']);
+        $this->assertDatabaseCount('citizen_profiles', 0);
+
+        $sessionCookie = config('session.cookie');
+        $this->withCookie($sessionCookie, $validation->getCookie($sessionCookie)->getValue())->get($entryUrl)
+            ->assertOk()
+            ->assertViewHas('createFailed', true)
+            ->assertSee('value="Walk-in Sample Resident"', false)
+            ->assertSee('name="walk_in_return" value="1"', false);
+
+        $response = $this->from($entryUrl)->post(route('admin.residents.store'), $payload);
+
+        $resident = CitizenProfile::query()->sole();
+        $servicesUrl = route('admin.permits.walk-in.services', $resident);
+        $response->assertRedirect($servicesUrl);
+        $this->assertSame($staff->id, $resident->registered_by);
+        $this->get($servicesUrl)->assertOk()->assertSee('Choose Barangay Service')->assertSee('Start application');
+    }
+
+    public function test_walk_in_registration_uses_the_current_permissions(): void
+    {
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => ['permits.review', 'permits.walk-in', 'users.view', 'users.add'],
+        ]);
+        $entryUrl = route('admin.users.index', ['create' => 'resident', 'walk_in' => 1]);
+        $pickerUrl = route('admin.permits.walk-in');
+
+        $this->actingAs($staff)->get($pickerUrl)
+            ->assertOk()
+            ->assertDontSee('Register Resident')
+            ->assertDontSee($entryUrl);
+
+        $this->get($entryUrl)
+            ->assertOk()
+            ->assertViewHasAll(['createAsResident' => false, 'walkInRegistration' => false])
+            ->assertDontSee('name="walk_in_return"', false);
+
+        $registrar = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => ['permits.review', 'permits.walk-in', 'residents.view', 'residents.add'],
+        ]);
+
+        $this->actingAs($registrar)->get($pickerUrl)
+            ->assertOk()
+            ->assertDontSee($entryUrl)
+            ->assertSee(route('admin.residents.index', ['walk_in' => 1]));
+    }
+
+    public function test_walk_in_picker_searches_the_resident_registry_and_respects_registration_permissions(): void
+    {
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => ['permits.review', 'permits.walk-in'],
+        ]);
+        $resident = $this->resident($staff);
+        $resident->forceFill([
+            'created_at' => now()->subDay(),
+            'resident_number' => 'RES-01LEGACY9K7F',
+        ])->save();
+        foreach (range(1, 15) as $number) {
+            $this->resident($staff)->forceFill(['created_at' => now()->addSeconds($number)])->save();
+        }
+
+        $url = route('admin.permits.walk-in');
+        $registerUrl = route('admin.residents.index', ['walk_in' => 1]);
+        $selectUrl = route('admin.permits.walk-in.services', $resident);
+
+        $this->actingAs($staff)->get($url)
+            ->assertOk()
+            ->assertSee('All Residents')
+            ->assertDontSee($selectUrl, false)
+            ->assertDontSee($registerUrl, false);
+
+        $this->get(route('admin.permits.walk-in', ['search' => '9k7f']))
+            ->assertOk()
+            ->assertSee('Matching Residents')
+            ->assertSee($selectUrl, false)
+            ->assertSee('RES-01LEGACY9K7F')
+            ->assertSee('name="search"', false)
+            ->assertSee('maxlength="120"', false)
+            ->assertSee('data-live-query-form', false)
+            ->assertDontSee('data-loading-text="Searching..."', false)
+            ->assertDontSee('data-table-search', false);
+
+        $this->get(route('admin.permits.walk-in', ['search' => 'accountless resident']))
+            ->assertOk()
+            ->assertSee('search=accountless%20resident&amp;page=2', false);
+
+        $this->get(route('admin.permits.walk-in', ['search' => 'accountless resident', 'page' => 2]))
+            ->assertOk()
+            ->assertSee($selectUrl, false);
+
+        $registrar = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => ['permits.review', 'permits.walk-in', 'residents.view', 'residents.add'],
+        ]);
+
+        $this->actingAs($registrar)->get(route('admin.permits.walk-in', ['search' => 'No such resident']))
+            ->assertOk()
+            ->assertSee('No matching residents found.')
+            ->assertSee($registerUrl, false);
+    }
+
     public function test_authorized_staff_can_submit_an_accountless_walk_in_and_print_its_acknowledgment(): void
     {
         $staff = User::factory()->create([

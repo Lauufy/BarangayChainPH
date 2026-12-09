@@ -9,7 +9,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
-use Illuminate\Support\Str;
 
 #[Fillable([
     'user_id',
@@ -42,7 +41,30 @@ class CitizenProfile extends Model
     protected static function booted(): void
     {
         static::creating(function (self $profile): void {
-            $profile->resident_number ??= 'RES-'.Str::upper((string) Str::ulid());
+            if ($profile->resident_number !== null) {
+                return;
+            }
+
+            $createdAt = $profile->created_at ?? $profile->freshTimestamp();
+            if ($profile->usesTimestamps() && ! $profile->isDirty($profile->getCreatedAtColumn())) {
+                $profile->setCreatedAt($createdAt);
+            }
+            $year = $createdAt->copy()->setTimezone('Asia/Manila')->year;
+
+            $number = $profile->getConnection()->scalar(<<<'SQL'
+                INSERT INTO resident_number_counters (registration_year, last_number)
+                VALUES (?, 1)
+                ON CONFLICT (registration_year)
+                    DO UPDATE SET last_number = resident_number_counters.last_number + 1
+                RETURNING last_number
+                SQL, [$year], useReadPdo: false);
+
+            $suffix = '';
+            for ($index = 0; $index < 4; $index++) {
+                $suffix .= chr(random_int(ord('A'), ord('Z')));
+            }
+
+            $profile->resident_number = sprintf('CTZ-%04d-%02d-%s', $year, $number, $suffix);
         });
     }
 

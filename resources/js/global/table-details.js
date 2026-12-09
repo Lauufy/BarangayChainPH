@@ -31,10 +31,64 @@ function filterTableRows(input) {
     empty.style.display = hasMatch ? 'none' : '';
 }
 
+const liveQueries = new WeakMap();
+
+async function refreshTableQuery(region, input, signal) {
+    const errorMessage = region.querySelector('[data-live-query-error]');
+    const url = new URL(input.form.action);
+    const term = input.value.trim();
+    if (term) url.searchParams.set(input.name, term);
+
+    region.setAttribute('aria-busy', 'true');
+    errorMessage.hidden = true;
+
+    try {
+        const response = await fetch(url, { headers: { Accept: 'text/html' }, signal });
+        if (!response.ok || response.redirected) throw new Error('Table query failed.');
+
+        const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+        if (signal.aborted || !region.isConnected) return;
+
+        const results = page.getElementById(region.id);
+        const nextInput = results?.querySelector('[data-live-query-form] input[type="search"]');
+        if (!nextInput) throw new Error('Table results are missing.');
+
+        const focused = document.activeElement === input;
+        const { value, selectionStart, selectionEnd } = input;
+        region.replaceChildren(...results.childNodes);
+        if (focused) {
+            nextInput.value = value;
+            nextInput.focus({ preventScroll: true });
+            nextInput.setSelectionRange(selectionStart, selectionEnd);
+        }
+        window.history.replaceState(window.history.state, '', url);
+    } catch {
+        if (!signal.aborted) errorMessage.hidden = false;
+    } finally {
+        if (!signal.aborted) region.setAttribute('aria-busy', 'false');
+    }
+}
+
+function scheduleTableQuery(input, isComposing) {
+    const region = input.form.closest('[data-live-query]');
+    liveQueries.get(region)?.abort();
+    if (isComposing) {
+        region.setAttribute('aria-busy', 'false');
+        return;
+    }
+
+    const controller = new AbortController();
+    liveQueries.set(region, controller);
+    const timer = window.setTimeout(() => refreshTableQuery(region, input, controller.signal), 300);
+    controller.signal.addEventListener('abort', () => window.clearTimeout(timer), { once: true });
+}
+
 document.addEventListener('input', event => {
     const input = event.target;
     if (input.matches('[data-table-search]') && !input.closest('[data-report-staff-panel]')) {
         filterTableRows(input);
+    } else if (input.matches('[data-live-query-form] input[type="search"]')) {
+        scheduleTableQuery(input, event.isComposing);
     }
 });
 

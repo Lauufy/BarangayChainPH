@@ -20,12 +20,7 @@
 @section('help-content')
     @php
         $norm = fn ($s) => str_replace([' ', '-'], '_', strtolower((string) $s));
-        $badge = [
-            'open' => 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300',
-            'in_review' => 'border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-500/40 dark:bg-sky-500/10 dark:text-sky-300',
-            'resolved' => 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-300',
-        ];
-        $dot = ['open' => 'bg-amber-500', 'in_review' => 'bg-sky-500', 'resolved' => 'bg-emerald-500'];
+        $statusVariants = ['open' => 'warning', 'in_review' => 'info', 'resolved' => 'success'];
     @endphp
 
     <div class="mx-auto max-w-3xl space-y-(--gap)">
@@ -56,11 +51,10 @@
                             <span class="mt-0.5 line-clamp-2 text-(length:--fs-sm)">{{ $preview }}</span>
                         </td>
 
-                        <x-tables.detail label="Status" class="whitespace-nowrap">
-                            <span class="inline-flex items-center gap-1.5 rounded-md border px-[0.7em] py-[0.2em] text-(length:--fs-xs) font-medium {{ $badge[$status] ?? 'border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300' }}">
-                                <span class="size-1.5 rounded-full {{ $dot[$status] ?? 'bg-slate-400' }}"></span>
+                        <x-tables.detail label="Status">
+                            <x-tables.badge status :variant="$statusVariants[$status] ?? 'neutral'">
                                 {{ ucwords(str_replace('_', ' ', $status)) }}
-                            </span>
+                            </x-tables.badge>
                         </x-tables.detail>
 
                         <x-tables.detail data-date label="Updated"

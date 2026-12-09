@@ -31,7 +31,7 @@
                     <x-form.input light :use-old="false" id="createUserRole" name="role" label="Role / Record Type" type="select" :options="[
                         ...(auth()->user()->hasPermission('users.add') ? ['staff' => 'Staff / Employee'] : []),
                         ...(auth()->user()->isAdmin() ? ['admin' => 'Administrator'] : []),
-                        ...(auth()->user()->hasPermission('residents.add') ? ['citizen' => 'Citizen / Resident'] : []),
+                        ...(auth()->user()->hasPermission('residents.add') ? ['citizen' => 'Citizen'] : []),
                     ]"
                         :value="$createFailed ? old('role', $residentSelected ? 'citizen' : 'staff') : ($residentSelected ? 'citizen' : 'staff')" required />
 
@@ -62,6 +62,9 @@
                     <x-form.input light :use-old="$createFailed" name="occupation" label="Occupation (optional)" />
                     <x-form.input light :use-old="$createFailed" name="contact_email" label="Contact email (optional)" type="email" autocomplete="email" />
                     <input type="hidden" name="user_module_return" value="1" @disabled(! $residentSelected)>
+                    @if ($walkInRegistration)
+                        <input type="hidden" name="walk_in_return" value="1">
+                    @endif
                 </div>
             </fieldset>
 
@@ -164,16 +167,22 @@
         </div>
 
         <x-slot:footer>
-            <div class="grid grid-cols-2 gap-3 sm:ml-auto sm:w-96">
-                <button type="button" data-modal-close
-                    class="border-(--gray-300) bg-(--white) text-(--gray-700) hover:bg-(--gray-100) focus-visible:ring-(--blue-500) dark:text-(--gray-200) dark:focus-visible:ring-(--celadon-500) w-full rounded-md border px-4 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 dark:border-white/20 dark:bg-transparent dark:hover:bg-white/10">
-                    Cancel
-                </button>
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+                @if ($walkInRegistration)
+                    <a href="{{ route('admin.permits.walk-in') }}"
+                        class="text-(--blue-700) focus-visible:ring-(--blue-500) inline-flex min-h-10 shrink-0 items-center justify-center rounded-md px-2 text-sm font-medium underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 dark:text-blue-300">Select existing resident</a>
+                @endif
+                <div class="grid grid-cols-2 gap-3 sm:ml-auto sm:w-96">
+                    <button type="button" data-modal-close
+                        class="border-(--gray-300) bg-(--white) text-(--gray-700) hover:bg-(--gray-100) focus-visible:ring-(--blue-500) dark:text-(--gray-200) dark:focus-visible:ring-(--celadon-500) w-full rounded-md border px-4 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 dark:border-white/20 dark:bg-transparent dark:hover:bg-white/10">
+                        Cancel
+                    </button>
 
-                <x-form.button color="#1F3F7A" hoverColor="#173266" type="submit" loading-text="Creating..."
-                    class="w-full">
-                    <span id="createUserSubmitLabel">Create Account</span>
-                </x-form.button>
+                    <x-form.button color="#1F3F7A" hoverColor="#173266" type="submit" :loading-text="$residentSelected ? 'Registering...' : 'Creating account...'"
+                        class="w-full">
+                        <span id="createUserSubmitLabel">{{ $residentSelected ? 'Register Resident' : 'Create Account' }}</span>
+                    </x-form.button>
+                </div>
             </div>
         </x-slot:footer>
     </x-admin.modal>
@@ -273,7 +282,7 @@
             accountReturn.disabled = !isCitizen;
             form.action = isCitizen ? residentAction : form.dataset.accountAction;
             submitLabel.textContent = isCitizen ? 'Register Resident' : 'Create Account';
-            submitButton.dataset.loadingText = isCitizen ? 'Registering resident...' : 'Creating account...';
+            submitButton.dataset.loadingText = isCitizen ? 'Registering...' : 'Creating account...';
             ['employee_id', 'employment_type', 'department', 'position'].forEach((name) => {
                 const input = modal.querySelector(`[name="${name}"]`);
                 if (input) input.required = !isCitizen;

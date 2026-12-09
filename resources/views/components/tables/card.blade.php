@@ -38,7 +38,7 @@
     $accent = 'bg-(--blue-600) hover:bg-(--blue-700) dark:bg-(--blue-500) dark:hover:bg-(--blue-400)';
 @endphp
 
-<section class="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+<section {{ $attributes->class('rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900') }}>
 
     {{-- ===== Header ===== --}}
     @if ($hasHeader)

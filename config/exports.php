@@ -2,6 +2,7 @@
 
 use App\Exports\AuditLogsExport;
 use App\Exports\BlockchainLedgerExport;
+use App\Exports\CitizensExport;
 use App\Exports\DocumentAuthenticationExport;
 use App\Exports\IdentityVerificationsExport;
 use App\Exports\PermitsExport;
@@ -16,6 +17,13 @@ return [
             'permission' => null,
             'role' => 'admin',
             'filters' => ['users_tab', 'users_status'],
+        ],
+        'citizen-accounts' => [
+            'export' => CitizensExport::class,
+            'role' => 'admin',
+            'formats' => ['pdf', 'xlsx'],
+            'filters' => ['scope', 'date'],
+            'audit_action' => 'admin_users_citizen_{format}_exported',
         ],
         'permits' => [
             'export' => PermitsExport::class,

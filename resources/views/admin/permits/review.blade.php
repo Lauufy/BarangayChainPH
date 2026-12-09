@@ -62,6 +62,8 @@
 
                 <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                     {{ $application->reference_number }}
+                    <span aria-hidden="true">·</span>
+                    Submitted {{ $details['Date submitted'] }}
                 </p>
             </div>
 

@@ -31,14 +31,13 @@
                     </td>
                     <td data-title data-label="Document type">{{ $request->serviceTitle() }}</td>
                     <td data-side="right">
-                        <x-tables.badge class="rounded-full! gap-1.5" :variant="match ($request->status) {
+                        <x-tables.badge status :variant="match ($request->status) {
                             'pending', 'resubmission_required' => 'warning',
                             'processing' => 'info',
                             'approved' => 'success',
                             'rejected' => 'danger',
                             default => 'neutral',
                         }">
-                            <span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span>
                             {{ ucfirst(str_replace('_', ' ', $request->status)) }}
                         </x-tables.badge>
                     </td>

@@ -24,7 +24,7 @@ const LOCKABLE_FIELDS = [
     "textarea:not(:disabled)",
 ].join(", ");
 
-function startLoading(el) {
+export function startLoading(el) {
     if (el.dataset.loadingActive === "true") return;
 
     el.dataset.originalHtml = el.innerHTML;
@@ -39,7 +39,7 @@ function startLoading(el) {
     if ("disabled" in el) el.disabled = true;
 }
 
-function stopLoading(el) {
+export function stopLoading(el) {
     if (el.dataset.loadingActive !== "true") return;
 
     el.innerHTML = el.dataset.originalHtml;
@@ -96,7 +96,7 @@ function setFormLocked(form, locked) {
 document.addEventListener("submit", (e) => {
     const form = e.target;
 
-    if (!form.matches("form")) return;
+    if (!form.matches("form") || e.defaultPrevented) return;
 
     const submitter = e.submitter;
 

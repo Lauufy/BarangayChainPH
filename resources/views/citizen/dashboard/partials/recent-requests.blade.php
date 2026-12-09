@@ -41,7 +41,7 @@
             <x-tables.row :reference="$application->reference_number" :person="$application->applicant_name" :note="$application->purpose">
                 <td data-reference class="whitespace-nowrap font-semibold text-slate-900 dark:text-slate-100">{{ $application->reference_number }}</td>
                 <td data-title class="text-slate-600 dark:text-slate-300">{{ $application->serviceTitle() }}</td>
-                <td data-status="{{ $application->status }}"><x-tables.badge :variant="$variant">{{ $label }}</x-tables.badge></td>
+                <td data-status="{{ $application->status }}"><x-tables.badge status :variant="$variant">{{ $label }}</x-tables.badge></td>
                 <td data-date class="whitespace-nowrap text-slate-600 dark:text-slate-300">{{ $application->created_at->format('M j, Y') }}</td>
                 <td data-side="full" class="text-center"><x-tables.action label="View" icon="file-search" :href="route('citizen.applications.show', $application)" /></td>
             </x-tables.row>

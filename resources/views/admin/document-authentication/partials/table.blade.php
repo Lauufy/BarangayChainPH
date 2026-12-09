@@ -13,8 +13,7 @@
                     </td>
                     <td data-title data-label="Document type">{{ $document->serviceRequest->serviceTitle() }}</td>
                     <td data-side="right">
-                        <x-tables.badge :variant="$document->revoked_at ? 'neutral' : 'success'" class="rounded-full! gap-1.5">
-                            <span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span>
+                        <x-tables.badge status :variant="$document->revoked_at ? 'neutral' : 'success'">
                             {{ $document->revoked_at ? 'Replaced' : 'Active' }}
                         </x-tables.badge>
                     </td>

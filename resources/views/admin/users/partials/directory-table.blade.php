@@ -40,11 +40,16 @@
                 </td>
                 <td data-label="{{ $residentOnly ? 'Account status / identity status' : 'Account status' }}">
                     @if ($residentOnly)
-                        <span class="text-xs text-slate-500 dark:text-slate-400">
+                        <x-tables.badge status class="normal-case!" :variant="match ($row->identity_status) {
+                            'verified' => 'success',
+                            'pending', 'resubmission_required' => 'warning',
+                            'rejected' => 'danger',
+                            default => 'neutral',
+                        }">
                             Identity: {{ ucfirst(str_replace('_', ' ', $row->identity_status)) }}
-                        </span>
+                        </x-tables.badge>
                     @else
-                        <x-tables.badge :variant="$statusVariants[$row->account_status] ?? 'neutral'" class="rounded-full! normal-case!">
+                        <x-tables.badge status :variant="$statusVariants[$row->account_status] ?? 'neutral'" class="normal-case!">
                             {{ $directoryRecords->get($row->view_key)['status_label'] }}
                         </x-tables.badge>
                     @endif

@@ -79,6 +79,7 @@ class OtpAuthenticationTest extends TestCase
         $this->assertSame('2026-11-v1', $user->privacy_policy_version);
         $this->assertSame('203.0.113.44', $user->consent_ip);
         $this->assertNull($user->phone);
+        $this->assertMatchesRegularExpression('/\ACTZ-\d{4}-01-[A-Z]{4}\z/', $user->citizenProfile->resident_number);
         $this->assertAuthenticatedAs($user);
         $this->assertNotSame($oldSessionId, $this->app['session']->getId());
         $registrationAudit = AuditLog::query()

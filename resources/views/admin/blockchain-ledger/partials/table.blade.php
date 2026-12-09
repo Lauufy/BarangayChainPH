@@ -31,14 +31,14 @@
                 <td data-label="Document hash" data-detail class="font-mono text-xs">{{ Str::limit($record->issuedDocument->file_hash, 16) }}</td>
                 <td data-side="right">
                     @if ($record->issuanceState() === 'confirmed' && ! $record->tx_hash)
-                        <x-tables.badge variant="warning" class="gap-1.5 rounded-full!">Hash recovery needed</x-tables.badge>
+                        <x-tables.badge status variant="warning">Hash recovery needed</x-tables.badge>
                     @else
-                        <x-tables.badge :variant="match ($record->issuanceState()) {
+                        <x-tables.badge status :variant="match ($record->issuanceState()) {
                             'confirmed' => 'success',
                             'failed' => 'danger',
                             'revoked' => 'neutral',
                             default => 'warning',
-                        }" class="gap-1.5 rounded-full!">
+                        }">
                             {{ ucfirst($record->issuanceState()) }}
                         </x-tables.badge>
                     @endif

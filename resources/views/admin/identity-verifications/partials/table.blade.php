@@ -16,7 +16,7 @@
                     </td>
                     <td data-date data-label="Submitted">{{ $verification->submitted_at?->format('M j, Y g:i A') ?? 'N/A' }}</td>
                     <td data-side="right">
-                        <x-tables.badge class="gap-1.5 rounded-full!" :variant="$verification->isVerified() ? 'success' : ($verification->isRejected() ? 'danger' : 'warning')">
+                        <x-tables.badge status :variant="$verification->isVerified() ? 'success' : ($verification->isRejected() ? 'danger' : 'warning')">
                             {{ $verification->status === \App\Models\IdentityVerification::RESUBMISSION_REQUIRED ? 'Resubmission required' : ucfirst($verification->status) }}
                         </x-tables.badge>
                     </td>

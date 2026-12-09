@@ -6,15 +6,14 @@
     <div class="admin-module space-y-5">
         {{-- Explain the permit queue and summarize request totals. --}}
         <x-admin.page-header title="Permit & Clearance Processing"
-            text="Monitor applications and manage permit processing workflows." />
-
-        @if (auth()->user()->hasPermission('permits.walk-in'))
-            <div class="flex justify-end">
-                <a href="{{ route('admin.permits.walk-in') }}" class="inline-flex h-10 items-center rounded-lg bg-(--blue-600) px-4 text-sm font-semibold text-white hover:bg-(--blue-700)">
+            text="Monitor applications and manage permit processing workflows.">
+            @if (auth()->user()->hasPermission('permits.walk-in'))
+                <a href="{{ route('admin.permits.walk-in') }}"
+                    class="inline-flex h-10 items-center whitespace-nowrap rounded-lg bg-(--blue-600) px-4 text-sm font-semibold text-white hover:bg-(--blue-700)">
                     New Walk-in Application
                 </a>
-            </div>
-        @endif
+            @endif
+        </x-admin.page-header>
 
         @if ($fullPage)
             @include('admin.permits.partials.stats', $statsData)

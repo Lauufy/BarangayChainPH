@@ -15,6 +15,9 @@
 <body>
     <h1>{{ $title }}</h1>
     <p>Generated {{ $generatedAt->timezone('Asia/Manila')->format('F j, Y, g:i:s A') }} (PHT) by {{ $generatedBy ?? 'Unknown actor' }}</p>
+    @if (isset($selection))
+        <p>{{ $selection }}</p>
+    @endif
     @if (!empty($filters))
         <p>Filters: {{ collect($filters)->map(fn ($value, $key) => $key.': '.(is_scalar($value) ? ($value === '' ? 'all' : $value) : json_encode($value)))->implode(' | ') }}</p>
     @endif
@@ -27,13 +30,17 @@
             </tr>
         </thead>
         <tbody>
-            @foreach ($rows as $row)
+            @forelse ($rows as $row)
                 <tr>
                     @foreach ($row as $cell)
                         <td>{{ $cell }}</td>
                     @endforeach
                 </tr>
-            @endforeach
+            @empty
+                @if (isset($emptyMessage))
+                    <tr><td colspan="{{ count($headings) }}">{{ $emptyMessage }}</td></tr>
+                @endif
+            @endforelse
         </tbody>
     </table>
 </body>

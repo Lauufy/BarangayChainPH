@@ -27,7 +27,7 @@
                     {{ $application->created_at->timezone(config('app.timezone'))->format('M j, Y g:i A') }}
                 </x-tables.detail>
                 <td data-side="right">
-                    <x-tables.badge :variant="$statuses[$application->status] ?? 'neutral'" labeled class="capitalize">
+                    <x-tables.badge status :variant="$statuses[$application->status] ?? 'neutral'">
                         {{ str_replace('_', ' ', $application->status) }}
                     </x-tables.badge>
                 </td>

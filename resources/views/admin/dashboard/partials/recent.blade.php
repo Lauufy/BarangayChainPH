@@ -20,10 +20,10 @@
                     <td data-title>{{ $permit->serviceTitle() }}</td>
                     <td data-date class="whitespace-nowrap">{{ $permit->created_at?->format('j M Y') }}</td>
                     <td data-side="right">
-                        <x-tables.badge :variant="match (strtolower($permit->status ?? 'pending')) {
+                        <x-tables.badge status :variant="match (strtolower($permit->status ?? 'pending')) {
                             'approved', 'completed', 'authenticated' => 'success',
                             'rejected', 'denied' => 'danger',
-                            'pending' => 'warning',
+                            'pending', 'resubmission_required' => 'warning',
                             'processing', 'under_review' => 'info',
                             default => 'neutral',
                         }">

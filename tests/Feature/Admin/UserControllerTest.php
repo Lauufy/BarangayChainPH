@@ -182,7 +182,7 @@ class UserControllerTest extends TestCase
             ->assertSee('No online account')
             ->assertSee('No email address')
             ->assertDontSee('Identity:')
-            ->assertDontSee('Citizen / Resident')
+            ->assertDontSee('Citizen')
             ->assertSee('aria-label="View"', false)
             ->assertSee("openDirectoryModal('resident-{$resident->id}')", false)
             ->assertSee('Account Status')

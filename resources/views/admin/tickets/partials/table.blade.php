@@ -19,7 +19,7 @@
                     <td data-title><x-tables.user-cell :name="$ticket->citizenName()" :sub="$ticket->user?->email" /></td>
                     <td data-reference class="text-slate-600">{{ $ticket->reference() }}</td>
                     <td data-date class="text-slate-600">{{ $ticket->updated_at->timezone(config('app.timezone'))->format('M j, Y g:i A') }}</td>
-                    <td data-side="right"><x-tables.badge :variant="$ticket->status === 'open' ? 'success' : 'neutral'">{{ $ticket->status }}</x-tables.badge></td>
+                    <td data-side="right"><x-tables.badge status :variant="$ticket->status === 'open' ? 'warning' : 'neutral'">{{ $ticket->status }}</x-tables.badge></td>
                     <td data-side="full" class="text-center"><div class="flex justify-center"><x-tables.action label="Open" icon="file-search" :href="route('admin.tickets.show', $ticket)" /></div></td>
                 </x-tables.row>
             @endforeach
@@ -34,7 +34,7 @@
                     <td data-title class="max-w-xs"><p class="truncate">{{ $contactMessage->subject }}</p><p class="mt-1 truncate text-xs text-slate-500">{{ $contactMessage->body }}</p></td>
                     <td class="text-slate-600">{{ $contactMessage->service }}</td>
                     <td data-date class="text-slate-600 sm:whitespace-nowrap">{{ $contactMessage->updated_at->timezone(config('app.timezone'))->format('M j, Y g:i A') }}</td>
-                    <td data-side="right"><x-tables.badge :variant="$awaitingReply ? 'warning' : 'success'">{{ $awaitingReply ? 'Awaiting reply' : 'Replied' }}</x-tables.badge></td>
+                    <td data-side="right"><x-tables.badge status :variant="$awaitingReply ? 'warning' : 'success'">{{ $awaitingReply ? 'Awaiting reply' : 'Replied' }}</x-tables.badge></td>
                     <td data-side="full" class="text-center"><div class="flex justify-center"><x-tables.action label="Open" icon="file-search" :href="route('admin.contact-messages.show', $contactMessage)" /></div></td>
                 </x-tables.row>
             @endforeach

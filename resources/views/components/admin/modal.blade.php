@@ -101,11 +101,11 @@
                 document.body.classList.toggle('overflow-hidden', openModals().length > 0);
             }
 
-            function init() {
-                const observer = new MutationObserver(records => {
-                    records.forEach(record => sync(record.target));
-                });
+            const observer = new MutationObserver(records => {
+                records.forEach(record => sync(record.target));
+            });
 
+            function init() {
                 modals().forEach(modal => {
                     observer.observe(modal, {
                         attributes: true,
@@ -125,6 +125,7 @@
             } else {
                 init();
             }
+            document.addEventListener('admin:content-swapped', init);
 
             document.addEventListener('mousedown', event => {
                 mouseDownTarget = event.target;
@@ -161,7 +162,7 @@
             });
 
             document.addEventListener('keydown', event => {
-                if (event.key !== 'Escape') return;
+                if (event.key !== 'Escape' || event.target.closest?.('[role="alertdialog"]')) return;
 
                 const open = openModals();
                 if (open.length) close(open[open.length - 1]);
