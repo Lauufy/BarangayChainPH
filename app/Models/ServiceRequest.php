@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BumpsSyncVersion;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -105,6 +106,25 @@ class ServiceRequest extends Model
     public function citizenProfile(): BelongsTo
     {
         return $this->belongsTo(CitizenProfile::class);
+    }
+
+    public function scopeVisibleToCitizen(Builder $query, User $user): Builder
+    {
+        return $query->where(function (Builder $owned) use ($user): void {
+            $owned->where('service_requests.user_id', $user->id);
+
+            if ($user->isIdentityVerified()) {
+                $owned->orWhere(function (Builder $walkIn) use ($user): void {
+                    $walkIn->whereNull('service_requests.user_id')
+                        ->where('service_requests.submission_channel', 'walk_in')
+                        ->whereHas('citizenProfile', fn (Builder $profile) => $profile->where('user_id', $user->id))
+                        ->whereExists(ResidentLinkRequest::query()->selectRaw('1')
+                            ->whereColumn('resident_link_requests.resident_id', 'service_requests.citizen_profile_id')
+                            ->where('resident_link_requests.user_id', $user->id)
+                            ->where('resident_link_requests.status', ResidentLinkRequest::APPROVED));
+                });
+            }
+        });
     }
 
     public function processor(): BelongsTo

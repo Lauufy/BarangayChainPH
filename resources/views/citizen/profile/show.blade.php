@@ -17,7 +17,7 @@
 
         // Security and photo validation errors are shown beside their own controls.
         $pageErrors = collect($errors->getMessages())
-            ->except(['photo', 'two_factor_enabled', 'current_password', 'password', 'password_confirmation'])
+            ->except(['photo', 'two_factor_enabled', 'current_password', 'password', 'password_confirmation', 'resident_number'])
             ->flatten();
 
         $civilStatuses = [
@@ -54,6 +54,35 @@
 
         <x-profile.hero :user="$user" :photo-path="$profile?->photo_path" :photo-url="route('citizen.profile.photo.show')" :photo-action="route('citizen.profile.photo')" :photo-version="$profile?->updated_at?->timestamp"
             :photo-enabled="$verified" :edit-enabled="$verified" :editing="$editing" :verified="$verified" />
+
+        <section class="{{ $card }} space-y-3 p-4 sm:p-6" aria-labelledby="resident-link-heading">
+            <h2 id="resident-link-heading" class="{{ $legend }}">Link your barangay resident record</h2>
+            @if ($residentLink?->status === 'approved')
+                <p>Linked to Resident ID <strong>{{ $profile?->resident_number }}</strong>.</p>
+                <p>Find eligible walk-in records in <a class="underline" href="{{ route('citizen.applications') }}">Applications</a>
+                    and <a class="underline" href="{{ route('citizen.documents') }}">Documents</a>.</p>
+            @elseif ($residentLink?->status === 'pending')
+                @if ($verified)
+                    <p>Pending staff review. Check this page for a decision.</p>
+                @else
+                    <p>Pending identity verification.
+                        <a class="underline" href="{{ route('citizen.identity-verification') }}">Complete verification or check its status</a>.
+                    </p>
+                @endif
+            @else
+                @if ($residentLink?->status === 'rejected')
+                    <p class="{{ $title }}"><strong>Link request rejected.</strong>
+                        {{ \App\Models\ResidentLinkRequest::REASONS[$residentLink->rejection_reason] ?? 'Contact the barangay office for help.' }}
+                    </p>
+                @endif
+                <p class="{{ $muted }}">Use the Resident ID from your barangay office registration. Staff will review your request after online identity verification.</p>
+                <form method="POST" action="{{ route('citizen.profile.resident-link') }}" class="flex flex-wrap items-end gap-3">
+                    @csrf
+                    <x-form.input light name="resident_number" label="Resident ID" maxlength="40" required autocomplete="off" />
+                    <x-form.button type="submit" color="#17325c" hoverColor="#10244a" loading-text="Submitting request...">Request link</x-form.button>
+                </form>
+            @endif
+        </section>
 
         {{-- Only fields marked data-editable unlock when Edit is clicked --}}
         <form id="profile-form" method="POST" action="{{ route('citizen.profile.update') }}"

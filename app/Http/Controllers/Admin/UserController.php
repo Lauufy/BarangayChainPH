@@ -233,7 +233,7 @@ class UserController extends Controller
             ->when($status !== null, fn ($query) => $query->where('status', $status));
 
         $canViewResidents = $request->user()->hasPermission('residents.view');
-        $residentRows = DB::table('citizen_profiles')->whereNull('user_id')
+        $residentRows = CitizenProfile::query()->activeInRegistry()->whereNull('user_id')
             ->selectRaw("'resident' as source_type, id as source_id, created_at")
             ->when(! $canViewResidents || in_array($view, ['employees', 'administrators'], true) || $status !== null,
                 fn ($query) => $query->whereRaw('1 = 0'));
@@ -319,12 +319,12 @@ class UserController extends Controller
         $directoryTabs = [
             'all' => [
                 'label' => 'All',
-                'count' => User::query()->count() + ($canViewResidents ? CitizenProfile::query()->whereNull('user_id')->count() : 0),
+                'count' => User::query()->count() + ($canViewResidents ? CitizenProfile::query()->activeInRegistry()->whereNull('user_id')->count() : 0),
                 'icon' => 'M3 7l9-5 9 5-9 5-9-5Zm0 5 9 5 9-5M3 17l9 5 9-5',
             ],
             'citizens' => [
                 'label' => 'Citizen',
-                'count' => User::query()->where('role', 'citizen')->count() + ($canViewResidents ? CitizenProfile::query()->whereNull('user_id')->count() : 0),
+                'count' => User::query()->where('role', 'citizen')->count() + ($canViewResidents ? CitizenProfile::query()->activeInRegistry()->whereNull('user_id')->count() : 0),
                 'icon' => 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z',
             ],
             'employees' => [
@@ -693,6 +693,11 @@ class UserController extends Controller
                 }
 
                 if ($citizen) {
+                    $profile = $user->citizenProfile()->whereKey($user->citizenProfile?->id)->lockForUpdate()->first();
+                    if (! $profile) {
+                        throw new \RuntimeException('Resident profile changed during the account update.');
+                    }
+
                     // Same address format as the citizen's own profile page
                     $citizen['address'] = implode(', ', array_filter([
                         $citizen['house_number'] ?? null,
@@ -702,7 +707,7 @@ class UserController extends Controller
                         $citizen['zip_code'],
                     ]));
 
-                    $user->citizenProfile?->update($citizen + ['full_name' => $validated['name']]);
+                    $profile->update($citizen + ['full_name' => $validated['name']]);
                 }
             });
         } catch (\Throwable $e) {

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -101,6 +102,11 @@ class CitizenProfile extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function scopeActiveInRegistry(Builder $query): Builder
+    {
+        return $query->whereNull('superseded_by_profile_id');
+    }
+
     public function registrar(): BelongsTo
     {
         return $this->belongsTo(User::class, 'registered_by');
@@ -123,7 +129,9 @@ class CitizenProfile extends Model
 
     public function identityStatus(): string
     {
-        $status = $this->latestIdentityVerification?->status;
+        $status = $this->user_id !== null
+            ? $this->user?->latestIdentityVerification?->status
+            : $this->latestIdentityVerification?->status;
 
         return $status === IdentityVerification::DRAFT ? 'unverified' : ($status ?? 'unverified');
     }

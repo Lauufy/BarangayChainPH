@@ -148,6 +148,7 @@ class ServiceApplicationController extends Controller
         $term = trim($filters['search'] ?? '');
         $like = '%'.mb_strtolower($term).'%';
         $residents = CitizenProfile::query()
+            ->activeInRegistry()
             ->with('user')
             ->when($term !== '', fn ($query) => $query->where(function ($query) use ($like): void {
                 $query->whereRaw('LOWER(resident_number) LIKE ?', [$like])
@@ -163,6 +164,8 @@ class ServiceApplicationController extends Controller
 
     public function walkInServices(CitizenProfile $resident): View
     {
+        abort_if($resident->superseded_by_profile_id !== null, 404);
+
         return view('admin.permits.walk-in.services', [
             'resident' => $resident->load('user'),
             'services' => config('barangay_services.services'),
@@ -172,6 +175,8 @@ class ServiceApplicationController extends Controller
 
     public function walkInCreate(CitizenProfile $resident, string $slug): View|RedirectResponse
     {
+        abort_if($resident->superseded_by_profile_id !== null, 404);
+
         $service = $this->service($slug);
         if (! $resident->hasCompleteDetails() || $resident->age() === null) {
             return redirect()->route('admin.residents.show', $resident)
@@ -212,6 +217,8 @@ class ServiceApplicationController extends Controller
 
     public function walkInStore(Request $request, CitizenProfile $resident, string $slug): RedirectResponse
     {
+        abort_if($resident->superseded_by_profile_id !== null, 404);
+
         $service = $this->service($slug);
         if (! $resident->hasCompleteDetails() || $resident->age() === null) {
             return redirect()->route('admin.residents.show', $resident)
@@ -298,8 +305,16 @@ class ServiceApplicationController extends Controller
         array &$storedPaths
     ): ?ServiceRequest {
         return DB::transaction(function () use ($request, $service, $profile, $user, $applicant, $details, $purpose, $metadata, &$storedPaths): ?ServiceRequest {
+            if ($user !== null) {
+                User::query()->lockForUpdate()->findOrFail($user->id);
+            }
+
             // The stable resident row serializes submissions even when no matching request exists yet.
-            $lockedProfile = CitizenProfile::query()->lockForUpdate()->findOrFail($profile->id);
+            $lockedProfile = CitizenProfile::query()->activeInRegistry()->lockForUpdate()->findOrFail($profile->id);
+            if ($lockedProfile->user_id !== $user?->id) {
+                throw new RuntimeException('Resident account changed during submission.');
+            }
+
             if ($this->pendingQuery($lockedProfile, $service)->exists()) {
                 return null;
             }

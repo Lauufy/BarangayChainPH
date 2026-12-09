@@ -11,7 +11,7 @@
                 <x-tables.detail side="full" class="text-center">
                     <div class="flex flex-wrap items-center justify-center gap-2">
                         <x-tables.action label="View" icon="file-search" :href="route('citizen.applications.show', $document)" />
-                        @if ($document->ticket)
+                        @if ($document->user_id === auth()->id() && $document->ticket)
                             <x-tables.action label="Messages" icon="message" :href="route('citizen.tickets.show', $document)" />
                         @endif
                         @php($anchor = $document->issuedDocuments->whereNull('revoked_at')->sortByDesc('version')->first()?->blockchainRecord)

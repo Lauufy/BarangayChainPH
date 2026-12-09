@@ -6,6 +6,7 @@ use App\Http\Controllers\Citizen\IdentityVerificationController;
 use App\Http\Controllers\Citizen\NotificationController;
 use App\Http\Controllers\Citizen\PrivacyRequestController;
 use App\Http\Controllers\Citizen\ProfileController;
+use App\Http\Controllers\Citizen\ResidentLinkController;
 use App\Http\Controllers\Citizen\ServiceApplicationController;
 use App\Http\Controllers\Citizen\ServiceRequestController;
 use App\Http\Controllers\Citizen\TicketController;
@@ -72,6 +73,8 @@ Route::middleware(['auth', 'nocache', 'role:citizen'])
 
         // Show the citizen profile.
         Route::get('/profile', [ProfileController::class, 'show'])->name('profile');
+        Route::post('/profile/resident-link', [ResidentLinkController::class, 'store'])
+            ->middleware('throttle:5,1,resident-link:')->name('profile.resident-link');
         // Serve the profile photo file.
         Route::get('/profile/photo', [ProfileController::class, 'showPhoto'])->name('profile.photo.show');
 

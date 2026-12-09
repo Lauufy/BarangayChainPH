@@ -24,7 +24,8 @@ class ResidentController extends Controller
         }
 
         $residents = CitizenProfile::query()
-            ->with(['user', 'latestIdentityVerification'])
+            ->activeInRegistry()
+            ->with(['user.latestIdentityVerification', 'latestIdentityVerification'])
             ->when($term !== '', function ($query) use ($term): void {
                 $like = '%'.mb_strtolower($term).'%';
                 $query->where(function ($query) use ($like): void {
@@ -108,6 +109,7 @@ class ResidentController extends Controller
             }
 
             $duplicate = CitizenProfile::query()
+                ->activeInRegistry()
                 ->whereDate('date_of_birth', $data['date_of_birth'])
                 ->whereRaw('LOWER(TRIM(barangay)) = ?', [$normalizedBarangay])
                 ->where(function ($query) use ($normalizedName): void {
@@ -138,7 +140,8 @@ class ResidentController extends Controller
 
     public function show(CitizenProfile $resident): View
     {
-        $resident->load(['user', 'latestIdentityVerification.reviewer']);
+        abort_if($resident->superseded_by_profile_id !== null, 404);
+        $resident->load(['user.latestIdentityVerification.reviewer', 'latestIdentityVerification.reviewer']);
         $applications = $resident->serviceRequests()->latest()->paginate(10, ['*'], 'applications_page');
 
         return view('admin.residents.show', compact('resident', 'applications'));
@@ -146,6 +149,7 @@ class ResidentController extends Controller
 
     public function update(Request $request, CitizenProfile $resident): RedirectResponse
     {
+        abort_if($resident->superseded_by_profile_id !== null, 404);
         $data = $request->validate([
             'full_name' => ['sometimes', 'required', 'string', 'max:255'],
             'date_of_birth' => ['sometimes', 'required', 'date', 'before:today', 'after:1900-01-01'],
@@ -187,6 +191,7 @@ class ResidentController extends Controller
             }
 
             $duplicate = CitizenProfile::query()
+                ->activeInRegistry()
                 ->where('id', '<>', $resident->getKey())
                 ->whereDate('date_of_birth', $data['date_of_birth'])
                 ->whereRaw('LOWER(TRIM(barangay)) = ?', [$normalizedBarangay])
@@ -202,7 +207,8 @@ class ResidentController extends Controller
                 ]);
             }
 
-            $resident->update($data);
+            $lockedResident = CitizenProfile::query()->activeInRegistry()->lockForUpdate()->findOrFail($resident->id);
+            $lockedResident->update($data);
         });
 
         return redirect()->route('admin.residents.show', $resident)->with('success', 'Resident profile updated successfully.');

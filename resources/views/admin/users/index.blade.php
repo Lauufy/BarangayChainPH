@@ -27,6 +27,9 @@
 
     <div class="admin-module space-y-5">
         <x-admin.page-header title="Citizen & Roles" text="Manage staff and citizen accounts alongside resident profiles.">
+            @if (auth()->user()->hasPermission('residents.view') && auth()->user()->hasPermission('identity.review'))
+                @include('admin.residents.links.button')
+            @endif
             @if (auth()->user()->hasPermission('users.add') || auth()->user()->hasPermission('residents.add'))
                 <button type="button" aria-haspopup="dialog" aria-controls="createUserModal" data-open-create-user
                     class="bg-(--blue-600) text-(--white) hover:bg-(--blue-700) focus-visible:outline-(--blue-500) inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2">

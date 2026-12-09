@@ -5,9 +5,12 @@ namespace App\Http\Controllers\Citizen;
 use App\Http\Controllers\Concerns\UpdatesTwoFactor;
 use App\Http\Controllers\Controller;
 use App\Models\CitizenProfile;
+use App\Models\ResidentLinkRequest;
+use App\Models\User;
 use App\Services\SupabaseStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rules\Password;
 
@@ -40,6 +43,7 @@ class ProfileController extends Controller
         return view('citizen.profile.show', [
             'user' => $user,
             'profile' => $user->citizenProfile,
+            'residentLink' => ResidentLinkRequest::query()->where('user_id', $user->id)->latest('id')->first(),
             'status' => $user->identityStatus(),
             'verified' => $verified,
             // Stay unlocked when a save failed, so the errors are visible
@@ -88,8 +92,9 @@ class ProfileController extends Controller
             $data['zip_code'],
         ]));
 
-        // Update via the model so the encrypted casts still apply
-        $profile->update($data);
+        DB::transaction(function () use ($profile, $data, $request): void {
+            $this->lockOwnedProfile($profile, $request->user())->update($data);
+        });
 
         return redirect()->route('citizen.profile')->with('success', 'Your profile was updated.');
     }
@@ -104,11 +109,24 @@ class ProfileController extends Controller
             'photo.max' => 'The photo must not be larger than 2 MB.',
         ]);
 
-        $oldPath = $profile->photo_path;
+        $path = $request->file('photo')->store('profile-photos', 'supabase');
+        if (! $path) {
+            return back()->withErrors(['photo' => 'Your photo could not be saved. Please try again.']);
+        }
 
-        $profile->update([
-            'photo_path' => $request->file('photo')->store('profile-photos', 'supabase'),
-        ]);
+        try {
+            $oldPath = DB::transaction(function () use ($profile, $path, $request): ?string {
+                $lockedProfile = $this->lockOwnedProfile($profile, $request->user());
+                $oldPath = $lockedProfile->photo_path;
+                $lockedProfile->update(['photo_path' => $path]);
+
+                return $oldPath;
+            });
+        } catch (\Throwable $exception) {
+            Storage::disk('supabase')->delete($path);
+
+            throw $exception;
+        }
 
         // Remove the old photo only after the new one is saved
         if ($oldPath) {
@@ -120,7 +138,7 @@ class ProfileController extends Controller
 
     public function showPhoto(Request $request): RedirectResponse
     {
-        $path = $request->user()->citizenProfile?->photo_path;
+        $path = $request->user()->citizenProfile()->value('photo_path');
 
         abort_unless($path, 404);
 
@@ -134,5 +152,14 @@ class ProfileController extends Controller
         abort_unless($user->isIdentityVerified() && $user->citizenProfile, 403);
 
         return $user->citizenProfile;
+    }
+
+    private function lockOwnedProfile(CitizenProfile $profile, User $account): CitizenProfile
+    {
+        User::query()->lockForUpdate()->findOrFail($account->id);
+        $owned = $account->citizenProfile()->whereKey($profile->id)->lockForUpdate()->first();
+        abort_unless($owned, 409, 'Your resident profile changed. Reload the page and try again.');
+
+        return $owned;
     }
 }

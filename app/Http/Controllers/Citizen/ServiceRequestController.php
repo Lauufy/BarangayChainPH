@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Citizen;
 
 use App\Http\Controllers\Controller;
 use App\Models\ServiceRequest;
+use App\Models\User;
 use App\Services\AuditLogger;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -90,9 +91,10 @@ class ServiceRequestController extends Controller
 
     public function showApplication(Request $request, ServiceRequest $serviceRequest): View
     {
-        $this->authorizeOwner($request, $serviceRequest);
+        $this->authorizeVisibility($request->user(), $serviceRequest);
 
-        $ticket = $serviceRequest->ticket;
+        $directOwner = $serviceRequest->user_id === $request->user()->id;
+        $ticket = $directOwner ? $serviceRequest->ticket : null;
         $record = $serviceRequest->status === ServiceRequest::APPROVED
             ? $serviceRequest->issuedDocuments()->whereNull('revoked_at')->latest('version')
                 ->with('blockchainRecord')->first()?->blockchainRecord
@@ -103,6 +105,7 @@ class ServiceRequestController extends Controller
             'blockchainConfirmed' => $record?->recorded_at !== null && $record->revoked_at === null,
             'documentTitle' => $serviceRequest->serviceTitle(),
             'ticket' => $ticket,
+            'directOwner' => $directOwner,
             'recentMessages' => $ticket?->messages()->latest()->take(3)->get()->reverse(),
         ]);
     }
@@ -110,12 +113,10 @@ class ServiceRequestController extends Controller
     public function printApplication(Request $request, ServiceRequest $serviceRequest): Response|RedirectResponse
     {
         $staffPrint = $request->routeIs('admin.permits.print');
-        if (! $staffPrint) {
-            $this->authorizeOwner($request, $serviceRequest);
-        }
+        abort_unless($staffPrint || $request->user(), 403);
 
         try {
-            $printData = $this->recordPrint($serviceRequest, $staffPrint);
+            $printData = $this->recordPrint($serviceRequest, $staffPrint ? null : $request->user());
         } catch (HttpException $e) {
             // Logged here because the transaction rolls back anything written inside it.
             if ($e->getStatusCode() === 409) {
@@ -187,7 +188,12 @@ class ServiceRequestController extends Controller
 
     private function ownedRequests(Request $request): Builder
     {
-        return ServiceRequest::query()->whereBelongsTo($request->user())->latest();
+        return ServiceRequest::query()->visibleToCitizen($request->user())->latest();
+    }
+
+    private function authorizeVisibility(User $user, ServiceRequest $serviceRequest): void
+    {
+        abort_unless(ServiceRequest::query()->visibleToCitizen($user)->whereKey($serviceRequest->id)->exists(), 404);
     }
 
     private function authorizeOwner(Request $request, ServiceRequest $serviceRequest): void
@@ -201,10 +207,15 @@ class ServiceRequestController extends Controller
     }
 
     // Locks the request, checks the printable document and counts the print.
-    private function recordPrint(ServiceRequest $serviceRequest, bool $staffPrint): ?array
+    private function recordPrint(ServiceRequest $serviceRequest, ?User $citizen): ?array
     {
-        return DB::transaction(function () use ($serviceRequest, $staffPrint) {
+        return DB::transaction(function () use ($serviceRequest, $citizen) {
             $locked = $this->lock($serviceRequest);
+            $staffPrint = $citizen === null;
+            if ($citizen !== null) {
+                $this->authorizeVisibility($citizen, $locked);
+            }
+
             $printData = $this->printableDocument($locked, $staffPrint);
 
             if ($printData === null) {

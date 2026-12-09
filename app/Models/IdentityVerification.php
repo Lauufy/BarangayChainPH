@@ -36,6 +36,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'selfie_path',
     'id_number_hash',
     'revision_history',
+    'approved_identity',
 ])]
 class IdentityVerification extends Model
 {
@@ -62,6 +63,7 @@ class IdentityVerification extends Model
     {
         return [
             'revision_history' => 'array',
+            'approved_identity' => 'encrypted:array',
             'consented_at' => 'datetime',
             'submitted_at' => 'datetime',
             'reviewed_at' => 'datetime',

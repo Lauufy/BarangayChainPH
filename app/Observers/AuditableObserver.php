@@ -49,7 +49,7 @@ class AuditableObserver
 
     private function values(array $values, Model $model): array
     {
-        unset($values[$model->getKeyName()], $values['created_at'], $values['updated_at']);
+        unset($values[$model->getKeyName()], $values['created_at'], $values['updated_at'], $values['approved_identity']);
 
         return $values;
     }

@@ -16,9 +16,10 @@
         :empty="$applications->isEmpty()" message="No applications yet. Submit a barangay service request to start tracking its progress here.">
         @foreach ($applications as $application)
             @php
-                $hasTicket = (bool) $application->ticket;
+                $directOwner = $application->user_id === auth()->id();
+                $hasTicket = $directOwner && (bool) $application->ticket;
                 $canPrint = $application->canPrint();
-                $canCancel = $application->isCancellable();
+                $canCancel = $directOwner && $application->isCancellable();
             @endphp
             <x-tables.row :reference="$application->reference_number" :person="$application->applicant_name" :note="$application->purpose">
                 <td data-reference class="whitespace-nowrap font-semibold text-slate-900 dark:text-slate-100">{{ $application->reference_number }}</td>
@@ -33,7 +34,7 @@
                 </td>
                 <x-tables.detail side="full" class="text-center">
                     <div class="flex flex-wrap items-start justify-center gap-2">
-                        @if ($application->status === ServiceRequest::RESUBMISSION_REQUIRED)
+                        @if ($directOwner && $application->status === ServiceRequest::RESUBMISSION_REQUIRED)
                             <x-tables.action label="Resubmit" icon="pencil" :href="route('citizen.resubmissions.edit', $application)" />
                         @endif
                         <x-tables.action label="Review" icon="file-search" :href="route('citizen.applications.show', $application)" />

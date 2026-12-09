@@ -7,8 +7,10 @@ use App\Exports\IdentityVerificationsExport;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\IdentityVerification;
+use App\Models\User;
 use App\Notifications\CitizenSubmissionReceived;
 use App\Notifications\IdentityVerificationReviewed;
+use App\Services\ResidentLinkService;
 use App\Services\SupabaseStorage;
 use App\Support\CacheVersion;
 use Illuminate\Http\RedirectResponse;
@@ -217,6 +219,7 @@ class IdentityReviewController extends Controller
         $route = 'admin.identity-verification.index';
 
         $updated = DB::transaction(function () use ($verification, $status, $reason, $request): bool {
+            $account = User::query()->lockForUpdate()->findOrFail($verification->user_id);
             $locked = IdentityVerification::query()->lockForUpdate()->find($verification->getKey());
 
             if (! $locked || $locked->status !== IdentityVerification::PENDING) {
@@ -227,6 +230,11 @@ class IdentityReviewController extends Controller
             $locked->reviewed_by = $request->user()->id;
             $locked->reviewed_at = now();
             $locked->rejection_reason = $reason;
+            if ($status === IdentityVerification::VERIFIED) {
+                $profile = $locked->citizenProfile()->lockForUpdate()->first()
+                    ?? $account->citizenProfile()->lockForUpdate()->first();
+                $locked->approved_identity = app(ResidentLinkService::class)->captureIdentity($account, $profile);
+            }
 
             return $locked->save();
         });

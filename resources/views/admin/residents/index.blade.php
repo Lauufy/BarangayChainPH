@@ -4,7 +4,11 @@
 
 @section('content')
     <div class="admin-module space-y-5">
-        <x-admin.page-header title="Citizen & Roles" text="Register and find residents, including people without online accounts." />
+        <x-admin.page-header title="Citizen & Roles" text="Register and find residents, including people without online accounts.">
+            @if (auth()->user()->hasPermission('identity.review'))
+                @include('admin.residents.links.button')
+            @endif
+        </x-admin.page-header>
 
         @if (auth()->user()->hasPermission('residents.add') && ($walkIn || !auth()->user()->hasPermission('users.view')))
             <section class="rounded-xl border border-(--gray-200) bg-(--white) p-5 shadow-sm dark:border-white/10 dark:bg-(--blue-850)">

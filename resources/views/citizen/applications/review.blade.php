@@ -368,7 +368,7 @@
         </div>{{-- /single card --}}
 
         {{-- Cancel --}}
-        @if ($application->isCancellable())
+        @if ($directOwner && $application->isCancellable())
             <details @if ($errors->any()) open @endif class="group rounded-lg border border-(--gray-200) bg-(--white) shadow-sm dark:border-(--gray-700) dark:bg-(--blue-870)">
                 <summary
                     class="flex cursor-pointer list-none items-center justify-between px-3 py-3.5 text-xs font-semibold text-red-700 sm:px-6 sm:py-4 sm:text-sm dark:text-red-400">

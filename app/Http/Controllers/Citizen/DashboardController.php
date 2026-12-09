@@ -34,7 +34,7 @@ class DashboardController extends Controller
     {
         return [
             'recentRequests' => ServiceRequest::query()
-                ->where('user_id', $request->user()->id)
+                ->visibleToCitizen($request->user())
                 ->latest()
                 ->limit(5)
                 ->get(),
