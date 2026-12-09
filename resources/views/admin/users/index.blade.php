@@ -26,7 +26,7 @@
     @endphp
 
     <div class="admin-module space-y-5">
-        <x-admin.page-header title="Users & Residents" text="Manage staff and citizen accounts alongside resident profiles." :export-url="route('admin.exports.show', [
+        <x-admin.page-header title="Citizen & Roles" text="Manage staff and citizen accounts alongside resident profiles." :export-url="route('admin.exports.show', [
             'module' => 'users',
             'format' => 'csv',
             'users_tab' => $view,

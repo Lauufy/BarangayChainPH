@@ -217,7 +217,7 @@
                             @if (auth()->user()->hasPermission('users.view') || auth()->user()->hasPermission('residents.view'))
                                 <x-admin.nav-link :href="auth()->user()->hasPermission('users.view') ? '/admin/users' : '/admin/residents'" :match="['admin/users*', 'admin/residents*']">
                                     <x-slot:icon><circle cx="9" cy="8" r="4"/><path d="M2 20a7 7 0 0 1 14 0z"/><circle cx="17" cy="9" r="3"/><path d="M17.5 14a4.5 4.5 0 0 1 4.5 4.5V20h-4.2a8.6 8.6 0 0 0-2-5 4.6 4.6 0 0 1 1.7-1z"/></x-slot:icon>
-                                    Users & Residents
+                                    Citizen & Roles
                                 </x-admin.nav-link>
                             @endif
 
@@ -455,10 +455,10 @@
                                                 </span>
                                         @endswitch
 
-                                        <div class="min-w-0 flex-1 break-words">
+                                        <div class="min-w-0 flex-1 wrap-break-word">
                                             <div class="flex flex-wrap items-start justify-between gap-x-2">
                                                 <div class="flex min-w-0 items-center gap-1">
-                                                    <button type="submit" class="min-w-0 cursor-pointer break-words text-left after:absolute after:inset-0 text-(--blue-900) dark:text-(--gray-50) text-sm font-bold hover:underline">
+                                                    <button type="submit" class="min-w-0 cursor-pointer wrap-break-word text-left after:absolute after:inset-0 text-(--blue-900) dark:text-(--gray-50) text-sm font-bold hover:underline">
                                                         {{ $notification->data['title'] ?? 'Notification' }}
                                                         @unless ($notification->read_at)
                                                             <span data-admin-unread-dot

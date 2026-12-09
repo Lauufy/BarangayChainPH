@@ -140,7 +140,7 @@ class ResidentControllerTest extends TestCase
 
         $this->actingAs($admin)->get(route('admin.users.index'))
             ->assertOk()
-            ->assertSee('Users & Residents')
+            ->assertSee('Citizen & Roles')
             ->assertSee('New User or Resident');
         $this->actingAs($admin)->get(route('admin.residents.index'))
             ->assertRedirect(route('admin.users.index', ['users_tab' => 'citizens']));

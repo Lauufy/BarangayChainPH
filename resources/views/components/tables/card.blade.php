@@ -17,6 +17,7 @@
     'perPageOptions' => [10, 15, 25, 50],
     'perPageLabel' => 'Lines per page',
     'perPageModel' => null,
+    'queryParams' => null,
 ])
 
 @php
@@ -133,5 +134,5 @@
 
     {{-- ===== Footer (separate component) ===== --}}
     <x-tables.pager :paginator="$paginator" :total="$total" :item-label="$itemLabel" :per-page-options="$perPageOptions"
-        :per-page-label="$perPageLabel" :per-page-model="$perPageModel" />
+        :per-page-label="$perPageLabel" :per-page-model="$perPageModel" :query-params="$queryParams" />
 </section>

@@ -6,6 +6,7 @@ use App\Models\CitizenProfile;
 use App\Models\IssuedDocument;
 use App\Models\ServiceRequest;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
 use Tests\TestCase;
@@ -174,17 +175,23 @@ class UserControllerTest extends TestCase
                 && $records->get('account-'.$citizen->id)['resident_number'] === $profile->resident_number)
             ->assertSee('Accountless Resident')
             ->assertSee($resident->resident_number)
-            ->assertSee('data-table-search-value="'.mb_strtolower($resident->resident_number.' Accountless Resident').'"', false)
-            ->assertSee('tbl-fixed min-w-[72rem] table-fixed', false)
-            ->assertSee('<col style="width: 12%">', false)
+            ->assertSee('data-table-search-value="'.strtolower($resident->resident_number).' accountless resident"', false)
+            ->assertSee('data-table-search-value="bslcnph-test-0001 employee example"', false)
+            ->assertSee('tbl-stacked', false)
+            ->assertDontSee('data-label="ID"', false)
+            ->assertSee('No online account')
+            ->assertSee('No email address')
+            ->assertDontSee('Identity:')
+            ->assertDontSee('Citizen / Resident')
             ->assertSee('aria-label="View"', false)
             ->assertSee("openDirectoryModal('resident-{$resident->id}')", false)
-            ->assertSee('Account Status / Identity Status')
-            ->assertSee('Date Created / Registered');
+            ->assertSee('Account Status')
+            ->assertSee('Date Created');
 
         $this->get(route('admin.users.sections.table', ['users_tab' => 'citizens']))
             ->assertOk()
             ->assertViewHas('paginator', fn ($paginator): bool => $paginator->total() === 2)
+            ->assertViewHas('rows', fn (Collection $rows): bool => $rows->every(fn ($row): bool => $row->role === 'Citizen'))
             ->assertSee('Linked Citizen')
             ->assertSee('Accountless Resident');
 
@@ -194,6 +201,61 @@ class UserControllerTest extends TestCase
             ->assertSee('Employee Example');
 
         $this->assertSame($citizen->id, $profile->user_id);
+    }
+
+    public function test_directory_filters_by_manila_creation_date_across_pages(): void
+    {
+        config(['app.timezone' => 'UTC']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $sameDay = ['created_at' => '2026-02-18 12:00:00'];
+        $matches = User::factory()->count(6)->sequence(fn (Sequence $row): array => [
+            'name' => 'Filter match '.$row->index,
+            'created_at' => sprintf('2026-02-17 16:00:%02d', $row->index),
+        ])->create(['role' => 'citizen', 'status' => 'suspended']);
+        User::factory()->create(['role' => 'citizen', 'status' => 'suspended', 'name' => 'Filter match previous day', 'created_at' => '2026-02-17 15:59:59']);
+        User::factory()->create(['role' => 'citizen', 'status' => 'suspended', 'name' => 'Filter match next day', 'created_at' => '2026-02-18 16:00:00']);
+        User::factory()->create(['created_at' => '2026-02-17 16:00:03', 'role' => 'citizen', 'status' => 'suspended', 'name' => 'Other account']);
+        User::factory()->create($sameDay + ['role' => 'citizen', 'status' => 'active', 'name' => 'Filter match active']);
+        User::factory()->create($sameDay + ['role' => 'staff', 'status' => 'suspended', 'name' => 'Filter match employee']);
+        $resident = CitizenProfile::query()->create(['full_name' => 'Accountless date example', 'date_of_birth' => '1990-04-12', 'barangay' => 'San Luis']);
+        $resident->forceFill($sameDay)->save();
+
+        $query = [
+            'users_tab' => 'citizens', 'users_status' => 'suspended',
+            'search' => 'FILTER MATCH', 'users_date' => '2026-02-18', 'per_page' => 5,
+        ];
+
+        $page = $this->actingAs($admin)->get(route('admin.users.sections.table', $query))
+            ->assertOk()
+            ->assertViewHas('paginator', fn ($paginator): bool => $paginator->total() === 7)
+            ->assertViewHas('rows', fn (Collection $rows): bool => $rows->first()->account->is($matches[5]))
+            ->assertSee('Other account')
+            ->assertSee('value="suspended" selected', false)
+            ->assertSee('type="date" name="users_date" value="2026-02-18"', false)
+            ->assertSee('aria-label="Clear date filter"', false);
+
+        $next = $page->viewData('paginator')->nextPageUrl();
+        $this->assertStringStartsWith(route('admin.users.index').'?', $next);
+        $this->assertStringNotContainsString('search=', $next);
+        $this->assertStringContainsString('users_date=2026-02-18', $next);
+        $this->get($next)->assertOk()->assertSee('citizen_page=2');
+        $this->get(route('admin.users.sections.table', $query + ['citizen_page' => 2]))
+            ->assertOk()
+            ->assertViewHas('rows', fn (Collection $rows): bool => $rows->last()->account->is($matches[0]));
+
+        unset($query['users_date']);
+        $this->get(route('admin.users.sections.table', $query))
+            ->assertOk()
+            ->assertViewHas('paginator', fn ($paginator): bool => $paginator->total() === 9)
+            ->assertDontSee('Clear date filter');
+
+        $this->get(route('admin.users.sections.table', ['users_date' => '2026-02-18']))
+            ->assertOk()
+            ->assertViewHas('rows', fn (Collection $rows): bool => $rows->contains(fn ($row): bool => $row->resident?->is($resident) === true));
+
+        $this->getJson(route('admin.users.sections.table', ['users_date' => '2026-02-30']))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('users_date');
     }
 
     public function test_users_full_page_fallback_renders_sections_and_preserves_fallback_pagination(): void
@@ -265,22 +327,19 @@ class UserControllerTest extends TestCase
             ->assertViewHas('paginator', fn ($paginator): bool => $paginator->getPageName() === 'all_page');
     }
 
-    public function test_user_search_query_is_ignored_and_client_search_toolbar_is_rendered(): void
+    public function test_users_search_is_a_page_control_and_does_not_filter_the_database(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
-        $staff = User::factory()->create(['role' => 'staff', 'name' => 'Visible Staff']);
-        $citizen = User::factory()->create(['role' => 'citizen', 'name' => 'Visible Citizen']);
+        User::factory()->create(['role' => 'staff', 'name' => 'Visible Staff']);
 
         $this->actingAs($admin)
             ->get(route('admin.users.sections.table', ['search' => 'no-match']))
             ->assertOk()
-            ->assertViewHas('paginator', fn ($paginator): bool => $paginator->total() === 3)
-            ->assertViewHas('userRecords', fn (Collection $records): bool => $records->has($staff->id)
-                && $records->has($citizen->id))
-            ->assertSee('data-table-key="users"', false)
-            ->assertSee('placeholder="Search by resident ID or name"', false)
-            ->assertDontSee('search=')
-            ->assertDontSee('search=no-match');
+            ->assertViewHas('paginator', fn ($paginator): bool => $paginator->total() === 2)
+            ->assertSee('Visible Staff')
+            ->assertSee('data-table-search autocomplete', false)
+            ->assertDontSee('name="search"', false)
+            ->assertDontSee('Updating results');
     }
 
     public function test_create_validation_reopens_the_create_modal(): void

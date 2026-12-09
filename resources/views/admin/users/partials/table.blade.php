@@ -1,14 +1,11 @@
-@php
-    $directoryFilters = [
-        ['name' => 'status', 'title' => 'Account status', 'allLabel' => 'All statuses', 'options' => $statuses, 'selected' => $status],
-    ];
-@endphp
-
-<x-tables.card :paginator="$paginator" :searchable="false" :per-page-options="[5, 10, 15, 25]">
+<x-tables.card :paginator="$paginator" :searchable="false" :per-page-options="[5, 10, 15, 25]" :query-params="$directoryParams">
     <x-tables.toolbar key="users" :total="$paginator->total()" total-label="All records"
-        :tabs="$directoryTabs" :active="$activeTab" tab-route="admin.users.index"
-        :tab-reset="['all_page', 'staff_page', 'citizen_page', 'admin_page']" :search="true"
-        search-placeholder="Search by resident ID or name" :filters="$directoryFilters" />
+        :tabs="$directoryTabs" :active="$activeTab" :search="true"
+        search-placeholder="Search by name or ID" :query-action="route('admin.users.index')"
+        :query-params="$directoryParams" :query-filters="[
+            'users_status' => ['label' => 'Account status', 'options' => ['' => 'All statuses'] + $statuses],
+            'users_date' => ['label' => 'Date created', 'type' => 'date'],
+        ]" />
 
     @include('admin.users.partials.directory-table', ['residentOnly' => false])
 </x-tables.card>

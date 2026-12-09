@@ -1,4 +1,4 @@
-@props(['name', 'sub' => null, 'avatar' => null])
+@props(['name', 'sub' => null, 'avatar' => null, 'recordId' => null])
 
 @php
     $palette = [
@@ -24,8 +24,10 @@
     @endif
 
     <div class="min-w-0">
-        <p class="truncate text-sm font-medium text-slate-900 dark:text-slate-100">{{ $name }}</p>
-        @if ($sub)
+        <p @class(['text-sm text-slate-900 dark:text-slate-100', 'font-semibold wrap-break-word' => $recordId, 'truncate font-medium' => !$recordId])>{{ $name }}</p>
+        @if ($recordId)
+            <p class="mt-0.5 font-mono text-xs font-normal text-slate-600 dark:text-slate-300">{{ $recordId }}</p>
+        @elseif ($sub)
             <p class="truncate text-xs text-slate-500 dark:text-slate-400">{{ $sub }}</p>
         @endif
     </div>

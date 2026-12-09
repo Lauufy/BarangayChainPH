@@ -1,51 +1,60 @@
-@php
-    $directoryHeads = [
-        'ID',
+<div @class(['account-directory' => $residentOnly])>
+    <x-tables.table :heads="array_merge($residentOnly ? ['ID'] : [], [
         'Account / Name',
         'Role',
-        'Contact',
-        'Account Status / Identity Status',
-        'Date Created / Registered',
+        ['label' => 'Contact', 'align' => $residentOnly ? 'left' : 'center'],
+        $residentOnly ? 'Account Status / Identity Status' : 'Account Status',
+        $residentOnly ? 'Date Created / Registered' : 'Date Created',
         ['label' => 'Actions', 'align' => 'center'],
-    ];
-@endphp
-
-<div class="account-directory">
-    <x-tables.table :heads="$directoryHeads" :empty="$paginator->isEmpty()" message="No users or residents found." fixed
-        :column-widths="[12, 18, 10, 14, 18, 14, 14]">
+    ])" :empty="$paginator->isEmpty()" message="No users or residents found." :fixed="$residentOnly" :stacked="!$residentOnly"
+        :column-widths="$residentOnly ? [12, 18, 10, 14, 18, 14, 14] : [24, 13, 24, 14, 11, 14]">
         @foreach ($rows as $row)
-            <x-tables.row data-table-search-value="{{ mb_strtolower($row->id . ' ' . $row->name) }}">
-                <td data-title data-label="ID" class="font-mono text-xs text-slate-600 dark:text-slate-300">
-                    <span class="break-all whitespace-normal">{{ $row->id }}</span>
-                    @if ($row->secondary_id)
-                        <span class="mt-1 block font-sans text-[11px] text-slate-400">{{ $row->secondary_id }}</span>
-                    @endif
-                </td>
+            <x-tables.row :details="$residentOnly" :data-table-search-value="mb_strtolower($row->id . ' ' . $row->name)">
+                @if ($residentOnly)
+                    <td data-title data-label="ID" class="font-mono text-xs text-slate-600 dark:text-slate-300">
+                        <span class="break-all whitespace-normal">{{ $row->id }}</span>
+                        @if ($row->secondary_id)
+                            <span class="mt-1 block font-sans text-[11px] text-slate-400">{{ $row->secondary_id }}</span>
+                        @endif
+                    </td>
+                @endif
                 <td data-title data-label="Account / name">
-                    <x-tables.user-cell :name="$row->name" :sub="$row->email ?: 'No email address'" :avatar="$row->avatar" />
+                    <x-tables.user-cell :name="$row->name" :sub="$residentOnly ? ($row->email ?: 'No email address') : null"
+                        :record-id="$residentOnly ? null : $row->id" :avatar="$row->avatar" />
                 </td>
                 <td data-label="Role">
-                    <x-tables.badge variant="neutral">{{ $row->role }}</x-tables.badge>
+                    <x-tables.badge variant="neutral" :class="$residentOnly ? '' : 'rounded-full!'">{{ $row->role }}</x-tables.badge>
                 </td>
-                <td data-label="Contact" class="text-slate-600 dark:text-slate-300">
-                    {{ $row->phone ?: 'No phone number' }}
+                <td data-label="Contact" @if (!$residentOnly) data-stacked-full @endif
+                    @class(['text-slate-600 dark:text-slate-300', 'text-center' => !$residentOnly])>
+                    @if ($residentOnly)
+                        {{ $row->phone ?: 'No phone number' }}
+                    @else
+                        <div class="min-w-0 text-center">
+                            <p>{{ $row->phone ?: 'No phone number' }}</p>
+                            <p class="mx-auto mt-0.5 max-w-[36ch] overflow-x-auto text-xs text-slate-500 dark:text-slate-400">
+                                <span class="mx-auto table whitespace-nowrap">{{ $row->email ?: 'No email address' }}</span>
+                            </p>
+                        </div>
+                    @endif
                 </td>
-                <td data-label="Account status / identity status">
-                    @if ($row->account_status)
-                        <x-tables.badge :variant="$statusVariants[$row->account_status] ?? 'neutral'">
-                            {{ $statuses[$row->account_status] ?? ucfirst($row->account_status) }}
+                <td data-label="{{ $residentOnly ? 'Account status / identity status' : 'Account status' }}">
+                    @if ($residentOnly)
+                        <span class="text-xs text-slate-500 dark:text-slate-400">
+                            Identity: {{ ucfirst(str_replace('_', ' ', $row->identity_status)) }}
+                        </span>
+                    @else
+                        <x-tables.badge :variant="$statusVariants[$row->account_status] ?? 'neutral'" class="rounded-full! normal-case!">
+                            {{ $directoryRecords->get($row->view_key)['status_label'] }}
                         </x-tables.badge>
                     @endif
-                    <span class="{{ $row->account_status ? 'mt-1 block' : '' }} text-xs text-slate-500 dark:text-slate-400">
-                        Identity: {{ ucfirst(str_replace('_', ' ', $row->identity_status)) }}
-                    </span>
                 </td>
-                <td data-date data-label="Date created / registered">
+                <td data-date data-label="{{ $residentOnly ? 'Date created / registered' : 'Date created' }}" @class(['sm:whitespace-nowrap' => !$residentOnly])>
                     {{ $row->created_at?->timezone('Asia/Manila')->format('M j, Y') ?? '—' }}
                 </td>
                 <td data-side="full" data-label="Actions">
                     @if (!$residentOnly)
-                        <div class="flex items-center justify-center gap-1">
+                        <div class="flex items-center justify-center gap-1.5">
                             <x-tables.action label="View" icon="file-search" onclick="openDirectoryModal('{{ $row->view_key }}')" />
                             @if ($row->account)
                                 @include('admin.users.row-actions', ['account' => $row->account])

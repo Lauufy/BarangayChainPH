@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\SupabaseStorage;
 use App\Support\CacheVersion;
 use App\Support\Phone;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -41,6 +42,7 @@ class UserController extends Controller
 
     public function index(Request $request): View
     {
+        $filters = $this->directoryFilters($request);
         $view = $this->usersExport->tab($request);
         $status = $request->query('users_status');
         $status = is_string($status) && isset(self::STATUSES[$status]) ? $status : null;
@@ -147,7 +149,7 @@ class UserController extends Controller
         return view('admin.users.index', $viewData + [
             'fullPage' => true,
             'statsData' => $this->statsData(),
-            'tableData' => $this->tableData($request),
+            'tableData' => $this->tableData($request, $filters),
         ]);
     }
 
@@ -188,14 +190,22 @@ class UserController extends Controller
 
     public function sectionTable(Request $request): View
     {
-        return view('admin.users.partials.table', $this->tableData($request));
+        return view('admin.users.partials.table', $this->tableData($request, $this->directoryFilters($request)));
     }
 
-    private function tableData(Request $request): array
+    private function directoryFilters(Request $request): array
+    {
+        return $request->validate([
+            'users_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:0001-01-02'],
+        ]);
+    }
+
+    private function tableData(Request $request, array $filters): array
     {
         $view = $this->usersExport->tab($request);
         $status = $request->query('users_status');
         $status = is_string($status) && isset(self::STATUSES[$status]) ? $status : null;
+        $date = $filters['users_date'] ?? null;
         $perPage = $request->integer('per_page', 10);
         $perPage = in_array($perPage, [5, 10, 15, 25], true) ? $perPage : 10;
         $pageName = match ($view) {
@@ -204,7 +214,12 @@ class UserController extends Controller
             'administrators' => 'admin_page',
             default => 'all_page',
         };
-        $directoryParams = array_filter(['users_tab' => $view, 'users_status' => $status, 'per_page' => $perPage]);
+        $directoryParams = array_filter([
+            'users_tab' => $view,
+            'users_status' => $status,
+            'users_date' => $date,
+            'per_page' => $perPage,
+        ], fn ($value) => $value !== null);
         if ($request->boolean('full')) {
             $directoryParams['full'] = 1;
         }
@@ -222,9 +237,20 @@ class UserController extends Controller
                 fn ($query) => $query->whereRaw('1 = 0'));
 
         $directoryQuery = $accountRows->unionAll($residentRows);
-        $paginator = DB::query()->fromSub($directoryQuery, 'directory')
-            ->orderByDesc('created_at')->orderByDesc('source_id')
-            ->paginate($perPage, ['*'], $pageName)->appends($directoryParams);
+        $directory = DB::query()->fromSub($directoryQuery, 'directory');
+
+        if ($date !== null) {
+            $start = CarbonImmutable::parse($date, 'Asia/Manila')->startOfDay();
+            $timezone = config('app.timezone');
+            $directory->where('created_at', '>=', $start->setTimezone($timezone))
+                ->where('created_at', '<', $start->addDay()->setTimezone($timezone));
+        }
+
+        $paginator = $directory
+            ->orderByRaw('CASE WHEN created_at IS NULL THEN 1 ELSE 0 END')
+            ->orderByDesc('created_at')->orderByDesc('source_id')->orderBy('source_type')
+            ->paginate($perPage, ['*'], $pageName)
+            ->setPath(route('admin.users.index'))->appends($directoryParams);
 
         $pageRecords = $paginator->getCollection();
         $accountIds = $pageRecords->where('source_type', 'account')->pluck('source_id');
@@ -249,10 +275,10 @@ class UserController extends Controller
                     'name' => $resident->full_name ?: 'Resident',
                     'email' => $resident->contact_email,
                     'phone' => $resident->contact_phone,
-                    'role' => 'Citizen / Resident',
+                    'role' => 'Citizen',
                     'account_status' => null,
                     'identity_status' => $resident->identityStatus(),
-                    'avatar' => null,
+                    'avatar' => $this->avatars->url($resident->photo_path),
                     'created_at' => $resident->created_at,
                     'account' => null,
                     'resident' => $resident,
@@ -289,9 +315,21 @@ class UserController extends Controller
         $paginator->setCollection($rows);
 
         $directoryTabs = [
-            'all' => ['label' => 'All', 'count' => User::query()->count() + ($canViewResidents ? CitizenProfile::query()->whereNull('user_id')->count() : 0)],
-            'citizens' => ['label' => 'Citizen', 'count' => User::query()->where('role', 'citizen')->count() + ($canViewResidents ? CitizenProfile::query()->whereNull('user_id')->count() : 0)],
-            'employees' => ['label' => 'Employee', 'count' => User::query()->where('role', 'staff')->count()],
+            'all' => [
+                'label' => 'All',
+                'count' => User::query()->count() + ($canViewResidents ? CitizenProfile::query()->whereNull('user_id')->count() : 0),
+                'icon' => 'M3 7l9-5 9 5-9 5-9-5Zm0 5 9 5 9-5M3 17l9 5 9-5',
+            ],
+            'citizens' => [
+                'label' => 'Citizen',
+                'count' => User::query()->where('role', 'citizen')->count() + ($canViewResidents ? CitizenProfile::query()->whereNull('user_id')->count() : 0),
+                'icon' => 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z',
+            ],
+            'employees' => [
+                'label' => 'Employee',
+                'count' => User::query()->where('role', 'staff')->count(),
+                'icon' => 'M5 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2ZM9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18',
+            ],
         ];
 
         $detailFields = [
@@ -332,7 +370,7 @@ class UserController extends Controller
                 'email' => $user->email,
                 'role' => $user->role,
                 'status' => $user->status,
-                'status_label' => self::STATUSES[$user->status] ?? ucfirst($user->status),
+                'status_label' => self::STATUSES[$user->status] ?? (filled($user->status) ? ucfirst($user->status) : 'Status unavailable'),
                 'is_self' => $request->user()->is($user),
                 'is_staff' => $user->isStaff(),
                 'permission_count' => count($user->permissions ?? []),
@@ -363,8 +401,8 @@ class UserController extends Controller
                 'province' => $citizen?->province,
                 'zip_code' => $citizen?->zip_code,
                 'address' => $citizen?->full_address,
-                'created' => $user->created_at->format('M j, Y'),
-                'updated' => $user->updated_at->format('M j, Y g:i A'),
+                'created' => $user->created_at?->format('M j, Y') ?? '—',
+                'updated' => $user->updated_at?->format('M j, Y g:i A') ?? '—',
                 'update_url' => route('admin.users.update', $user),
             ]];
         });
@@ -373,9 +411,7 @@ class UserController extends Controller
             $account = $row->account;
             $resident = $row->resident;
             $accountData = $account ? ($userRecords->get($account->id) ?? []) : [];
-            $statusLabel = $account
-                ? (self::STATUSES[$account->status] ?? ucfirst($account->status))
-                : 'No online account';
+            $statusLabel = $accountData['status_label'] ?? 'No online account';
 
             return [$row->view_key => [
                 ...$accountData,
@@ -426,6 +462,7 @@ class UserController extends Controller
             'paginator' => $paginator,
             'rows' => $rows,
             'directoryTabs' => $directoryTabs,
+            'directoryParams' => $directoryParams,
             'activeTab' => in_array($view, ['citizens', 'employees'], true) ? $view : 'all',
             'detailFields' => $detailFields,
             'userRecords' => $userRecords,

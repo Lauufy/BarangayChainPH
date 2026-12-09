@@ -8,6 +8,9 @@
     'totalLabel' => 'All',
     'totalIcon' => 'M3 7l9-5 9 5-9 5-9-5Zm0 5 9 5 9-5M3 17l9 5 9-5',
     'filters' => [],
+    'queryAction' => null,
+    'queryParams' => [],
+    'queryFilters' => [],
     'search' => false,
     'searchPlaceholder' => 'Start searching...',
     'exportUrl' => null,
@@ -51,9 +54,11 @@
                         $isActive = (string) $activeTab === (string) $value;
                         $tab = is_array($tab) ? $tab : ['label' => $tab];
                     @endphp
-                    <a href="{{ $tabRoute
+                    <a href="{{ $queryAction
+                        ? url()->query($queryAction, [$tabParam => $value] + $queryParams)
+                        : ($tabRoute
                         ? route($tabRoute, array_merge(request()->except(array_merge([$pageParam, 'page', 'search'], $tabReset)), [$tabParam => $value]))
-                        : request()->fullUrlWithQuery(array_merge(array_fill_keys($tabReset, null), [$tabParam => $value, $pageParam => null, 'page' => null, 'search' => null])) }}"
+                        : request()->fullUrlWithQuery(array_merge(array_fill_keys($tabReset, null), [$tabParam => $value, $pageParam => null, 'page' => null, 'search' => null]))) }}"
                         @if ($isActive) aria-current="page" @endif
                         class="inline-flex items-center gap-2 rounded-md px-4 py-1.5 text-sm transition {{ $isActive ? 'bg-white font-semibold text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white' : 'font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white' }}">
                         @if (!empty($tab['icon']))
@@ -78,9 +83,33 @@
         @endif
     </div>
 
-    {{-- Right: search + filters + export + add --}}
+    @if ($queryAction)
+        <div class="ml-auto grid w-full gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:justify-end">
+            @if ($search)
+                <x-tables.search compact :placeholder="$searchPlaceholder" />
+            @endif
+
+            <form method="GET" action="{{ $queryAction }}" aria-label="Table filters" data-table-query
+                class="grid grid-cols-2 items-center gap-2 sm:flex">
+                @foreach (\Illuminate\Support\Arr::except($queryParams, array_keys($queryFilters)) as $name => $value)
+                    <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+                @endforeach
+
+                @foreach ($queryFilters as $name => $filter)
+                    <x-tables.filter :type="$filter['type'] ?? 'select'" :param="$name" :title="$filter['label']"
+                        :options="$filter['options'] ?? []" :selected="$queryParams[$name] ?? ''"
+                        :clear-url="($filter['type'] ?? null) === 'date' && isset($queryParams[$name])
+                            ? url()->query($queryAction, \Illuminate\Support\Arr::except($queryParams, $name)) : null" />
+                @endforeach
+
+                <noscript><button type="submit" class="text-sm underline">Apply filters</button></noscript>
+            </form>
+        </div>
+    @endif
+
+    @if ((!$queryAction && ($search || count($filters))) || isset($searchActions) || $exportUrl || $addLabel)
     <div class="flex flex-wrap items-center gap-2">
-        @if ($search)
+        @if ($search && !$queryAction)
             <x-tables.search :placeholder="$searchPlaceholder" />
         @endif
 
@@ -107,4 +136,5 @@
             @endif
         @endif
     </div>
+    @endif
 </div>

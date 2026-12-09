@@ -12,8 +12,30 @@
     'title' => null,
     'allLabel' => 'All',
     'reset' => [],
+    'type' => 'menu',
+    'clearUrl' => null,
 ])
 
+@if ($type === 'date')
+    <div {{ $attributes->class('flex w-full min-w-0 items-center gap-1 sm:w-36 lg:w-40') }}>
+        <input type="date" name="{{ $param }}" value="{{ $selected }}" min="0001-01-02" max="9999-12-31"
+            aria-label="{{ $title ?? $label }}" title="{{ $title ?? $label }}" data-table-query-date
+            class="table-query-field w-full min-w-0 px-2 text-xs sm:text-sm">
+        @if ($clearUrl)
+            <a href="{{ $clearUrl }}" aria-label="Clear date filter" title="Clear date filter"
+                class="grid size-7 shrink-0 place-items-center rounded-md text-(--blue-600) hover:bg-(--blue-50) focus-visible:outline-2 focus-visible:outline-(--blue-500) dark:text-(--blue-200) dark:hover:bg-(--blue-800)">
+                <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+            </a>
+        @endif
+    </div>
+@elseif ($type === 'select')
+    <select name="{{ $param }}" aria-label="{{ $title ?? $label }}" data-table-query-select
+        {{ $attributes->class('table-query-field min-w-0 w-full px-3 text-sm sm:w-auto') }}>
+        @foreach ($options as $value => $text)
+            <option value="{{ $value }}" @selected((string) $selected === (string) $value)>{{ $text }}</option>
+        @endforeach
+    </select>
+@else
 @php
     $selected = (string) $selected;
     $choices = ['' => $allLabel] + $options;
@@ -43,3 +65,4 @@
         @endforeach
     </div>
 </details>
+@endif

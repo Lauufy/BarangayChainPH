@@ -8,6 +8,7 @@
     'perPageModel' => null,
     'previousLabel' => 'Previous page',
     'nextLabel' => 'Next page',
+    'queryParams' => null,
 ])
 
 @php
@@ -21,9 +22,11 @@
         {{-- Left: Showing [n] items per page --}}
         <div>
             @if (count($perPageOptions))
-                <form method="GET" class="flex items-center gap-2" @if ($perPageModel) onsubmit="return false" @endif>
+                <form method="GET" class="flex items-center gap-2"
+                    @if ($perPageModel) onsubmit="return false"
+                    @elseif ($queryParams !== null) action="{{ $paginator->path() }}" data-table-query @endif>
                     @unless ($perPageModel)
-                        @foreach (request()->except(['per_page', 'page', 'search']) as $k => $v)
+                        @foreach ($queryParams === null ? request()->except(['per_page', 'page', 'search']) : \Illuminate\Support\Arr::except($queryParams, 'per_page') as $k => $v)
                             @if (is_scalar($v))
                                 <input type="hidden" name="{{ $k }}" value="{{ $v }}">
                             @endif
@@ -34,13 +37,16 @@
                         <select id="per-page-{{ $perPageModel ?? 'select' }}"
                             class="h-8 appearance-none rounded-lg border border-slate-200 bg-white pl-3 pr-7 text-sm font-medium text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500 dark:focus:ring-blue-500/30"
                             @if ($perPageModel) wire:model.live="{{ $perPageModel }}"
-                            @else name="per_page" onchange="this.form.submit()" @endif>
+                            @else name="per_page" @if ($queryParams === null) onchange="this.form.submit()" @else data-table-query-select @endif @endif>
                             @foreach ($perPageOptions as $n)
                                 <option value="{{ $n }}" @selected(!$perPageModel && (int) request('per_page', $paginator->perPage()) === $n)>{{ $n }}</option>
                             @endforeach
                         </select>
                         <span class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400">{!! $iChevron !!}</span>
                     </span>
+                    @if ($queryParams !== null)
+                        <noscript><button type="submit" class="underline">Apply</button></noscript>
+                    @endif
                 </form>
             @endif
         </div>

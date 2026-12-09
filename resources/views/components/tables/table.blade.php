@@ -8,6 +8,7 @@
     'empty' => false,
     'selectable' => false,
     'cards' => true,
+    'stacked' => false,
     'fixed' => false,
     'columnWidths' => [],
     'message' => 'No records found.',
@@ -144,9 +145,14 @@
 @endonce
 
 <div class="tbl-container">
-    <div class="tbl {{ $cards ? 'tbl-cards' : '' }} overflow-x-auto">
-        <table class="{{ $fixed ? 'tbl-fixed min-w-[72rem] table-fixed' : ($cards ? '' : 'min-w-max') }} w-full text-left text-xs sm:text-sm">
-            @if ($fixed)
+    <div @class(['tbl overflow-x-auto', 'tbl-stacked' => $stacked, 'tbl-cards' => $cards && !$stacked])>
+        <table @class([
+            'w-full text-left text-xs sm:text-sm',
+            'sm:min-w-[60rem] sm:table-fixed' => $stacked,
+            'tbl-fixed min-w-[72rem] table-fixed' => $fixed,
+            'min-w-max' => !$cards && !$stacked && !$fixed,
+        ])>
+            @if ($fixed || ($stacked && $columnWidths))
                 @php
                     $columnCount = count($heads) + ($selectable ? 1 : 0);
                 @endphp
@@ -204,7 +210,7 @@
             </tbody>
         </table>
     </div>
-    @if ($cards)
+    @if ($cards && !$stacked)
         <x-tables.record-dialog />
     @endif
 </div>
