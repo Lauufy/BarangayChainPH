@@ -30,7 +30,7 @@ class CitizenWorkbook
         'xl/workbook.xml' => <<<'XML'
             <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                 <bookViews><workbookView/></bookViews>
-                <sheets><sheet name="Citizen Accounts" sheetId="1" r:id="rId1"/></sheets>
+                <sheets><sheet name="Citizen and Roles" sheetId="1" r:id="rId1"/></sheets>
             </workbook>
             XML,
         'xl/_rels/workbook.xml.rels' => <<<'XML'
@@ -123,10 +123,11 @@ class CitizenWorkbook
         $sheet->writeRaw(<<<'XML'
             <sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews>
             <cols>
-                <col min="1" max="1" width="20" customWidth="1"/>
+                <col min="1" max="1" width="27" customWidth="1"/>
                 <col min="2" max="2" width="32" customWidth="1"/>
                 <col min="3" max="3" width="40" customWidth="1"/>
-                <col min="4" max="5" width="18" customWidth="1"/>
+                <col min="4" max="4" width="18" customWidth="1"/>
+                <col min="5" max="5" width="28" customWidth="1"/>
                 <col min="6" max="6" width="23" customWidth="1"/>
             </cols>
             XML);
@@ -136,7 +137,7 @@ class CitizenWorkbook
 
         foreach ($rows as $row) {
             if (++$rowNumber > 1_048_576) {
-                throw ValidationException::withMessages(['scope' => 'This export exceeds Excel’s row limit. Choose a creation date to download fewer accounts.']);
+                throw ValidationException::withMessages(['scope' => 'This export exceeds Excel’s row limit. Choose a creation date to download fewer records.']);
             }
 
             $this->writeRow($sheet, $row);

@@ -217,13 +217,14 @@ class ExportControllerTest extends TestCase
             ->assertSessionHasErrors('format');
     }
 
-    #[TestWith(['all', 4])]
-    #[TestWith(['date', 2])]
-    public function test_citizen_excel_contains_only_accounts_in_the_selected_scope(string $scope, int $expectedCount): void
+    #[TestWith(['all', ['=1+2 & Ñ', 'Same day', 'Prior day', 'Next day', 'Resident without an account', 'Resident the next day']])]
+    #[TestWith(['registered', ['=1+2 & Ñ', 'Same day', 'Prior day', 'Next day', 'Staff member', 'Export Admin']])]
+    #[TestWith(['date', ['=1+2 & Ñ', 'Same day', 'Staff member', 'Resident without an account']])]
+    public function test_directory_excel_contains_only_records_in_the_selected_scope(string $scope, array $expectedNames): void
     {
         config(['app.timezone' => 'UTC']);
         $this->travelTo('2026-12-09 19:03:02');
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'admin', 'name' => 'Export Admin', 'created_at' => '2026-12-09 16:00:00']);
         $citizen = User::factory()->create([
             'role' => 'citizen',
             'name' => '=1+2 & Ñ',
@@ -238,15 +239,20 @@ class ExportControllerTest extends TestCase
             'date_of_birth' => '1990-01-12',
             'barangay' => 'San Luis',
         ]);
-        CitizenProfile::query()->create([
+        $resident = CitizenProfile::query()->make([
             'full_name' => 'Resident without an account',
             'date_of_birth' => '1991-02-13',
             'barangay' => 'San Luis',
         ]);
+        $resident->forceFill(['created_at' => '2026-12-08 16:00:00'])->save();
+        $nextResident = CitizenProfile::query()->make(['full_name' => 'Resident the next day']);
+        $nextResident->forceFill(['created_at' => '2026-12-09 16:00:00'])->save();
+        $superseded = CitizenProfile::query()->make(['full_name' => 'Superseded resident']);
+        $superseded->forceFill(['created_at' => '2026-12-09 10:00:00', 'superseded_by_profile_id' => $resident->id])->save();
         User::factory()->create(['role' => 'citizen', 'status' => 'suspended', 'name' => 'Same day', 'created_at' => '2026-12-09 15:59:59']);
         User::factory()->create(['role' => 'citizen', 'name' => 'Prior day', 'created_at' => '2026-12-08 15:59:59']);
         User::factory()->create(['role' => 'citizen', 'name' => 'Next day', 'created_at' => '2026-12-09 16:00:00']);
-        User::factory()->create(['role' => 'staff', 'name' => 'Staff member', 'created_at' => '2026-12-09 10:00:00']);
+        User::factory()->create(['role' => 'staff', 'status' => 'inactive', 'name' => 'Staff member', 'created_at' => '2026-12-09 10:00:00']);
 
         $temporaryWorkbooks = File::glob(storage_path('app/private/citizen-workbook-*'));
         $response = $this->actingAs($admin)->getJson(route('admin.exports.show', [
@@ -279,16 +285,20 @@ class ExportControllerTest extends TestCase
                 fn ($row): array => array_map(fn ($cell): string => (string) $cell->is->t, iterator_to_array($row->c, false)),
                 $worksheet->xpath('//s:row')
             );
-            $this->assertSame(['Resident ID', 'Name', 'Email', 'Phone', 'Account Status', 'Date Created (PHT)'], array_shift($rows));
-            $this->assertCount($expectedCount, $rows);
+            $this->assertSame(['Resident / Employee ID', 'Name', 'Email', 'Phone', 'Account Status', 'Date Created (PHT)', 'Role'], array_shift($rows));
+            $this->assertEqualsCanonicalizing($expectedNames, array_column($rows, 1));
+            $byName = array_column($rows, null, 1);
             $this->assertSame(
-                ['CTZ-2026-01-TEST', '=1+2 & Ñ', 'citizen-export@example.test', '09171234567', 'Active', '2026-12-09'],
-                array_column($rows, null, 2)['citizen-export@example.test'] ?? null
+                ['CTZ-2026-01-TEST', '=1+2 & Ñ', 'citizen-export@example.test', '09171234567', 'Active', '2026-12-09', 'Citizen'],
+                $byName['=1+2 & Ñ'] ?? null
             );
-            $this->assertContains('Same day', array_column($rows, 1));
-            if ($scope === 'all') {
-                $this->assertContains('Prior day', array_column($rows, 1));
-                $this->assertContains('Next day', array_column($rows, 1));
+            $this->assertSame('Suspended', $byName['Same day'][4]);
+            if ($scope !== 'registered') {
+                $this->assertSame('No online account', $byName['Resident without an account'][4]);
+            }
+            if ($scope !== 'all') {
+                $this->assertSame('Inactive', $byName['Staff member'][4]);
+                $this->assertSame('Employee', $byName['Staff member'][6]);
             }
 
             $audit = AuditLog::query()->where('action', 'admin_users_citizen_xlsx_exported')->sole();
@@ -318,9 +328,9 @@ class ExportControllerTest extends TestCase
         $this->assertSame(['scope' => 'date', 'date' => '2026-12-09'], $audit->new_values['filters']);
     }
 
-    #[TestWith([['format' => 'pdf', 'scope' => 'date'], 'date', 'Choose the account creation date.'])]
-    #[TestWith([['format' => 'xlsx', 'scope' => 'date', 'date' => '2026-02-30'], 'date', 'Enter a valid account creation date.'])]
-    #[TestWith([['format' => 'pdf', 'scope' => 'unknown'], 'scope', 'Choose all citizen accounts or accounts created on a date.'])]
+    #[TestWith([['format' => 'pdf', 'scope' => 'date'], 'date', 'Choose a creation date.'])]
+    #[TestWith([['format' => 'xlsx', 'scope' => 'date', 'date' => '2026-02-30'], 'date', 'Enter a valid creation date.'])]
+    #[TestWith([['format' => 'pdf', 'scope' => 'unknown'], 'scope', 'Choose All Citizens, All Registered Accounts, or Selected Date.'])]
     #[TestWith([['format' => 'csv', 'scope' => 'all'], 'format', null])]
     public function test_citizen_export_validates_the_selection(array $selection, string $field, ?string $message): void
     {
@@ -352,8 +362,10 @@ class ExportControllerTest extends TestCase
             ->assertOk()
             ->assertSee('data-modal-open="citizenExportModal"', false)
             ->assertSee('Excel (.xlsx)')
-            ->assertSee('All citizen accounts')
-            ->assertSee('Accounts created on a date')
+            ->assertSee('All Citizens')
+            ->assertSee('All Registered Accounts')
+            ->assertSee('Selected Date')
+            ->assertSee('value="date" selected', false)
             ->assertSee('value="2026-12-09"', false);
     }
 

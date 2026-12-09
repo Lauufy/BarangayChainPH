@@ -63,14 +63,14 @@ class ExportService
                 ->withHeaders(self::DOWNLOAD_HEADERS);
         }
 
-        $query = $export->query($request);
+        $citizenExport = $export instanceof CitizensExport;
 
         $filename = $this->filename($export->filename(), $format);
 
         if ($format === 'xlsx') {
             $path = app(CitizenWorkbook::class)->write(
                 $export->headings(),
-                $query->reorder()->lazyByIdDesc(250)->map(fn ($model): array => $export->row($model))
+                $citizenExport ? $export->rows($request) : $export->query($request)->reorder()->lazyByIdDesc(250)->map($export->row(...))
             );
 
             try {
@@ -101,6 +101,7 @@ class ExportService
         }
 
         if ($format === 'csv') {
+            $query = $export->query($request);
             $this->logExport($actor, $module, $format, $filters, $auditAction);
 
             return $this->csvResponse($filename, function ($stream) use ($query, $export): void {
@@ -121,25 +122,26 @@ class ExportService
             });
         }
 
-        $citizenExport = $export instanceof CitizensExport;
-        $rows = $query->limit(self::PDF_MAX_ROWS + 1)->get();
+        $rows = $citizenExport
+            ? $export->rows($request)->take(self::PDF_MAX_ROWS + 1)->collect()
+            : $export->query($request)->limit(self::PDF_MAX_ROWS + 1)->get();
         if ($rows->count() > self::PDF_MAX_ROWS) {
             if ($citizenExport) {
-                throw ValidationException::withMessages(['format' => 'This PDF would contain more than 5,000 accounts. Choose Excel or select a creation date.']);
+                throw ValidationException::withMessages(['format' => 'This PDF would contain more than 5,000 records. Choose Excel or select a creation date.']);
             }
 
             abort(422, 'Too many rows for a PDF export. Use CSV or narrow the filters.');
         }
 
         $pdf = Pdf::loadView('exports.admin-table-pdf', [
-            'title' => Str::headline($module),
+            'title' => $citizenExport ? 'Citizen & Roles' : Str::headline($module),
             'headings' => $export->headings(),
-            'rows' => $rows->map(fn ($model): array => $export->row($model)),
+            'rows' => $citizenExport ? $rows : $rows->map($export->row(...)),
             'generatedAt' => now('Asia/Manila'),
             'generatedBy' => $actor->name,
             'filters' => $export instanceof AuditLogsExport ? $export->filters($request) : [],
-            'selection' => $citizenExport ? (isset($filters['date']) ? 'Accounts created on '.$filters['date'].' (PHT)' : 'All citizen accounts') : null,
-            'emptyMessage' => $citizenExport ? 'No citizen accounts match this selection.' : null,
+            'selection' => $citizenExport ? $export->selection($filters) : null,
+            'emptyMessage' => $citizenExport ? 'No records match this selection.' : null,
         ]);
 
         if ($citizenExport) {

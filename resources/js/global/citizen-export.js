@@ -82,7 +82,7 @@ function initializeCitizenExport() {
 
         try {
             const confirmed = await window.tConfirmation({
-                title: 'Export citizen accounts?',
+                title: 'Export directory records?',
                 text: 'This file contains personal information. Share it only with authorized people.',
                 confirmLabel: 'Download',
             });

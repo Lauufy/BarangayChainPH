@@ -45,11 +45,11 @@ class ExportController extends Controller
             ...($citizenExport ? $export->filterRules() : []),
         ], [
             'format.required' => 'Choose a file format.',
-            'scope.required' => 'Choose which citizen accounts to include.',
-            'scope.in' => 'Choose all citizen accounts or accounts created on a date.',
-            'date.required_if' => 'Choose the account creation date.',
-            'date.date_format' => 'Enter a valid account creation date.',
-            'date.after_or_equal' => 'Enter a valid account creation date.',
+            'scope.required' => 'Choose which directory records to include.',
+            'scope.in' => 'Choose All Citizens, All Registered Accounts, or Selected Date.',
+            'date.required_if' => 'Choose a creation date.',
+            'date.date_format' => 'Enter a valid creation date.',
+            'date.after_or_equal' => 'Enter a valid creation date.',
         ]);
         $format = $validated['format'] ?? 'csv';
         $filters = Arr::only($citizenExport ? $validated : $request->query(), $definition['filters'] ?? []);
