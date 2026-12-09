@@ -34,8 +34,8 @@
             {{-- Row 2: Birth & Demographics (2 cols each on desktop) --}}
             <div class="lg:col-span-2">
                 <x-form.input light name="date_of_birth" label="Date of birth" type="date" required :value="old('date_of_birth', $formDetails['date_of_birth'] ?? null)"
-                    min="1900-01-01" max="{{ now()->subYears(18)->format('Y-m-d') }}" autocomplete="bday"
-                    error-message="Select your date of birth. You must be at least 18 years old." />
+                    min="1900-01-01" max="2010-12-31" autocomplete="bday"
+                    error-message="Select a date of birth on or before December 31, 2010." />
             </div>
 
             <div class="lg:col-span-2">

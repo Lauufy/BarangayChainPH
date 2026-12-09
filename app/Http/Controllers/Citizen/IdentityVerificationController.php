@@ -130,7 +130,7 @@ class IdentityVerificationController extends Controller
                 'max:255',
                 Rule::unique('users', 'email')->ignore($user->id),
             ],
-            'date_of_birth' => 'required|date|before:today|after:1900-01-01',
+            'date_of_birth' => ['required', 'date', 'before:today', 'after:1900-01-01', 'before_or_equal:2010-12-31'],
             'gender' => ['required', Rule::in(array_keys(CitizenProfile::GENDER_OPTIONS))],
             'civil_status' => 'required|in:Single,Married,Widowed,Separated,Divorced',
             'nationality' => 'required|string|max:100',

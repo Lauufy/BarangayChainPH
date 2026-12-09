@@ -64,7 +64,7 @@
                     create their own sign-in accounts through public registration.</p>
                 <div class="mt-3 grid gap-4 sm:grid-cols-2" data-address-group>
                     <x-form.input light :use-old="$createFailed" name="date_of_birth" label="Date of birth" type="date"
-                        required max="{{ now()->toDateString() }}" />
+                        required max="2010-12-31" />
                     <x-form.input light :use-old="$createFailed" name="gender" label="Gender" type="select"
                         :options="\App\Models\CitizenProfile::GENDER_OPTIONS" required />
                     <x-form.input light :use-old="$createFailed" name="civil_status" label="Civil status" type="select"

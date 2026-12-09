@@ -87,7 +87,7 @@ class ResidentController extends Controller
         $requiredForModule = $fromUserModule ? 'required' : 'nullable';
         $data = $request->validate([
             'full_name' => ['required', 'string', 'max:255'],
-            'date_of_birth' => ['required', 'date', 'before:today', 'after:1900-01-01'],
+            'date_of_birth' => ['required', 'date', 'before:today', 'after:1900-01-01', 'before_or_equal:2010-12-31'],
             'barangay' => ['required', 'string', 'max:120'],
             'contact_phone' => ['nullable', 'string', 'max:30'],
             'contact_email' => ['nullable', 'email', 'max:254'],
@@ -357,7 +357,7 @@ class ResidentController extends Controller
         $request->merge(['edit_resident_id' => $resident->id]);
         $data = $request->validateWithBag('editResident', [
             'full_name' => ['sometimes', 'required', 'string', 'max:255'],
-            'date_of_birth' => ['sometimes', 'required', 'date', 'before:today', 'after:1900-01-01'],
+            'date_of_birth' => ['sometimes', 'required', 'date', 'before:today', 'after:1900-01-01', 'before_or_equal:2010-12-31'],
             'barangay' => ['sometimes', 'required', 'string', 'max:120'],
             'gender' => ['sometimes', 'required', Rule::in(array_keys(CitizenProfile::GENDER_OPTIONS))],
             'civil_status' => ['sometimes', 'required', 'in:Single,Married,Widowed,Separated,Divorced'],

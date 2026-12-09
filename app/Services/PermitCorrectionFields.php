@@ -44,7 +44,7 @@ class PermitCorrectionFields
             if (array_key_exists($key, $application->details ?? [])) {
                 $fields[$key] = [
                     'label' => $label, 'value' => $application->details[$key], 'type' => $key === 'birthdate' ? 'date' : 'text',
-                    'rules' => $key === 'birthdate' ? ['date_format:Y-m-d', 'before_or_equal:today'] : ['string', 'max:255'],
+                    'rules' => $key === 'birthdate' ? ['date_format:Y-m-d', 'before_or_equal:today', 'before_or_equal:2010-12-31'] : ['string', 'max:255'],
                 ];
             }
         }

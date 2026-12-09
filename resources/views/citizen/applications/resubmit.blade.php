@@ -228,6 +228,7 @@
                                     @else
                                         <input id="input-{{ $key }}" name="corrections[{{ $key }}]" class="{{ $control }}"
                                             type="{{ $type === 'select' ? 'text' : $type }}" value="{{ $value }}"
+                                            @if ($key === 'birthdate') max="2010-12-31" @endif
                                             step="{{ $field['step'] ?? '1' }}" @required($required)
                                             aria-describedby="note-{{ $key }}">
                                     @endif

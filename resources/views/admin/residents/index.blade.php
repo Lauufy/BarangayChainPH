@@ -15,7 +15,7 @@
                         <input type="hidden" name="walk_in_return" value="1">
                     @endif
                     <x-form.input light name="full_name" label="Full name" required autocomplete="name" />
-                    <x-form.input light name="date_of_birth" label="Date of birth" type="date" required />
+                    <x-form.input light name="date_of_birth" label="Date of birth" type="date" required max="2010-12-31" />
                     <x-form.input light name="province" label="Province" required type="select" data-address="province"
                         :value="config('app.resident_address_defaults.province')" />
                     <x-form.input light name="city_municipality" label="City / Municipality" required type="select" data-address="city"
