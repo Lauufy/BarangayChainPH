@@ -4,11 +4,7 @@
 
 @section('content')
     <div class="admin-module space-y-5">
-        <x-admin.page-header title="Citizen & Roles" text="Register and find residents, including people without online accounts.">
-            @if (auth()->user()->hasPermission('identity.review'))
-                @include('admin.residents.links.button')
-            @endif
-        </x-admin.page-header>
+        <x-admin.page-header title="Citizen & Roles" text="Register and find residents, including people without online accounts." />
 
         @if (auth()->user()->hasPermission('residents.add') && ($walkIn || !auth()->user()->hasPermission('users.view')))
             <section class="rounded-xl border border-(--gray-200) bg-(--white) p-5 shadow-sm dark:border-white/10 dark:bg-(--blue-850)">
@@ -45,5 +41,15 @@
             @include('admin.users.partials.directory-table', ['residentOnly' => true])
             <div class="p-4">{{ $residents->links() }}</div>
         </section>
+        @if (isset($temporaryPassword))
+            @include('admin.users.partials.sign-in-receipt')
+        @elseif (!$editResident && $photoResident?->canVerifyInPerson())
+            @include('admin.residents.partials.take-photo', ['resident' => $photoResident, 'open' => true, 'returnPage' => 'registry', 'photoTitle' => $photoResident->identityStatus() === 'verified' ? 'Retake Resident Photo' : 'Take Resident Photo'])
+        @elseif (!$editResident && $viewResident)
+            @include('admin.residents.partials.directory-details', ['resident' => $viewResident])
+        @endif
+        @if (auth()->user()->hasPermission('residents.update'))
+            @include('admin.residents.partials.edit-details', ['resident' => $editResident])
+        @endif
     </div>
 @endsection

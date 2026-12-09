@@ -17,6 +17,35 @@ class UserControllerTest extends TestCase
 
     private const BLOCKED_DELETE_MESSAGE = 'This user has issued permits and cannot be deleted. Issued permits must be preserved for QR verification and blockchain records.';
 
+    public function test_total_citizens_counts_all_citizen_accounts_and_current_accountless_residents_once(): void
+    {
+        config(['app.timezone' => 'UTC']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        User::factory()->create(['role' => 'staff']);
+        $active = User::factory()->create(['role' => 'citizen', 'status' => 'active', 'created_at' => '2026-12-02 16:05:00']);
+        User::factory()->create(['role' => 'citizen', 'status' => 'inactive', 'created_at' => '2026-12-01 08:00:00']);
+        User::factory()->create(['role' => 'citizen', 'status' => 'suspended', 'created_at' => '2026-12-01 09:00:00']);
+        $active->citizenProfile()->create(['full_name' => 'Linked resident']);
+        $verified = CitizenProfile::create(['full_name' => 'Verified without credentials']);
+        $verified->identityVerifications()->create(['status' => 'verified', 'verification_method' => 'in_person']);
+        $archived = CitizenProfile::create(['full_name' => 'Superseded profile']);
+        $archived->forceFill(['superseded_by_profile_id' => $verified->id])->save();
+
+        $this->actingAs($admin)->get(route('admin.users.sections.stats'))
+            ->assertOk()->assertSeeInOrder(['Total Citizen', 'Last created Dec 03, 2026', 'Registered Accounts', 'Employee'])
+            ->assertViewHas('counts', fn (array $counts) => $counts['total'] === 5 && $counts['citizen'] === 4);
+
+        CitizenProfile::create(['full_name' => 'Resident without an account']);
+
+        $this->get(route('admin.users.index', ['full' => 1, 'users_status' => 'active']))
+            ->assertOk()->assertSee('Total Citizen')
+            ->assertViewHas('statsData', fn (array $stats) => $stats['counts']['citizen'] === 5);
+
+        $viewer = User::factory()->create(['role' => 'staff', 'permissions' => ['users.view']]);
+        $this->actingAs($viewer)->get(route('admin.users.sections.stats'))
+            ->assertOk()->assertViewHas('counts', fn (array $counts) => $counts['citizen'] === 3);
+    }
+
     public function test_user_with_issued_permits_cannot_be_deleted(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
@@ -266,7 +295,7 @@ class UserControllerTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.users.index', ['full' => 1, 'per_page' => 5]))
             ->assertOk()
-            ->assertSee('Total Accounts')
+            ->assertSee('Registered Accounts')
             ->assertSee('Account')
             ->assertSee('full=1')
             ->assertSee('all_page=2')

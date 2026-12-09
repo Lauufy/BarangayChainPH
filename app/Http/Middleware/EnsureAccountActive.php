@@ -14,13 +14,15 @@ class EnsureAccountActive
     {
         $user = $request->user();
 
-        if ($user && $user->status !== 'active') {
+        if ($user && ($user->status !== 'active' || $user->resident_password_setup_required)) {
             Auth::guard('web')->logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
             return redirect()->route('login')->withErrors([
-                'identifier' => 'This account is '.$user->status.'. Please contact the barangay office.',
+                'identifier' => $user->status !== 'active'
+                    ? 'This account is '.$user->status.'. Please contact the barangay office.'
+                    : 'Set a new password before accessing your resident account.',
             ]);
         }
 

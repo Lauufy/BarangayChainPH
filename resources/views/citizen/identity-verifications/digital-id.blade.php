@@ -71,8 +71,8 @@
 
             <div class="border-(--blue-900)/20 grid grid-cols-2 gap-3 border-t pt-2.5">
                 <div class="min-w-0">
-                    <p class="text-(--blue-900)/70 text-[10px] uppercase tracking-widest">ID type</p>
-                    <p class="wrap-break-word text-xs font-semibold">{{ $verification->document_type }}</p>
+                    <p class="text-(--blue-900)/70 text-[10px] uppercase tracking-widest">{{ $verification->isInPerson() ? 'Resident ID' : 'ID type' }}</p>
+                    <p class="wrap-break-word text-xs font-semibold">{{ $verification->isInPerson() ? $user->citizenProfile?->resident_number : $verification->document_type }}</p>
                 </div>
                 <div class="text-right">
                     <p class="text-(--blue-900)/70 text-[10px] uppercase tracking-widest">Verified on</p>

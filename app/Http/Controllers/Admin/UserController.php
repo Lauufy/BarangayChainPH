@@ -6,6 +6,7 @@ use App\Exports\UsersExport;
 use App\Http\Controllers\Controller;
 use App\Models\CitizenProfile;
 use App\Models\EmployeeProfile;
+use App\Models\IdentityVerification;
 use App\Models\ServiceRequest;
 use App\Models\User;
 use App\Services\SupabaseStorage;
@@ -96,6 +97,11 @@ class UserController extends Controller
         $statuses = self::STATUSES;
         $statusVariants = self::STATUS_VARIANTS;
         $employmentTypes = self::EMPLOYMENT_TYPES;
+        $photoResidentId = $request->integer('take_photo') ?: $request->session()->get('resident_photo_id');
+        $photoResident = $photoResidentId && $request->user()->hasPermission('residents.verify-in-person')
+            ? CitizenProfile::query()->activeInRegistry()->with('latestIdentityVerification.reviewer')->find($photoResidentId)
+            : null;
+        $editResident = CitizenProfile::focusedDirectoryRecord($request, 'edit_resident', 'residents.update');
         $detailFields = [
             'status_label' => ['Account Status', null],
             'resident_number' => ['Resident ID', 'citizen'],
@@ -142,15 +148,17 @@ class UserController extends Controller
             'statusVariants',
             'employmentTypes',
             'detailFields',
+            'photoResident',
+            'editResident',
         );
 
-        if (! $request->boolean('full')) {
+        if (! $request->boolean('full') && ! $reopenId && ! $statusReopenId) {
             return view('admin.users.index', $viewData + ['fullPage' => false]);
         }
 
         return view('admin.users.index', $viewData + [
             'fullPage' => true,
-            'statsData' => $this->statsData(),
+            'statsData' => $this->statsData($request->user()),
             'tableData' => $this->tableData($request, $filters),
         ]);
     }
@@ -160,14 +168,14 @@ class UserController extends Controller
         return response()->json(['employeeId' => $this->nextEmployeeId()]);
     }
 
-    public function sectionStats(): View
+    public function sectionStats(Request $request): View
     {
-        return view('admin.users.partials.stats', $this->statsData());
+        return view('admin.users.partials.stats', $this->statsData($request->user()));
     }
 
-    private function statsData(): array
+    private function statsData(User $viewer): array
     {
-        return CacheVersion::remember('admin.users', 'admin.users.stats', 60, function (): array {
+        $stats = CacheVersion::remember('admin.users', 'admin.users.stats', 60, function (): array {
             $roleStats = User::query()
                 ->selectRaw('role, count(*) as total, max(created_at) as last_created')
                 ->groupBy('role')
@@ -183,11 +191,26 @@ class UserController extends Controller
                 ],
                 'latest' => [
                     'total' => $roleStats->max('last_created'),
+                    'citizen' => $roleStats['citizen']->last_created ?? null,
                     'staff' => $roleStats['staff']->last_created ?? null,
                     'admin' => $roleStats['admin']->last_created ?? null,
                 ],
             ];
         });
+
+        $stats['counts']['citizen'] += $this->accountlessResidentCount($viewer);
+        if ($latestCitizen = $stats['latest']['citizen'] ?? null) {
+            $stats['latest']['citizen'] = CarbonImmutable::parse($latestCitizen, config('app.timezone'))->setTimezone('Asia/Manila');
+        }
+
+        return $stats;
+    }
+
+    private function accountlessResidentCount(User $viewer): int
+    {
+        return $viewer->hasPermission('residents.view')
+            ? CitizenProfile::query()->activeInRegistry()->whereNull('user_id')->count()
+            : 0;
     }
 
     public function sectionTable(Request $request): View
@@ -290,6 +313,7 @@ class UserController extends Controller
             $account = $accounts->get($record->source_id);
             $resident = $account->citizenProfile;
             $employee = $account->employeeProfile;
+            $issued = $account->hasBarangayCredentials();
 
             return (object) [
                 'kind' => 'account',
@@ -299,8 +323,8 @@ class UserController extends Controller
                     ?? ($account->role === 'citizen' ? 'Not registered' : 'Not assigned'),
                 'secondary_id' => null,
                 'name' => $resident?->full_name ?: $account->name,
-                'email' => $account->email,
-                'phone' => $account->phone ?: $resident?->contact_phone,
+                'email' => $issued ? $resident?->contact_email : $account->email,
+                'phone' => $issued ? $resident?->contact_phone : ($account->phone ?: $resident?->contact_phone),
                 'role' => match ($account->role) {
                     'staff' => 'Employee',
                     'admin' => 'Admin',
@@ -316,15 +340,16 @@ class UserController extends Controller
         });
         $paginator->setCollection($rows);
 
+        $accountlessCount = $this->accountlessResidentCount($request->user());
         $directoryTabs = [
             'all' => [
                 'label' => 'All',
-                'count' => User::query()->count() + ($canViewResidents ? CitizenProfile::query()->activeInRegistry()->whereNull('user_id')->count() : 0),
+                'count' => User::query()->count() + $accountlessCount,
                 'icon' => 'M3 7l9-5 9 5-9 5-9-5Zm0 5 9 5 9-5M3 17l9 5 9-5',
             ],
             'citizens' => [
                 'label' => 'Citizen',
-                'count' => User::query()->where('role', 'citizen')->count() + ($canViewResidents ? CitizenProfile::query()->activeInRegistry()->whereNull('user_id')->count() : 0),
+                'count' => User::query()->where('role', 'citizen')->count() + $accountlessCount,
                 'icon' => 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z',
             ],
             'employees' => [
@@ -365,11 +390,14 @@ class UserController extends Controller
         $userRecords = $accounts->mapWithKeys(function (User $user) use ($request): array {
             $employee = $user->employeeProfile;
             $citizen = $user->citizenProfile;
+            $issued = $user->hasBarangayCredentials();
 
             return [$user->id => [
                 'id' => $user->id,
                 'name' => $user->name,
-                'email' => $user->email,
+                'email' => $issued ? $citizen?->contact_email : $user->email,
+                'is_barangay_issued' => $issued,
+                'resident_number' => $citizen?->resident_number,
                 'role' => $user->role,
                 'status' => $user->status,
                 'status_label' => self::STATUSES[$user->status] ?? (filled($user->status) ? ucfirst($user->status) : 'Status unavailable'),
@@ -380,7 +408,7 @@ class UserController extends Controller
                 'permissions_url' => route('admin.users.permissions.update', $user),
                 'status_url' => route('admin.users.status', $user),
                 'avatar_url' => $user->avatar_url,
-                'phone' => $user->phone,
+                'phone' => $issued ? $citizen?->contact_phone : $user->phone,
                 'employee_id' => $employee?->employee_id,
                 'employment_type' => $employee?->employment_type,
                 'employment_type_label' => self::EMPLOYMENT_TYPES[$employee?->employment_type] ?? null,
@@ -413,7 +441,10 @@ class UserController extends Controller
             $account = $row->account;
             $resident = $row->resident;
             $accountData = $account ? ($userRecords->get($account->id) ?? []) : [];
-            $statusLabel = $accountData['status_label'] ?? 'No online account';
+            $needsSignInDetails = ! $account && $row->identity_status === IdentityVerification::VERIFIED;
+            $statusLabel = $accountData['status_label'] ?? ($needsSignInDetails ? 'Sign-in details not issued' : 'No online account');
+            $canIssue = $needsSignInDetails && $request->user()->hasPermission('residents.issue-sign-in')
+                && $resident?->canIssueSignInDetails();
 
             return [$row->view_key => [
                 ...$accountData,
@@ -433,7 +464,7 @@ class UserController extends Controller
                 'identity_status_label' => ucfirst(str_replace('_', ' ', $row->identity_status)),
                 'registered_label' => $resident?->created_at?->timezone('Asia/Manila')->format('M j, Y g:i A') ?? '—',
                 'account_link_label' => $resident
-                    ? ($resident->user_id ? 'Linked' : 'Not linked')
+                    ? ($resident->user_id ? 'Linked' : ($needsSignInDetails ? $statusLabel : 'Not linked'))
                     : ($account ? 'No resident profile linked' : 'Not linked'),
                 'contact_phone' => $resident?->contact_phone ?: $row->phone ?: '—',
                 'contact_email' => $resident?->contact_email ?: $row->email ?: '—',
@@ -454,8 +485,13 @@ class UserController extends Controller
                 'phone' => $account?->phone ?: '—',
                 'created' => ($account?->created_at ?? $resident?->created_at)?->timezone('Asia/Manila')->format('M j, Y g:i A') ?? '—',
                 'updated' => ($account?->updated_at ?? $resident?->updated_at)?->timezone('Asia/Manila')->format('M j, Y g:i A') ?? '—',
-                'profile_url' => $resident && $request->user()->hasPermission('residents.view')
-                    ? route('admin.residents.show', $resident)
+                'issue_sign_in_url' => $canIssue
+                    ? route('admin.residents.issue-sign-in', $resident)
+                    : null,
+                'issue_sign_in_version' => $canIssue ? $resident->inPersonVerificationVersion() : null,
+                'resident_photo_url' => $row->identity_status !== IdentityVerification::VERIFIED
+                    && $resident?->canVerifyInPerson() && $request->user()->hasPermission('residents.verify-in-person')
+                    ? $resident->directoryUrl($request->user(), ['take_photo' => $resident->id])
                     : null,
             ]];
         });
@@ -568,12 +604,17 @@ class UserController extends Controller
             }
         }
 
-        $request->merge(['phone' => Phone::normalize($request->input('phone')) ?? $request->input('phone')]);
+        $issued = $user->hasBarangayCredentials();
+        $citizenProfile = $user->isCitizen() ? $user->citizenProfile : null;
+        $request->merge(['edit_user_id' => $user->id]);
+        if (! $issued) {
+            $request->merge(['phone' => Phone::normalize($request->input('phone')) ?? $request->input('phone')]);
+        }
 
         // Named error bag so the Edit popup (not the Create popup) reopens on errors.
         $validated = $request->validateWithBag('updateUser', [
             'name' => ['required', 'string', 'max:255'],
-            'email' => [
+            'email' => $issued ? ['nullable', 'email', 'max:254'] : [
                 'required',
                 'string',
                 'email',
@@ -584,13 +625,14 @@ class UserController extends Controller
             'employment_type' => ['required_if:role,staff,admin', 'nullable', Rule::in(array_keys(self::EMPLOYMENT_TYPES))],
             'department' => ['required_if:role,staff,admin', 'nullable', 'string', 'max:255'],
             'position' => ['required_if:role,staff,admin', 'nullable', 'string', 'max:255'],
-            'phone' => ['nullable', 'regex:/^\+639\d{9}$/', Rule::unique('users', 'phone')->ignore($user->id)],
+            'phone' => $issued ? ['nullable', 'string', 'max:30']
+                : ['nullable', 'regex:/^\+639\d{9}$/', Rule::unique('users', 'phone')->ignore($user->id)],
             'office' => ['nullable', 'string', 'max:255'],
             'date_hired' => ['nullable', 'date', 'before_or_equal:today'],
             'avatar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'remove_avatar' => ['nullable', 'boolean'],
             // Leave blank to keep the current password.
-            'password' => [
+            'password' => $issued ? ['prohibited'] : [
                 'nullable',
                 'string',
                 'confirmed',
@@ -602,15 +644,16 @@ class UserController extends Controller
         $validated = $this->otherValues($validated, $request);
 
         // Citizen details (saved to citizen_profiles)
-        $citizen = ($user->role !== 'citizen' || ! $user->citizenProfile) ? [] : $request->validateWithBag('updateUser', [
-            'civil_status' => ['required', Rule::in(['Single', 'Married', 'Widowed', 'Separated', 'Divorced'])],
+        $requiredProfileField = fn (string $field): string => ! $issued || filled($citizenProfile?->$field) ? 'required' : 'nullable';
+        $citizen = ! $citizenProfile ? [] : $request->validateWithBag('updateUser', [
+            'civil_status' => [$requiredProfileField('civil_status'), Rule::in(['Single', 'Married', 'Widowed', 'Separated', 'Divorced'])],
             'religion' => ['nullable', 'max:100'],
             'occupation' => ['nullable', 'max:255'],
             'house_number' => ['nullable', 'max:50'],
-            'barangay' => ['required', 'max:255'],
-            'city_municipality' => ['required', 'max:255'],
-            'province' => ['required', 'max:255'],
-            'zip_code' => ['required', 'max:10'],
+            'barangay' => [$requiredProfileField('barangay'), 'max:255'],
+            'city_municipality' => [$requiredProfileField('city_municipality'), 'max:255'],
+            'province' => [$requiredProfileField('province'), 'max:255'],
+            'zip_code' => [$requiredProfileField('zip_code'), 'max:10'],
         ], ['phone.regex' => 'Enter a valid phone number.']);
 
         $roleChanged = $validated['role'] !== $user->role;
@@ -647,16 +690,18 @@ class UserController extends Controller
         $removeAvatar = $isEmployee && ! $newAvatar && $request->boolean('remove_avatar');
 
         try {
-            DB::transaction(function () use ($validated, $citizen, $user, $roleChanged, $isEmployee, $newAvatar, $removeAvatar) {
+            DB::transaction(function () use ($validated, $citizen, $citizenProfile, $user, $issued, $roleChanged, $isEmployee, $newAvatar, $removeAvatar) {
                 $attributes = [
                     'name' => $validated['name'],
-                    'email' => $validated['email'],
-                    'phone' => $validated['phone'] ?? null,
                     'role' => $validated['role'],
                 ];
 
-                if (($validated['phone'] ?? null) !== $user->phone) {
-                    $attributes['phone_verified_at'] = null;
+                if (! $issued) {
+                    $attributes['email'] = $validated['email'];
+                    $attributes['phone'] = $validated['phone'] ?? null;
+                    if ($attributes['phone'] !== $user->phone) {
+                        $attributes['phone_verified_at'] = null;
+                    }
                 }
 
                 if (! empty($validated['password'])) {
@@ -692,10 +737,25 @@ class UserController extends Controller
                     $user->employeeProfile()->updateOrCreate(['user_id' => $user->id], $profile);
                 }
 
-                if ($citizen) {
-                    $profile = $user->citizenProfile()->whereKey($user->citizenProfile?->id)->lockForUpdate()->first();
+                if ($citizenProfile) {
+                    $profile = $user->citizenProfile()->whereKey($citizenProfile->id)->lockForUpdate()->first();
                     if (! $profile) {
                         throw new \RuntimeException('Resident profile changed during the account update.');
+                    }
+
+                    if ($issued) {
+                        foreach (['email', 'phone'] as $contact) {
+                            if (array_key_exists($contact, $validated)) {
+                                $citizen['contact_'.$contact] = $validated[$contact];
+                            }
+                        }
+                        $profile->fill($citizen + ['full_name' => $validated['name']]);
+                        if ($profile->isDirty(['house_number', 'barangay', 'city_municipality', 'province', 'zip_code'])) {
+                            $profile->address = $profile->full_address;
+                        }
+                        $profile->save();
+
+                        return;
                     }
 
                     // Same address format as the citizen's own profile page
@@ -728,6 +788,7 @@ class UserController extends Controller
     public function updateStatus(Request $request, User $user): RedirectResponse
     {
         abort_if($request->user()->isStaff() && $user->isAdmin(), 403);
+        $request->merge(['status_user_id' => $user->id]);
 
         $validated = $request->validateWithBag('updateUserStatus', [
             'status' => ['required', Rule::in(array_keys(self::STATUSES))],
@@ -736,10 +797,15 @@ class UserController extends Controller
         if ($request->user()->is($user) && $validated['status'] !== 'active') {
             return back()
                 ->withInput()
+                ->with('error', 'You cannot deactivate or suspend your own account.')
                 ->withErrors(['status' => 'You cannot deactivate or suspend your own account.'], 'updateUserStatus');
         }
 
-        $user->update(['status' => $validated['status']]);
+        DB::transaction(function () use ($request, $user, $validated): void {
+            $locked = User::query()->lockForUpdate()->findOrFail($user->id);
+            abort_if($request->user()->isStaff() && $locked->isAdmin(), 403);
+            $locked->update(['status' => $validated['status']]);
+        });
 
         return redirect()
             ->route('admin.users.index')

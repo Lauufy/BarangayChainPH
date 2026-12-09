@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\DataSubjectRequest;
+use App\Models\IdentityVerification;
 use App\Models\ServiceRequest;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -35,13 +36,20 @@ class DataErasureService
         DB::transaction(function () use ($user, $actor, &$paths, &$deleted, &$kept, &$identityFilesDeleted): void {
             $lockedUser = User::query()->lockForUpdate()->findOrFail($user->id);
             // Identity file paths remain in the database until all private evidence is deleted.
-            $profile = $lockedUser->citizenProfile;
+            $profile = $lockedUser->citizenProfile()->lockForUpdate()->first();
             $archivedProfiles = $profile
                 ? $profile->newQuery()->where('superseded_by_profile_id', $profile->id)->lockForUpdate()->get()
                 : collect();
 
+            $verifications = $lockedUser->identityVerifications()->lockForUpdate()->get();
+            if ($profile && $lockedUser->hasBarangayCredentials()) {
+                $verifications = $verifications->merge($profile->identityVerifications()
+                    ->whereNull('user_id')->where('verification_method', IdentityVerification::IN_PERSON)
+                    ->lockForUpdate()->get());
+            }
+
             $identityPaths = [];
-            foreach ($lockedUser->identityVerifications()->lockForUpdate()->get() as $verification) {
+            foreach ($verifications as $verification) {
                 $identityPaths[] = $verification->document_path;
                 $identityPaths[] = $verification->document_back_key;
                 $identityPaths[] = $verification->selfie_path;
@@ -75,7 +83,7 @@ class DataErasureService
                 $deleted++;
             }
 
-            $lockedUser->identityVerifications()->delete();
+            IdentityVerification::whereKey($verifications->modelKeys())->delete();
             // Keep the pseudonymous resident record and official permit links, while erasing profile PII.
             $anonymousProfile = [
                 'user_id' => null,

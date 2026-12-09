@@ -6,7 +6,6 @@ use App\Http\Controllers\Citizen\IdentityVerificationController;
 use App\Http\Controllers\Citizen\NotificationController;
 use App\Http\Controllers\Citizen\PrivacyRequestController;
 use App\Http\Controllers\Citizen\ProfileController;
-use App\Http\Controllers\Citizen\ResidentLinkController;
 use App\Http\Controllers\Citizen\ServiceApplicationController;
 use App\Http\Controllers\Citizen\ServiceRequestController;
 use App\Http\Controllers\Citizen\TicketController;
@@ -73,8 +72,6 @@ Route::middleware(['auth', 'nocache', 'role:citizen'])
 
         // Show the citizen profile.
         Route::get('/profile', [ProfileController::class, 'show'])->name('profile');
-        Route::post('/profile/resident-link', [ResidentLinkController::class, 'store'])
-            ->middleware('throttle:5,1,resident-link:')->name('profile.resident-link');
         // Serve the profile photo file.
         Route::get('/profile/photo', [ProfileController::class, 'showPhoto'])->name('profile.photo.show');
 
@@ -84,6 +81,7 @@ Route::middleware(['auth', 'nocache', 'role:citizen'])
         // Change the signed-in citizen's password without requiring identity verification.
         Route::put('/profile/password', [ProfileController::class, 'changePassword'])
             ->name('profile.password');
+        Route::put('/profile/contact', [ProfileController::class, 'updateContact'])->name('profile.contact');
 
         // Ask to see, correct, or delete personal data, limited to 5 per minute.
         Route::post('/privacy-request', [PrivacyRequestController::class, 'store'])

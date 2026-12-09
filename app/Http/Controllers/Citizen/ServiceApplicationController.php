@@ -179,7 +179,7 @@ class ServiceApplicationController extends Controller
 
         $service = $this->service($slug);
         if (! $resident->hasCompleteDetails() || $resident->age() === null) {
-            return redirect()->route('admin.residents.show', $resident)
+            return redirect()->to($resident->directoryUrl(request()->user(), ['edit_resident' => $resident->id, 'return_to_walk_in' => 1]))
                 ->with('warning', 'Complete the required resident profile details before starting this application.');
         }
 
@@ -221,7 +221,7 @@ class ServiceApplicationController extends Controller
 
         $service = $this->service($slug);
         if (! $resident->hasCompleteDetails() || $resident->age() === null) {
-            return redirect()->route('admin.residents.show', $resident)
+            return redirect()->to($resident->directoryUrl($request->user(), ['edit_resident' => $resident->id, 'return_to_walk_in' => 1]))
                 ->with('warning', 'Complete the required resident profile details before submitting this application.');
         }
 

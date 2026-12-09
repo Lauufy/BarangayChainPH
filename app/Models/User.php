@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\Auditable;
 use App\Services\SupabaseStorage;
+use Carbon\CarbonInterface;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -54,12 +55,24 @@ class User extends Authenticatable implements MustVerifyEmail
             'google_password_setup_required' => 'boolean',
             'permissions' => 'array',
             'two_factor_enabled' => 'boolean',
+            'barangay_credentials_issued_at' => 'datetime',
+            'resident_password_setup_required' => 'boolean',
         ];
     }
 
     public function isCitizen(): bool
     {
         return $this->role === 'citizen';
+    }
+
+    public function hasBarangayCredentials(): bool
+    {
+        return $this->isCitizen() && $this->barangay_credentials_issued_at !== null;
+    }
+
+    protected function barangayCredentialsIssuedAt(): Attribute
+    {
+        return Attribute::set(fn (CarbonInterface $date) => $date->format('Y-m-d H:i:sP'));
     }
 
     public function isStaff(): bool
@@ -110,10 +123,22 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasOne(IdentityVerification::class)->latestOfMany();
     }
 
+    public function currentIdentityVerification(): ?IdentityVerification
+    {
+        if (! $this->hasBarangayCredentials()) {
+            return $this->latestIdentityVerification;
+        }
+
+        $profile = $this->citizenProfile;
+        $verification = $profile?->latestIdentityVerification;
+
+        return $profile?->superseded_by_profile_id === null && $verification?->isInPerson() ? $verification : null;
+    }
+
     // Returns: unverified, pending, verified, or rejected
     public function identityStatus(): string
     {
-        $status = $this->latestIdentityVerification?->status;
+        $status = $this->currentIdentityVerification()?->status;
 
         return $status === IdentityVerification::DRAFT ? 'unverified' : ($status ?? 'unverified');
     }

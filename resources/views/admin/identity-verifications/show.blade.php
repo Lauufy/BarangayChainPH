@@ -47,11 +47,11 @@
 
                 <h1
                     class="mt-0.5 text-xl font-extrabold uppercase leading-tight tracking-tight text-slate-950 sm:text-2xl dark:text-white">
-                    {{ $user->name }}
+                    {{ $citizenName }}
                 </h1>
 
                 <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    {{ $user->email }} · Submitted {{ $verification->submitted_at->format('M j, Y g:i A') }}
+                    {{ $verification->isInPerson() ? $profile?->resident_number : $user?->email }} · {{ $verification->isInPerson() ? 'Checked' : 'Submitted' }} {{ $verification->submitted_at->format('M j, Y g:i A') }}
                 </p>
             </div>
 
@@ -134,16 +134,21 @@
                     <div>
                         <h2 class="dark:text-(--celadon-500) text-lg font-semibold text-slate-900">Submitted Evidence
                         </h2>
-                        <p class="text-xs text-slate-500 dark:text-slate-400">Compare the face on the document with the
-                            selfie. Click an image to enlarge.</p>
+                        @if ($verification->isInPerson())
+                            <p class="text-xs text-slate-500 dark:text-slate-400">Staff inspected the original ID and captured this photo with consent.</p>
+                        @else
+                            <p class="text-xs text-slate-500 dark:text-slate-400">Compare the face on the document with the
+                                selfie. Click an image to enlarge.</p>
+                        @endif
                     </div>
                     <span
                         class="shrink-0 rounded-md bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                        {{ $verification->document_type }}
+                        {{ $verification->isInPerson() ? 'In-person check' : $verification->document_type }}
                     </span>
                 </div>
 
                 <div class="flex flex-1 flex-col gap-3">
+                    @unless ($verification->isInPerson())
                     {{-- Document --}}
                     <figure
                         class="group relative min-h-44 flex-1 overflow-hidden rounded-md bg-slate-900 dark:bg-slate-950 dark:ring-1 dark:ring-slate-800">
@@ -231,6 +236,7 @@
                         </div>
                     </figure>
 
+                    @endunless
                     {{-- Selfie --}}
                     <figure
                         class="group relative min-h-44 flex-1 overflow-hidden rounded-md bg-slate-900 dark:bg-slate-950 dark:ring-1 dark:ring-slate-800">
@@ -242,7 +248,7 @@
                         <div class="bg-(--gray-50) dark:bg-(--blue-870) absolute inset-0 flex items-center justify-center">
                             @if ($hasSelfie)
                                 <button type="button" data-lightbox data-src="{{ $selfieUrl }}"
-                                    data-title="Selfie · {{ $user->name }}" class="block size-full cursor-zoom-in">
+                                    data-title="Selfie · {{ $citizenName }}" class="block size-full cursor-zoom-in">
                                     <img src="{{ $selfieUrl }}" alt="Citizen selfie"
                                         class="size-full object-contain p-2 transition duration-300 group-hover:scale-[1.02]">
                                 </button>

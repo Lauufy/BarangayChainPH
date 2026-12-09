@@ -12,7 +12,9 @@
             @foreach ($verifications as $verification)
                 <x-tables.row>
                     <td data-title>
-                        <x-tables.user-cell :name="$verification->user->name" :sub="$verification->user->email" :avatar="$verification->user->avatar_url" />
+                        <x-tables.user-cell :name="$verification->user?->name ?? $verification->citizenProfile?->full_name ?? 'Resident'"
+                            :sub="$verification->isInPerson() ? $verification->citizenProfile?->resident_number : $verification->user?->email"
+                            :avatar="$verification->user?->avatar_url" />
                     </td>
                     <td data-date data-label="Submitted">{{ $verification->submitted_at?->format('M j, Y g:i A') ?? 'N/A' }}</td>
                     <td data-side="right">
@@ -22,7 +24,7 @@
                     </td>
                     <td data-side="full">
                         <div class="flex justify-center">
-                            <x-tables.action label="Review" icon="file-search" :href="route('admin.identity-verification.show', $verification)" />
+                            <x-tables.action :label="$verification->isInPerson() ? 'View' : 'Review'" icon="file-search" :href="route('admin.identity-verification.show', $verification)" />
                         </div>
                     </td>
                 </x-tables.row>

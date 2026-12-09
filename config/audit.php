@@ -57,6 +57,7 @@ return [
         'purpose',
         'details',
         'contact_number',
+        'contact_phone',
         'phone',
         'name',
         'first_name',

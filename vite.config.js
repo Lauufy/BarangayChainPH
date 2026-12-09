@@ -8,7 +8,7 @@ export default defineConfig({
     },
     plugins: [
         laravel({
-            input: ['resources/css/app.css', 'resources/js/app.js', 'resources/js/reports.js'],
+            input: ['resources/css/app.css', 'resources/js/app.js', 'resources/js/reports.js', 'resources/js/identity/face-camera.js'],
             refresh: true,
         }),
         tailwindcss(),

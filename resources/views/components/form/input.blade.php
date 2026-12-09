@@ -11,6 +11,7 @@
     'light' => false, // true = follows the theme toggle (white in light mode, dark in dark mode)
                       // false = always the dark navy style (login, register, etc.)
     'useOld' => true, // false = always show $value, ignore old input
+    'errorBag' => 'default',
     'prefix' => null, // text inside the field before the value (e.g. +63), shows while the label is floated
 ])
 
@@ -54,7 +55,8 @@
     }
 
     $required = $attributes->has('required') && $attributes->get('required') !== false; // shows the red asterisk
-    $invalid = $errors->has($name); // Laravel validation error
+    $fieldError = $errors->getBag($errorBag)->first($name);
+    $invalid = $fieldError !== '';
 
     // ------------------------------------------------------------------
     // Colors
@@ -254,7 +256,7 @@
     </div>
 
     {{-- Error message: Laravel errors show on load, JS fills this on blur --}}
-    <p data-error-for="{{ $name }}" class="{{ $invalid ? '' : 'hidden' }} mt-1 text-xs text-(--red-500)">{{ $errors->first($name) }}</p>
+    <p data-error-for="{{ $name }}" class="{{ $invalid ? '' : 'hidden' }} mt-1 text-xs text-(--red-500)">{{ $fieldError }}</p>
 
     @if ($hint)
         <p class="{{ $muted }} mt-1 text-xs">{{ $hint }}</p>

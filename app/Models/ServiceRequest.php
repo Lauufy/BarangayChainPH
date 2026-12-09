@@ -117,11 +117,16 @@ class ServiceRequest extends Model
                 $owned->orWhere(function (Builder $walkIn) use ($user): void {
                     $walkIn->whereNull('service_requests.user_id')
                         ->where('service_requests.submission_channel', 'walk_in')
-                        ->whereHas('citizenProfile', fn (Builder $profile) => $profile->where('user_id', $user->id))
-                        ->whereExists(ResidentLinkRequest::query()->selectRaw('1')
-                            ->whereColumn('resident_link_requests.resident_id', 'service_requests.citizen_profile_id')
-                            ->where('resident_link_requests.user_id', $user->id)
-                            ->where('resident_link_requests.status', ResidentLinkRequest::APPROVED));
+                        ->whereHas('citizenProfile', fn (Builder $profile) => $profile->activeInRegistry()->where('user_id', $user->id));
+
+                    if ($user->hasBarangayCredentials() && ! $user->resident_password_setup_required) {
+                        return;
+                    }
+
+                    $walkIn->whereExists(ResidentLinkRequest::query()->selectRaw('1')
+                        ->whereColumn('resident_link_requests.resident_id', 'service_requests.citizen_profile_id')
+                        ->where('resident_link_requests.user_id', $user->id)
+                        ->where('resident_link_requests.status', ResidentLinkRequest::APPROVED));
                 });
             }
         });

@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Http\Request;
 
 #[Fillable([
     'user_id',
@@ -127,9 +128,76 @@ class CitizenProfile extends Model
         return $this->hasOne(IdentityVerification::class)->latestOfMany();
     }
 
+    public function canVerifyInPerson(): bool
+    {
+        return $this->superseded_by_profile_id === null && ($this->user_id === null || $this->user?->hasBarangayCredentials())
+            && $this->registered_by !== null && filled($this->full_name) && $this->date_of_birth !== null;
+    }
+
+    public function directoryUrl(User $staff, array $parameters = []): string
+    {
+        return $staff->hasPermission('users.view')
+            ? route('admin.users.index', ['users_tab' => 'citizens'] + $parameters)
+            : route('admin.residents.index', $parameters);
+    }
+
+    public static function focusedDirectoryRecord(Request $request, string $parameter, string $permission): ?self
+    {
+        $id = $request->integer($parameter);
+        if ($parameter === 'edit_resident' && $request->session()->get('errors')?->getBag('editResident')->any()) {
+            $id = (int) $request->old('edit_resident_id', $id);
+        }
+
+        return $id > 0 && $request->user()->hasPermission($permission)
+            && $request->user()->hasPermission('residents.view')
+            ? self::query()->activeInRegistry()->with(['user', 'latestIdentityVerification.reviewer'])->find($id)
+            : null;
+    }
+
+    public function inPersonVerificationVersion(): string
+    {
+        return hash_hmac('sha256', serialize([
+            $this->id,
+            $this->full_name,
+            $this->date_of_birth?->toDateString(),
+            $this->latestIdentityVerification?->id,
+        ]), (string) config('app.key'));
+    }
+
+    public function registrationIssuanceToken(User $staff): string
+    {
+        return hash_hmac('sha256', 'registration-issuance:'.$staff->id.':'.$this->inPersonVerificationVersion(), (string) config('app.key'));
+    }
+
+    public function acceptsRegistrationIssuance(User $staff, mixed $token): bool
+    {
+        return is_string($token) && $staff->hasPermission('residents.issue-sign-in')
+            && $this->registered_by === $staff->id && $this->user_id === null
+            && $this->latestIdentityVerification === null && hash_equals($this->registrationIssuanceToken($staff), $token);
+    }
+
+    public function canIssueSignInDetails(): bool
+    {
+        if ($this->user_id !== null || ! $this->canVerifyInPerson()) {
+            return false;
+        }
+
+        $verification = $this->latestIdentityVerification;
+        if (! $verification?->isInPerson() || ! $verification->isVerified() || blank($verification->selfie_path)) {
+            return false;
+        }
+
+        $checked = $verification->approved_identity ?? $verification->observed_identity;
+
+        return ($checked['name'] ?? null) === $this->full_name
+            && ($checked['date_of_birth'] ?? null) === $this->date_of_birth->toDateString()
+            && ! ResidentLinkRequest::query()->where('resident_id', $this->id)
+                ->where('status', ResidentLinkRequest::APPROVED)->exists();
+    }
+
     public function identityStatus(): string
     {
-        $status = $this->user_id !== null
+        $status = $this->user_id !== null && ! $this->user?->hasBarangayCredentials()
             ? $this->user?->latestIdentityVerification?->status
             : $this->latestIdentityVerification?->status;
 

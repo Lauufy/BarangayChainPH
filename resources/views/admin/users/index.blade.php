@@ -27,9 +27,6 @@
 
     <div class="admin-module space-y-5">
         <x-admin.page-header title="Citizen & Roles" text="Manage staff and citizen accounts alongside resident profiles.">
-            @if (auth()->user()->hasPermission('residents.view') && auth()->user()->hasPermission('identity.review'))
-                @include('admin.residents.links.button')
-            @endif
             @if (auth()->user()->hasPermission('users.add') || auth()->user()->hasPermission('residents.add'))
                 <button type="button" aria-haspopup="dialog" aria-controls="createUserModal" data-open-create-user
                     class="bg-(--blue-600) text-(--white) hover:bg-(--blue-700) focus-visible:outline-(--blue-500) inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2">
@@ -62,12 +59,22 @@
             @include('admin.users.partials.stats', $statsData)
             @include('admin.users.partials.table', $tableData)
         @else
-            <x-lazy :url="route('admin.users.sections.stats')" :fallback-url="route('admin.users.index', array_merge(request()->query(), ['full' => 1]))" trigger="load" skeleton="stat" scope="users" />
-            <x-lazy :url="route('admin.users.sections.table', request()->query())" :fallback-url="route('admin.users.index', array_merge(request()->query(), ['full' => 1]))" trigger="visible" skeleton="table" :rows="10"
+            @php($tableQuery = request()->except('take_photo', 'issue_on_verification', 'edit_resident', 'return_to_walk_in'))
+            <x-lazy :url="route('admin.users.sections.stats')" :fallback-url="route('admin.users.index', array_merge($tableQuery, ['full' => 1]))"
+                trigger="load" skeleton="stat" :stat-count="3" stat-grid="grid-cols-1 sm:grid-cols-3" scope="users" />
+            <x-lazy :url="route('admin.users.sections.table', $tableQuery)" :fallback-url="route('admin.users.index', array_merge($tableQuery, ['full' => 1]))" trigger="visible" skeleton="table" :rows="10"
                 :cols="6" scope="users" />
         @endif
 
         @include('admin.users.view-user')
+        @if (isset($temporaryPassword))
+            @include('admin.users.partials.sign-in-receipt')
+        @elseif (!$editResident && $photoResident?->canVerifyInPerson())
+            @include('admin.residents.partials.take-photo', ['resident' => $photoResident, 'open' => true, 'returnPage' => 'users', 'photoTitle' => $photoResident->identityStatus() === 'verified' ? 'Retake Resident Photo' : 'Take Resident Photo'])
+        @endif
+        @if (auth()->user()->hasPermission('residents.update'))
+            @include('admin.residents.partials.edit-details', ['resident' => $editResident])
+        @endif
         @if (auth()->user()->isAdmin())
             @include('admin.users.partials.export-citizens')
         @endif

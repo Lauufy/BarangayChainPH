@@ -13,6 +13,7 @@
 @props([
     'emailName' => 'email',
     'emailLabel' => 'Email Address',
+    'emailTabLabel' => 'Email',
     'emailType' => 'email',
     'emailPlaceholder' => 'you@example.com',
     'emailAutocomplete' => 'email',
@@ -30,7 +31,7 @@
 
     {{-- Tabs --}}
     <div class="flex rounded-md border border-(--gray-200) bg-(--blue-50) p-1 dark:border-(--gray-700) dark:bg-(--gray-900)">
-        <button type="button" data-tab="email" class="{{ $tab }}">Email</button>
+        <button type="button" data-tab="email" class="{{ $tab }}">{{ $emailTabLabel }}</button>
         <button type="button" data-tab="phone" class="{{ $tab }}">Mobile number</button>
     </div>
 

@@ -7,7 +7,7 @@
     @if (auth()->user()->is($account))
         <span class="self-center pl-1 text-xs text-slate-400">You</span>
     @elseif (auth()->user()->hasPermission('users.change-status') && (auth()->user()->isAdmin() || !$account->isAdmin()))
-        <x-tables.action label="Set status" icon="sliders"
+        <x-tables.action label="Change Status" icon="sliders"
             onclick="openUserStatusModal({{ $account->id }})" />
     @endif
 </div>

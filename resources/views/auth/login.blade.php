@@ -29,10 +29,10 @@
         <form action="{{ route('login.store') }}" method="POST" class="space-y-4" data-validate data-login-form>
             @csrf
 
-            {{-- Email / Employee ID tab  or  Mobile number tab --}}
-            <x-form.contact-tabs email-name="identifier" email-label="Email Address or Employee ID" email-type="text"
-                email-autocomplete="username" email-placeholder="Enter your email or employee ID"
-                email-error-message="Enter a valid email address or employee ID." />
+            <x-form.contact-tabs email-name="identifier" email-tab-label="Email or ID"
+                email-label="Email, Employee ID, or Resident ID" email-type="text"
+                email-autocomplete="username" email-placeholder="Enter your email or ID"
+                email-error-message="Enter your email address, Employee ID, or Resident ID." />
 
             {{-- Password --}}
             <x-form.input light name="password" label="Password" type="password" maxlength="30" required

@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Citizen;
 use App\Http\Controllers\Concerns\UpdatesTwoFactor;
 use App\Http\Controllers\Controller;
 use App\Models\CitizenProfile;
-use App\Models\ResidentLinkRequest;
 use App\Models\User;
 use App\Services\SupabaseStorage;
 use Illuminate\Http\RedirectResponse;
@@ -43,7 +42,6 @@ class ProfileController extends Controller
         return view('citizen.profile.show', [
             'user' => $user,
             'profile' => $user->citizenProfile,
-            'residentLink' => ResidentLinkRequest::query()->where('user_id', $user->id)->latest('id')->first(),
             'status' => $user->identityStatus(),
             'verified' => $verified,
             // Stay unlocked when a save failed, so the errors are visible
@@ -97,6 +95,22 @@ class ProfileController extends Controller
         });
 
         return redirect()->route('citizen.profile')->with('success', 'Your profile was updated.');
+    }
+
+    public function updateContact(Request $request): RedirectResponse
+    {
+        $account = $request->user();
+        abort_unless($account->hasBarangayCredentials(), 403);
+        $profile = $this->verifiedProfile($request);
+
+        $data = $request->validate([
+            'contact_email' => ['nullable', 'email', 'max:254'],
+            'contact_phone' => ['nullable', 'string', 'max:30'],
+        ]);
+
+        DB::transaction(fn () => $this->lockOwnedProfile($profile, $account)->update($data));
+
+        return redirect()->route('citizen.profile')->with('success', 'Your contact details were updated.');
     }
 
     public function photo(Request $request)

@@ -3,7 +3,7 @@
     @csrf
     @method('PATCH')
 
-    <x-admin.modal id="userStatusModal" title="Update account status"
+    <x-admin.modal id="userStatusModal" title="Change account status"
         subtitle="Choose whether this account is active, inactive, or suspended." size="max-w-lg"
         :close-on-backdrop="false">
 
@@ -14,7 +14,7 @@
 
             <div class="rounded-lg border border-(--gray-200) bg-(--gray-50) px-4 py-3 dark:border-white/10 dark:bg-white/5">
                 <p id="userStatusName" class="text-sm font-semibold text-(--gray-900) dark:text-(--off-white)"></p>
-                <p id="userStatusEmail" class="mt-1 text-xs text-(--gray-500) dark:text-(--gray-300)"></p>
+                <p id="userStatusIdentifier" class="mt-1 text-xs text-(--gray-500) dark:text-(--gray-300)"></p>
             </div>
 
             <x-form.input light id="userStatus_status" name="status" label="Account Status" type="select"
@@ -44,7 +44,7 @@
         const $ = (id) => document.getElementById(id);
 
         window.openUserStatusModal = function(id, keepOld = false) {
-            const user = window.userRecords[id];
+            const user = window.userRecords?.[id];
             if (!user || user.is_self) return;
 
             if (typeof closeViewUserModal === 'function') closeViewUserModal();
@@ -53,11 +53,14 @@
             form.action = user.status_url;
             $('userStatusUserId').value = id;
             $('userStatusName').textContent = user.name;
-            $('userStatusEmail').textContent = user.email;
+            $('userStatusIdentifier').textContent = (user.is_barangay_issued ? user.resident_number : user.email) || '';
+            const status = $('userStatus_status');
+            if (keepOld && @json($errors->getBag('updateUserStatus')->has('status'))) status.setAttribute('aria-invalid', 'true');
+            else status.removeAttribute('aria-invalid');
 
             if (!keepOld) {
                 $('userStatusErrors')?.remove();
-                $('userStatus_status').value = user.status;
+                status.value = user.status;
             }
 
             modal.classList.remove('hidden');

@@ -104,6 +104,18 @@ create policy "Staff review identity verifications" on public.identity_verificat
     using (public.current_app_role() in ('admin', 'staff'))
     with check (public.current_app_role() in ('admin', 'staff'));
 
+-- In-person verification writes pass through Laravel's staff authorization and transaction.
+drop policy if exists identity_in_person_no_api_insert on public.identity_verifications;
+create policy identity_in_person_no_api_insert on public.identity_verifications as restrictive
+    for insert to anon, authenticated with check (verification_method is distinct from 'in_person');
+drop policy if exists identity_in_person_no_api_update on public.identity_verifications;
+create policy identity_in_person_no_api_update on public.identity_verifications as restrictive
+    for update to anon, authenticated using (verification_method is distinct from 'in_person')
+    with check (verification_method is distinct from 'in_person');
+drop policy if exists identity_in_person_no_api_delete on public.identity_verifications;
+create policy identity_in_person_no_api_delete on public.identity_verifications as restrictive
+    for delete to anon, authenticated using (verification_method is distinct from 'in_person');
+
 -- notifications: the stored type is App\Models\User (single backslashes).
 -- The old script used 'App\\Models\\User', which does not match when
 -- standard_conforming_strings is on (the Postgres default), so owners saw nothing.

@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'user_id',
     'citizen_profile_id',
     'status',
+    'verification_method',
     'document_type',
     'document_path',
     'document_back_key',
@@ -37,6 +38,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'id_number_hash',
     'revision_history',
     'approved_identity',
+    'observed_identity',
 ])]
 class IdentityVerification extends Model
 {
@@ -59,11 +61,14 @@ class IdentityVerification extends Model
 
     public const REJECTED = 'rejected';
 
+    public const IN_PERSON = 'in_person';
+
     protected function casts(): array
     {
         return [
             'revision_history' => 'array',
             'approved_identity' => 'encrypted:array',
+            'observed_identity' => 'encrypted:array',
             'consented_at' => 'datetime',
             'submitted_at' => 'datetime',
             'reviewed_at' => 'datetime',
@@ -97,6 +102,11 @@ class IdentityVerification extends Model
     public function isVerified(): bool
     {
         return $this->status === self::VERIFIED;
+    }
+
+    public function isInPerson(): bool
+    {
+        return $this->verification_method === self::IN_PERSON;
     }
 
     public function isRejected(): bool

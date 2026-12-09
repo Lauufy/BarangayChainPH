@@ -12,144 +12,136 @@
             <x-feedbacks.form-errors id="editUserErrors" bag="updateUser" />
 
             {{-- Account --}}
-            <fieldset class="border-(--gray-200) border-t pt-5 dark:border-white/10">
-                <legend class="text-(--blue-700) dark:text-(--celadon-500) text-xs font-bold uppercase tracking-wide">
-                    Account</legend>
+            <x-admin.edit-section label="Account">
+                <x-form.input light id="editUser_name" name="name" data-validate label="Full Name" required
+                    autocomplete="off" placeholder="Enter full name" :use-old="false" :value="$editOld['name'] ?? null" />
 
-                <div class="mt-3 grid gap-4 sm:grid-cols-2">
-                    <x-form.input light id="editUser_name" name="name" data-validate label="Full Name" required
-                        autocomplete="off" placeholder="Enter full name" :use-old="false" :value="$editOld['name'] ?? null" />
+                <x-form.input light id="editUser_email" name="email" data-validate label="Email Address"
+                    type="email" required autocomplete="off" placeholder="Enter email address" :use-old="false"
+                    :value="$editOld['email'] ?? null" />
 
-                    <x-form.input light id="editUser_email" name="email" data-validate label="Email Address"
-                        type="email" required autocomplete="off" placeholder="Enter email address" :use-old="false"
-                        :value="$editOld['email'] ?? null" />
+                <x-form.input light id="editUser_role" name="role" label="Role" type="select" required
+                    :options="['staff' => 'Staff / Employee', 'admin' => 'Administrator', 'citizen' => 'Citizen']" :use-old="false" :value="$editOld['role'] ?? null">
+                    {{-- A disabled select isn't submitted, so locked roles are sent from here. --}}
+                    <input type="hidden" name="role" id="editUser_roleHidden" disabled>
+                    <p id="editUserRoleNote" class="text-(--gray-500) dark:text-(--gray-300) mt-1 hidden text-xs">
+                    </p>
+                </x-form.input>
 
-                    <x-form.input light id="editUser_role" name="role" label="Role" type="select" required
-                        :options="['staff' => 'Staff / Employee', 'admin' => 'Administrator', 'citizen' => 'Citizen']" :use-old="false" :value="$editOld['role'] ?? null">
-                        {{-- A disabled select isn't submitted, so locked roles are sent from here. --}}
-                        <input type="hidden" name="role" id="editUser_roleHidden" disabled>
-                        <p id="editUserRoleNote" class="text-(--gray-500) dark:text-(--gray-300) mt-1 hidden text-xs">
-                        </p>
-                    </x-form.input>
-
-                    <x-form.input light id="editUser_phone" name="phone" label="Phone Number" type="tel"
-                        autocomplete="off" placeholder="Enter phone number" :use-old="false" :value="$editOld['phone'] ?? null" />
-                </div>
-            </fieldset>
+                <x-form.input light id="editUser_phone" name="phone" label="Phone Number" type="tel"
+                    autocomplete="off" placeholder="Enter phone number" :use-old="false" :value="$editOld['phone'] ?? null" />
+                <p id="editUserContactNote" class="hidden sm:col-span-2 text-xs text-slate-600 dark:text-slate-300">
+                    Contact email and phone are optional and saved on the original resident profile.
+                </p>
+            </x-admin.edit-section>
 
             {{-- Employment (staff / admin only) --}}
-            <fieldset id="editUserEmployment" class="border-(--gray-200) border-t pt-5 dark:border-white/10">
-                <legend class="text-(--blue-700) dark:text-(--celadon-500) text-xs font-bold uppercase tracking-wide">
-                    Employment</legend>
+            <x-admin.edit-section label="Employment" id="editUserEmployment">
+                <x-form.input light id="editUser_employeeId" name="display_employee_id" label="Employee ID"
+                    readonly raised :use-old="false" />
+                <x-form.input light id="editUser_employment_type" name="employment_type" label="Employment Type"
+                    type="select" required :options="$employmentTypes" :use-old="false" :value="$editOld['employment_type'] ?? null" />
 
-                <div class="mt-3 grid gap-4 sm:grid-cols-2">
-                    <x-form.input light id="editUser_employment_type" name="employment_type" label="Employment Type"
-                        type="select" required :options="$employmentTypes" :use-old="false" :value="$editOld['employment_type'] ?? null" />
+                <x-form.input light id="editUser_department" name="department" label="Department" type="select"
+                    required :use-old="false" :value="$editOld['department'] ?? null" :options="[
+                        'administration_records' => 'Administration & Records',
+                        'barangay_council' => 'Barangay Council',
+                        'finance_treasury' => 'Finance & Treasury',
+                        'peace_order' => 'Peace & Order',
+                        'health_nutrition' => 'Health & Nutrition',
+                        'social_welfare' => 'Social Welfare',
+                        'disaster_risk_reduction' => 'Disaster Risk Reduction',
+                        'environment_infrastructure' => 'Environment & Infrastructure',
+                        'others' => 'Others',
+                    ]" />
 
-                    <x-form.input light id="editUser_department" name="department" label="Department" type="select"
-                        required :use-old="false" :value="$editOld['department'] ?? null" :options="[
-                            'administration_records' => 'Administration & Records',
-                            'barangay_council' => 'Barangay Council',
-                            'finance_treasury' => 'Finance & Treasury',
-                            'peace_order' => 'Peace & Order',
-                            'health_nutrition' => 'Health & Nutrition',
-                            'social_welfare' => 'Social Welfare',
-                            'disaster_risk_reduction' => 'Disaster Risk Reduction',
-                            'environment_infrastructure' => 'Environment & Infrastructure',
-                            'others' => 'Others',
-                        ]" />
-
-                    <div data-other-for="department" class="hidden">
-                        <x-form.input light id="editUser_department_other" name="department_other"
-                            label="Specify Department" placeholder="Enter department" :use-old="false"
-                            :value="$editOld['department_other'] ?? null" />
-                    </div>
-
-                    <x-form.input light id="editUser_position" name="position" label="Position" type="select" required
-                        :use-old="false" :value="$editOld['position'] ?? null" :options="[
-                            'punong_barangay' => 'Punong Barangay',
-                            'barangay_kagawad' => 'Barangay Kagawad',
-                            'sk_chairperson' => 'SK Chairperson',
-                            'sk_kagawad' => 'SK Kagawad',
-                            'barangay_secretary' => 'Barangay Secretary',
-                            'barangay_treasurer' => 'Barangay Treasurer',
-                            'barangay_tanod' => 'Barangay Tanod',
-                            'administrative_assistant' => 'Administrative Assistant',
-                            'bhw' => 'Barangay Health Worker (BHW)',
-                            'day_care_worker' => 'Day Care Worker',
-                            'others' => 'Others',
-                        ]" />
-
-                    <div data-other-for="position" class="hidden">
-                        <x-form.input light id="editUser_position_other" name="position_other" label="Specify Position"
-                            placeholder="Enter position" :use-old="false" :value="$editOld['position_other'] ?? null" />
-                    </div>
-
-                    <x-form.input light id="editUser_office" name="office" label="Office (Optional)" type="select"
-                        :use-old="false" :value="$editOld['office'] ?? null" :options="[
-                            'office_punong_barangay' => 'Office of the Punong Barangay',
-                            'secretarys_office' => 'Barangay Secretary\'s Office',
-                            'treasurers_office' => 'Barangay Treasurer\'s Office',
-                            'administrative_office' => 'Barangay Administrative Office',
-                            'council_office' => 'Barangay Council Office',
-                            'peace_order_office' => 'Barangay Peace & Order Office',
-                            'health_station' => 'Barangay Health Station',
-                            'social_welfare_desk' => 'Social Welfare Desk',
-                            'disaster_response_office' => 'Disaster Response Office',
-                            'environment_sanitation_office' => 'Environment & Sanitation Office',
-                            'others' => 'Others',
-                        ]" />
-
-                    <div data-other-for="office" class="hidden">
-                        <x-form.input light id="editUser_office_other" name="office_other" label="Specify Office"
-                            placeholder="Enter office" :use-old="false" :value="$editOld['office_other'] ?? null" />
-                    </div>
-
-                    <x-form.input light id="editUser_date_hired" name="date_hired" label="Date Hired (Optional)"
-                        type="date" max="{{ now()->toDateString() }}" placeholder="Select date" :use-old="false"
-                        :value="$editOld['date_hired'] ?? null" />
+                <div data-other-for="department" class="hidden">
+                    <x-form.input light id="editUser_department_other" name="department_other"
+                        label="Specify Department" placeholder="Enter department" :use-old="false"
+                        :value="$editOld['department_other'] ?? null" />
                 </div>
-            </fieldset>
+
+                <x-form.input light id="editUser_position" name="position" label="Position" type="select" required
+                    :use-old="false" :value="$editOld['position'] ?? null" :options="[
+                        'punong_barangay' => 'Punong Barangay',
+                        'barangay_kagawad' => 'Barangay Kagawad',
+                        'sk_chairperson' => 'SK Chairperson',
+                        'sk_kagawad' => 'SK Kagawad',
+                        'barangay_secretary' => 'Barangay Secretary',
+                        'barangay_treasurer' => 'Barangay Treasurer',
+                        'barangay_tanod' => 'Barangay Tanod',
+                        'administrative_assistant' => 'Administrative Assistant',
+                        'bhw' => 'Barangay Health Worker (BHW)',
+                        'day_care_worker' => 'Day Care Worker',
+                        'others' => 'Others',
+                    ]" />
+
+                <div data-other-for="position" class="hidden">
+                    <x-form.input light id="editUser_position_other" name="position_other" label="Specify Position"
+                        placeholder="Enter position" :use-old="false" :value="$editOld['position_other'] ?? null" />
+                </div>
+
+                <x-form.input light id="editUser_office" name="office" label="Office (Optional)" type="select"
+                    :use-old="false" :value="$editOld['office'] ?? null" :options="[
+                        'office_punong_barangay' => 'Office of the Punong Barangay',
+                        'secretarys_office' => 'Barangay Secretary\'s Office',
+                        'treasurers_office' => 'Barangay Treasurer\'s Office',
+                        'administrative_office' => 'Barangay Administrative Office',
+                        'council_office' => 'Barangay Council Office',
+                        'peace_order_office' => 'Barangay Peace & Order Office',
+                        'health_station' => 'Barangay Health Station',
+                        'social_welfare_desk' => 'Social Welfare Desk',
+                        'disaster_response_office' => 'Disaster Response Office',
+                        'environment_sanitation_office' => 'Environment & Sanitation Office',
+                        'others' => 'Others',
+                    ]" />
+
+                <div data-other-for="office" class="hidden">
+                    <x-form.input light id="editUser_office_other" name="office_other" label="Specify Office"
+                        placeholder="Enter office" :use-old="false" :value="$editOld['office_other'] ?? null" />
+                </div>
+
+                <x-form.input light id="editUser_date_hired" name="date_hired" label="Date Hired (Optional)"
+                    type="date" max="{{ now()->toDateString() }}" placeholder="Select date" :use-old="false"
+                    :value="$editOld['date_hired'] ?? null" />
+            </x-admin.edit-section>
 
             {{-- Citizen details (citizens with a profile only) --}}
-            <fieldset id="editUserCitizen" class="border-(--gray-200) hidden border-t pt-5 dark:border-white/10">
-                <legend class="text-(--blue-700) dark:text-(--celadon-500) text-xs font-bold uppercase tracking-wide">
-                    Citizen Details</legend>
+            <x-admin.edit-section label="Citizen Details" id="editUserCitizen" class="hidden">
+                <x-form.input light id="editUser_residentId" name="display_resident_id" label="Resident ID"
+                    readonly raised :use-old="false" />
+                <x-form.input light id="editUser_civil_status" name="civil_status" label="Civil Status"
+                    type="select" required :use-old="false" :value="$editOld['civil_status'] ?? null" :options="[
+                        'Single' => 'Single',
+                        'Married' => 'Married',
+                        'Widowed' => 'Widowed',
+                        'Separated' => 'Separated',
+                        'Divorced' => 'Divorced',
+                    ]" />
 
-                <div class="mt-3 grid gap-4 sm:grid-cols-2">
-                    <x-form.input light id="editUser_civil_status" name="civil_status" label="Civil Status"
-                        type="select" required :use-old="false" :value="$editOld['civil_status'] ?? null" :options="[
-                            'Single' => 'Single',
-                            'Married' => 'Married',
-                            'Widowed' => 'Widowed',
-                            'Separated' => 'Separated',
-                            'Divorced' => 'Divorced',
-                        ]" />
+                <x-form.input light id="editUser_religion" name="religion" label="Religion (Optional)"
+                    placeholder="Enter religion" :use-old="false" :value="$editOld['religion'] ?? null" />
 
-                    <x-form.input light id="editUser_religion" name="religion" label="Religion (Optional)"
-                        placeholder="Enter religion" :use-old="false" :value="$editOld['religion'] ?? null" />
+                <x-form.input light id="editUser_occupation" name="occupation" label="Occupation (Optional)"
+                    placeholder="Enter occupation" :use-old="false" :value="$editOld['occupation'] ?? null" />
 
-                    <x-form.input light id="editUser_occupation" name="occupation" label="Occupation (Optional)"
-                        placeholder="Enter occupation" :use-old="false" :value="$editOld['occupation'] ?? null" />
+                <x-form.input light id="editUser_house_number" name="house_number"
+                    label="House Number (Optional)" placeholder="Enter house number" :use-old="false"
+                    :value="$editOld['house_number'] ?? null" />
 
-                    <x-form.input light id="editUser_house_number" name="house_number"
-                        label="House Number (Optional)" placeholder="Enter house number" :use-old="false"
-                        :value="$editOld['house_number'] ?? null" />
+                <x-form.input light id="editUser_barangay" name="barangay" label="Barangay" required
+                    placeholder="Enter barangay" :use-old="false" :value="$editOld['barangay'] ?? null" />
 
-                    <x-form.input light id="editUser_barangay" name="barangay" label="Barangay" required
-                        placeholder="Enter barangay" :use-old="false" :value="$editOld['barangay'] ?? null" />
+                <x-form.input light id="editUser_city_municipality" name="city_municipality"
+                    label="City / Municipality" required placeholder="Enter city or municipality"
+                    :use-old="false" :value="$editOld['city_municipality'] ?? null" />
 
-                    <x-form.input light id="editUser_city_municipality" name="city_municipality"
-                        label="City / Municipality" required placeholder="Enter city or municipality"
-                        :use-old="false" :value="$editOld['city_municipality'] ?? null" />
+                <x-form.input light id="editUser_province" name="province" label="Province" required
+                    placeholder="Enter province" :use-old="false" :value="$editOld['province'] ?? null" />
 
-                    <x-form.input light id="editUser_province" name="province" label="Province" required
-                        placeholder="Enter province" :use-old="false" :value="$editOld['province'] ?? null" />
-
-                    <x-form.input light id="editUser_zip_code" name="zip_code" label="Zip Code" required
-                        placeholder="Enter zip code" :use-old="false" :value="$editOld['zip_code'] ?? null" />
-                </div>
-            </fieldset>
+                <x-form.input light id="editUser_zip_code" name="zip_code" label="Zip Code" required
+                    placeholder="Enter zip code" :use-old="false" :value="$editOld['zip_code'] ?? null" />
+            </x-admin.edit-section>
         </div>
 
         <x-slot:footer>
@@ -178,7 +170,7 @@
                 </div>
             </div>
         </x-slot:footer>
-        </x-modal>
+    </x-admin.modal>
 </form>
 
 <script>
@@ -196,6 +188,13 @@
         const picks = ['department', 'position', 'office'];
         const requiredStaff = ['employment_type', 'department', 'position'];
         const requiredCitizen = ['civil_status', 'barangay', 'city_municipality', 'province', 'zip_code'];
+        const invalidFields = @json(array_keys($errors->getBag('updateUser')->messages()));
+
+        function setRequired(field, required) {
+            const input = $('editUser_' + field);
+            input.required = required;
+            form.querySelector(`label[for="${input.id}"] span`)?.classList.toggle('hidden', !required);
+        }
 
         // Show the "Specify ..." box only when "Others" is picked
         picks.forEach((name) => {
@@ -222,13 +221,18 @@
 
         // keepOld = true when reopening after a failed save: keep the values the user typed.
         window.openEditUserModal = function(id, keepOld = false) {
-            const u = window.userRecords[id];
+            const u = window.userRecords?.[id];
             if (!u) return;
 
             if (typeof closeViewUserModal === 'function') closeViewUserModal();
 
             form.action = u.update_url;
             $('editUser_id').value = id;
+            fields.forEach((field) => {
+                const input = $('editUser_' + field);
+                if (keepOld && invalidFields.includes(field)) input.setAttribute('aria-invalid', 'true');
+                else input.removeAttribute('aria-invalid');
+            });
 
             if (!keepOld) {
                 $('editUserErrors')?.remove();
@@ -252,15 +256,19 @@
 
             const note = $('editUserRoleNote');
             note.textContent = u.is_self ? "You can't change your own role." :
-                (isCitizen ? '  Citizen accounts keep the citizen role.' : '');
+                (isCitizen ? '  ' : '');
             note.classList.toggle('hidden', !locked);
 
             // Employment: staff / admin only. Citizen details: citizens with a profile only.
             const showCitizen = isCitizen && u.has_citizen;
+            $('editUser_employeeId').value = u.employee_id || 'Not assigned';
+            $('editUser_residentId').value = u.resident_number || '';
             $('editUserEmployment').classList.toggle('hidden', isCitizen);
             $('editUserCitizen').classList.toggle('hidden', !showCitizen);
             requiredStaff.forEach((f) => $('editUser_' + f).required = !isCitizen);
-            requiredCitizen.forEach((f) => $('editUser_' + f).required = showCitizen);
+            setRequired('email', !u.is_barangay_issued);
+            requiredCitizen.forEach((field) => setRequired(field, showCitizen && (!u.is_barangay_issued || !!u[field])));
+            $('editUserContactNote').classList.toggle('hidden', !u.is_barangay_issued);
 
             // Refresh the "Specify ..." boxes (after the Employment section is shown or hidden)
             picks.forEach((f) => $('editUser_' + f).dispatchEvent(new Event('change')));

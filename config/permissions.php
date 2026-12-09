@@ -25,6 +25,8 @@ return [
         'residents.view' => [
             'residents.add' => 'Register residents',
             'residents.update' => 'Update resident profiles',
+            'residents.verify-in-person' => 'Verify residents in person',
+            'residents.issue-sign-in' => 'Issue resident sign-in details',
         ],
         'permits.review' => [
             'permits.approve' => 'Approve',

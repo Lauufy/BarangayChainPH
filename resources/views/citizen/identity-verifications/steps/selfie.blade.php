@@ -44,26 +44,7 @@
             </div>
         </div>
 
-        {{-- Live camera (circle) --}}
-        <div id="camera-box" class="hidden">
-            <div id="face-guide"
-                class="relative mx-auto aspect-square w-64 overflow-hidden rounded-full border-4 border-(--gray-300) bg-(--gray-900) transition-colors sm:w-72">
-                <video id="camera-video" autoplay playsinline muted
-                    class="h-full w-full -scale-x-100 object-cover"></video>
-            </div>
-
-            <p id="face-status" role="status" aria-live="polite"
-                class="mt-3 text-center text-sm font-medium text-(--gray-600) dark:text-(--gray-300)"></p>
-
-            <div class="mt-3 flex justify-center gap-2">
-                <button type="button" id="retry-camera"
-                    class="hidden items-center justify-center rounded-md border border-(--gray-300) bg-(--white) px-5 py-2.5 text-sm font-semibold text-(--gray-700) transition hover:bg-(--gray-50) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--blue-300) sm:py-2 dark:border-(--gray-600) dark:bg-(--gray-800) dark:text-(--gray-200) dark:hover:bg-(--gray-700)">Try
-                    again</button>
-                <button type="button" id="take-photo"
-                    class="inline-flex items-center justify-center rounded-md bg-(--blue-600) px-5 py-2.5 text-sm font-semibold text-(--white) transition hover:bg-(--blue-700) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--blue-600) sm:py-2">Take
-                    photo</button>
-            </div>
-        </div>
+        <x-identity.face-camera id="camera-box" />
 
         <p id="selfie-error" class="mt-2 text-center text-sm text-(--red-600)" role="alert"></p>
     </section>

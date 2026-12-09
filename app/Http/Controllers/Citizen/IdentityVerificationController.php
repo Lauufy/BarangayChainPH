@@ -87,7 +87,7 @@ class IdentityVerificationController extends Controller
         $verification = $this->draftFor($user);
 
         if (! $verification && in_array($status, [IdentityVerification::PENDING, IdentityVerification::RESUBMISSION_REQUIRED, IdentityVerification::VERIFIED], true)) {
-            $verification = $user->latestIdentityVerification;
+            $verification = $user->currentIdentityVerification();
         }
 
         return view('citizen.identity-verifications.index', [
@@ -572,8 +572,11 @@ class IdentityVerificationController extends Controller
     // Allow citizens to open only their own uploaded ID.
     public function document(Request $request, IdentityVerification $verification): RedirectResponse
     {
-        abort_unless($verification->user_id === $request->user()->id, 404);
+        $user = $request->user();
         $type = $request->query('type', 'document');
+        $isIssuedResidentPhoto = $type === 'selfie' && $user->hasBarangayCredentials()
+            && $verification->isVerified() && $user->currentIdentityVerification()?->is($verification);
+        abort_unless($verification->user_id === $user->id || $isIssuedResidentPhoto, 404);
         $path = match ($type) {
             'document' => $verification->document_path,
             'document_back' => $verification->document_back_key,
@@ -609,7 +612,7 @@ class IdentityVerificationController extends Controller
 
     private function hasActiveVerification(User $user): bool
     {
-        return $user->identityVerifications()
+        return $user->hasBarangayCredentials() || $user->identityVerifications()
             ->whereIn('status', [IdentityVerification::PENDING, IdentityVerification::RESUBMISSION_REQUIRED, IdentityVerification::VERIFIED])
             ->exists();
     }

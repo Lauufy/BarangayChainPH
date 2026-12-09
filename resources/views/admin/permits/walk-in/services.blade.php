@@ -10,7 +10,7 @@
                 <p class="font-semibold">Complete the resident profile before starting an application.</p>
                 <p class="mt-1">The existing application rules require date of birth, gender, civil status, nationality, birthplace, and address details.</p>
                 @if (auth()->user()->hasPermission('residents.update'))
-                    <a class="mt-3 inline-flex font-semibold underline" href="{{ route('admin.residents.show', $resident) }}">Complete resident profile</a>
+                    <a class="mt-3 inline-flex font-semibold underline" href="{{ $resident->directoryUrl(auth()->user(), ['edit_resident' => $resident->id, 'return_to_walk_in' => 1]) }}">Complete resident profile</a>
                 @endif
             </section>
         @else

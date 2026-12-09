@@ -57,10 +57,20 @@
                 Permissions
             </button>
 
-            <a id="viewResidentProfileBtn" href="#"
-                class="hidden items-center justify-center rounded-md border border-(--blue-700)/30 px-4 py-3 text-sm font-semibold text-(--blue-700) transition hover:bg-(--blue-50) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--blue-500) dark:border-(--celadon-500)/40 dark:text-(--celadon-500) dark:hover:bg-(--celadon-500)/10">
-                Open full resident profile
-            </a>
+            @if (auth()->user()->hasPermission('residents.issue-sign-in'))
+                <button type="button" id="viewResidentIssueSignInBtn"
+                    aria-haspopup="dialog" aria-controls="issueResidentSignInModal"
+                    class="hidden items-center justify-center rounded-md border border-(--blue-700)/30 px-4 py-3 text-sm font-semibold text-(--blue-700) hover:bg-(--blue-50) focus-visible:outline-2 focus-visible:outline-offset-2 dark:border-(--celadon-500)/40 dark:text-(--celadon-500) dark:hover:bg-(--celadon-500)/10">
+                    Issue Sign-In Details
+                </button>
+            @endif
+
+            @if (auth()->user()->hasPermission('residents.verify-in-person'))
+                <a id="viewResidentPhotoBtn" href="#"
+                    class="hidden items-center justify-center rounded-md border border-(--blue-700)/30 px-4 py-3 text-sm font-semibold text-(--blue-700) hover:bg-(--blue-50) dark:border-(--celadon-500)/40 dark:text-(--celadon-500) dark:hover:bg-(--celadon-500)/10">
+                    Take Resident Photo
+                </a>
+            @endif
 
             <div class="grid grid-cols-2 gap-3 sm:ml-auto sm:w-80">
                 <button type="button" data-modal-close
@@ -75,77 +85,109 @@
     </x-slot:footer>
     </x-modal>
 
+    @if (auth()->user()->hasPermission('residents.issue-sign-in'))
+        @include('admin.residents.partials.issue-sign-in', ['resident' => null])
+    @endif
+
     <script>
         (function() {
-            const modal = document.getElementById('viewUserModal');
-            const $ = (id) => document.getElementById(id);
-            let currentId = null;
+            let initialized;
+            function initializeViewUser() {
+                const modal = document.getElementById('viewUserModal');
+                if (!modal || modal === initialized) return;
+                initialized = modal;
+                const $ = (id) => document.getElementById(id);
+                let currentId = null;
 
-            window.openDirectoryModal = function(key) {
-                const u = (window.directoryRecords || {})[key];
-                if (!u) return;
-                currentId = u.id;
+                window.openDirectoryModal = function(key) {
+                    const u = (window.directoryRecords || {})[key];
+                    if (!u) return;
+                    currentId = u.id;
 
-                // Photo, or initials when there is no photo
-                const img = $('viewUserAvatar');
-                if (u.avatar_url) img.src = u.avatar_url;
-                img.classList.toggle('hidden', !u.avatar_url);
-                $('viewUserInitials').classList.toggle('hidden', !!u.avatar_url);
-                $('viewUserInitials').textContent = window.userInitials(u.name);
+                    // Photo, or initials when there is no photo
+                    const img = $('viewUserAvatar');
+                    if (u.avatar_url) img.src = u.avatar_url;
+                    img.classList.toggle('hidden', !u.avatar_url);
+                    $('viewUserInitials').classList.toggle('hidden', !!u.avatar_url);
+                    $('viewUserInitials').textContent = window.userInitials(u.name);
 
-                $('viewUserName').textContent = u.name;
-                $('viewUserEmail').textContent = u.email || 'No email address';
-                $('viewUserRole').textContent = u.role_label || u.role;
+                    $('viewUserName').textContent = u.name;
+                    $('viewUserEmail').textContent = u.email || 'No email address';
+                    $('viewUserRole').textContent = u.role_label || u.role;
 
-                // Show only the badge that matches this account's status
-                modal.querySelectorAll('[data-status-badge]').forEach((el) =>
-                    el.classList.toggle('hidden', el.dataset.statusBadge !== u.status));
+                    // Show only the badge that matches this account's status
+                    modal.querySelectorAll('[data-status-badge]').forEach((el) =>
+                        el.classList.toggle('hidden', el.dataset.statusBadge !== u.status));
 
-                // Staff fields hide for citizens, citizen fields hide for staff / admin
-                const isCitizen = u.role === 'citizen' || u.role === 'resident';
-                modal.querySelectorAll('[data-field]').forEach((el) => {
-                    const group = el.dataset.group;
-                    el.textContent = u[el.dataset.field] || '—';
-                    el.parentElement.classList.toggle('hidden',
-                        (group === 'staff' && isCitizen) || (group === 'citizen' && !isCitizen));
+                    // Staff fields hide for citizens, citizen fields hide for staff / admin
+                    const isCitizen = u.role === 'citizen' || u.role === 'resident';
+                    modal.querySelectorAll('[data-field]').forEach((el) => {
+                        const group = el.dataset.group;
+                        el.textContent = u[el.dataset.field] || '—';
+                        el.parentElement.classList.toggle('hidden',
+                            (group === 'staff' && isCitizen) || (group === 'citizen' && !isCitizen));
+                    });
+
+                    $('viewUserPermissions').classList.toggle('hidden', !u.is_account || !u.is_staff);
+                    $('viewUserPermissionCount').textContent = u.permission_count || 0;
+
+                    // Permissions button: staff only, and nobody manages their own
+                    const canEditAccount = u.is_account && @json(auth()->user()->hasPermission('users.update')) && !(u.role === 'admin' && !@json(auth()->user()->isAdmin()));
+                    $('viewUserEditBtn').classList.toggle('hidden', !canEditAccount);
+                    const showPerms = u.is_account && @json(auth()->user()->hasPermission('users.manage-permissions')) && u.is_staff && !u.is_self;
+                    $('viewUserPermissionsBtn').classList.toggle('hidden', !showPerms);
+                    $('viewUserPermissionsBtn').classList.toggle('inline-flex', showPerms);
+
+                    const issueButton = $('viewResidentIssueSignInBtn');
+                    if (issueButton) {
+                        const canIssue = !!u.issue_sign_in_url;
+                        issueButton.classList.toggle('hidden', !canIssue);
+                        issueButton.classList.toggle('inline-flex', canIssue);
+
+                        const form = $('issueResidentSignInForm');
+                        form.action = u.issue_sign_in_url || '#';
+                        form.elements.verification_version.value = u.issue_sign_in_version || '';
+                        form.querySelector('[data-issue-resident-name]').textContent = u.name;
+                    }
+                    const photoLink = $('viewResidentPhotoBtn');
+                    if (photoLink) {
+                        photoLink.href = u.resident_photo_url || '#';
+                        photoLink.classList.toggle('hidden', !u.resident_photo_url);
+                        photoLink.classList.toggle('inline-flex', !!u.resident_photo_url);
+                    }
+
+                    modal.classList.remove('hidden');
+                    modal.classList.add('flex');
+                };
+
+                window.openViewUserModal = function(id) {
+                    window.openDirectoryModal(`account-${id}`);
+                };
+
+                window.closeViewUserModal = function() {
+                    modal.classList.add('hidden');
+                    modal.classList.remove('flex');
+                };
+
+                $('viewResidentIssueSignInBtn')?.addEventListener('click', () => {
+                    if (!$('issueResidentSignInForm').elements.verification_version.value) return;
+                    closeViewUserModal();
+                    const confirmation = $('issueResidentSignInModal');
+                    confirmation.classList.remove('hidden');
+                    confirmation.classList.add('flex');
                 });
 
-                $('viewUserPermissions').classList.toggle('hidden', !u.is_account || !u.is_staff);
-                $('viewUserPermissionCount').textContent = u.permission_count || 0;
+                $('viewUserPermissionsBtn').addEventListener('click', function() {
+                    closeViewUserModal();
+                    openPermissionsModal(currentId);
+                });
 
-                // Permissions button: staff only, and nobody manages their own
-                const canEditAccount = u.is_account && @json(auth()->user()->hasPermission('users.update')) && !(u.role === 'admin' && !@json(auth()->user()->isAdmin()));
-                $('viewUserEditBtn').classList.toggle('hidden', !canEditAccount);
-                const showPerms = u.is_account && @json(auth()->user()->hasPermission('users.manage-permissions')) && u.is_staff && !u.is_self;
-                $('viewUserPermissionsBtn').classList.toggle('hidden', !showPerms);
-                $('viewUserPermissionsBtn').classList.toggle('inline-flex', showPerms);
-
-                const profileLink = $('viewResidentProfileBtn');
-                profileLink.href = u.profile_url || '#';
-                profileLink.classList.toggle('hidden', !u.profile_url);
-                profileLink.classList.toggle('inline-flex', !!u.profile_url);
-
-                modal.classList.remove('hidden');
-                modal.classList.add('flex');
-            };
-
-            window.openViewUserModal = function(id) {
-                window.openDirectoryModal(`account-${id}`);
-            };
-
-            window.closeViewUserModal = function() {
-                modal.classList.add('hidden');
-                modal.classList.remove('flex');
-            };
-
-            $('viewUserPermissionsBtn').addEventListener('click', function() {
-                closeViewUserModal();
-                openPermissionsModal(currentId);
-            });
-
-            $('viewUserEditBtn').addEventListener('click', function() {
-                closeViewUserModal();
-                openEditUserModal(currentId);
-            });
+                $('viewUserEditBtn').addEventListener('click', function() {
+                    closeViewUserModal();
+                    openEditUserModal(currentId);
+                });
+            }
+            initializeViewUser();
+            document.addEventListener('admin:content-swapped', initializeViewUser);
         })();
     </script>

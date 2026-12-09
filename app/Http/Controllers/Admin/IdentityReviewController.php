@@ -10,7 +10,6 @@ use App\Models\IdentityVerification;
 use App\Models\User;
 use App\Notifications\CitizenSubmissionReceived;
 use App\Notifications\IdentityVerificationReviewed;
-use App\Services\ResidentLinkService;
 use App\Services\SupabaseStorage;
 use App\Support\CacheVersion;
 use Illuminate\Http\RedirectResponse;
@@ -88,12 +87,13 @@ class IdentityReviewController extends Controller
 
         $verification->load('user.citizenProfile', 'citizenProfile', 'reviewer');
         $user = $verification->user;
-        $profile = $verification->citizenProfile ?? $user->citizenProfile;
+        $profile = $verification->citizenProfile ?? $user?->citizenProfile;
+        $citizenName = $user?->name ?? $profile?->full_name ?? 'Resident';
         $documentUrl = route('admin.identity-verification.document', $verification);
         $documentBackUrl = route('admin.identity-verification.document-back', $verification);
         $selfieUrl = route('admin.identity-verification.selfie', $verification);
         $fields = [
-            'Name' => $user->name,
+            'Name' => $citizenName,
             'Date of birth' => $profile?->date_of_birth?->format('M j, Y'),
             'Gender' => $profile?->gender,
             'Civil status' => $profile?->civil_status,
@@ -101,10 +101,10 @@ class IdentityReviewController extends Controller
             'Place of birth' => $profile?->place_of_birth,
             'Religion' => $profile?->religion,
             'Occupation' => $profile?->occupation,
-            'Phone' => $user->phone,
+            'Phone' => $verification->isInPerson() ? $profile?->contact_phone : $user?->phone,
         ];
         $wideFields = [
-            'Email' => $user->email,
+            'Email' => $verification->isInPerson() ? $profile?->contact_email : $user?->email,
             'Address' => $profile?->address,
         ];
         $selfieCaption = ! $verification->selfie_path
@@ -115,6 +115,7 @@ class IdentityReviewController extends Controller
             'verification' => $verification,
             'profile' => $profile,
             'user' => $user,
+            'citizenName' => $citizenName,
             'documentUrl' => $documentUrl,
             'documentBackUrl' => $documentBackUrl,
             'selfieUrl' => $selfieUrl,
@@ -128,8 +129,7 @@ class IdentityReviewController extends Controller
             'hasBackDocument' => filled($verification->document_back_key),
             'isBackImage' => filled($verification->document_back_key)
                 && ! str_ends_with($verification->document_back_key, '.pdf'),
-            'rejectedBefore' => IdentityVerification::where('user_id', $verification->user_id)
-                ->where('status', IdentityVerification::REJECTED)->count(),
+            'rejectedBefore' => $user ? $user->identityVerifications()->where('status', IdentityVerification::REJECTED)->count() : 0,
             'processingHistory' => AuditLog::query()->forSubject($verification)->latest('created_at')->limit(25)->get()
                 ->map(fn (AuditLog $log): array => $auditExport->tableRow($log)),
         ]);
@@ -216,6 +216,8 @@ class IdentityReviewController extends Controller
     // Save the decision (only pending applications can be reviewed)
     private function review(Request $request, IdentityVerification $verification, string $status, ?string $reason = null)
     {
+        abort_if($verification->isInPerson(), 409);
+
         $route = 'admin.identity-verification.index';
 
         $updated = DB::transaction(function () use ($verification, $status, $reason, $request): bool {
@@ -233,7 +235,14 @@ class IdentityReviewController extends Controller
             if ($status === IdentityVerification::VERIFIED) {
                 $profile = $locked->citizenProfile()->lockForUpdate()->first()
                     ?? $account->citizenProfile()->lockForUpdate()->first();
-                $locked->approved_identity = app(ResidentLinkService::class)->captureIdentity($account, $profile);
+                $profileValues = $profile?->getRawOriginal() ?? [];
+                unset($profileValues['updated_at']);
+                ksort($profileValues);
+                $locked->approved_identity = [
+                    'name' => $account->name,
+                    'date_of_birth' => $profile?->date_of_birth?->toDateString(),
+                    'profile_fingerprint' => hash_hmac('sha256', json_encode($profileValues, JSON_THROW_ON_ERROR), config('app.key')),
+                ];
             }
 
             return $locked->save();

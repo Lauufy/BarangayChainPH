@@ -4,12 +4,20 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\CitizenProfile;
+use App\Models\IdentityVerification;
+use App\Models\User;
+use App\Services\AuditLogger;
+use App\Services\SupabaseStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Throwable;
 
 class ResidentController extends Controller
 {
@@ -19,7 +27,7 @@ class ResidentController extends Controller
         $term = trim($filters['search'] ?? '');
         $walkIn = $request->boolean('walk_in');
 
-        if (! $walkIn && $term === '' && $request->user()->hasPermission('users.view')) {
+        if (! $walkIn && $term === '' && ! $request->filled('view_resident') && $request->user()->hasPermission('users.view')) {
             return redirect()->route('admin.users.index', ['users_tab' => 'citizens']);
         }
 
@@ -36,7 +44,8 @@ class ResidentController extends Controller
             })
             ->orderByDesc('created_at')
             ->paginate(15)
-            ->withQueryString();
+            ->setPath(route('admin.residents.index'))
+            ->appends($request->except('take_photo', 'issue_on_verification', 'view_resident', 'edit_resident', 'return_to_walk_in', 'applications_page'));
 
         $rows = $residents->getCollection()->map(fn (CitizenProfile $resident): object => (object) [
             'kind' => 'resident',
@@ -59,9 +68,16 @@ class ResidentController extends Controller
         $userRecords = collect();
         $statuses = UserController::STATUSES;
         $statusVariants = ['active' => 'success', 'inactive' => 'neutral', 'suspended' => 'danger'];
+        $photoResidentId = $request->integer('take_photo') ?: $request->session()->get('resident_photo_id');
+        $photoResident = $photoResidentId && $request->user()->hasPermission('residents.verify-in-person')
+            ? CitizenProfile::query()->activeInRegistry()->with('latestIdentityVerification.reviewer')->find($photoResidentId)
+            : null;
+        $editResident = CitizenProfile::focusedDirectoryRecord($request, 'edit_resident', 'residents.update');
+        $viewResident = CitizenProfile::focusedDirectoryRecord($request, 'view_resident', 'residents.view');
+        $applications = $viewResident?->serviceRequests()->latest()->paginate(10, ['*'], 'applications_page')->withQueryString();
 
         return view('admin.residents.index', compact(
-            'residents', 'term', 'walkIn', 'rows', 'paginator', 'directoryTabs', 'userRecords', 'statuses', 'statusVariants'
+            'residents', 'term', 'walkIn', 'rows', 'paginator', 'directoryTabs', 'userRecords', 'statuses', 'statusVariants', 'photoResident', 'editResident', 'viewResident', 'applications'
         ));
     }
 
@@ -135,22 +151,211 @@ class ResidentController extends Controller
                 ->with('success', 'Resident registered. Complete any missing profile details before starting the application.');
         }
 
+        if ($request->user()->hasPermission('residents.verify-in-person')) {
+            $parameters = ['take_photo' => $resident->id];
+            if ($request->user()->hasPermission('residents.issue-sign-in')) {
+                $parameters['issue_on_verification'] = $resident->registrationIssuanceToken($request->user());
+            }
+
+            $directory = $request->user()->hasPermission('users.view')
+                ? redirect()->route('admin.users.index', ['users_tab' => 'citizens'] + $parameters)
+                : redirect()->route('admin.residents.index', $parameters);
+
+            return $directory->with('success', 'Resident registered successfully.');
+        }
+
         return redirect()->route('admin.residents.index')->with('success', 'Resident registered successfully.');
     }
 
-    public function show(CitizenProfile $resident): View
+    public function verifyInPerson(Request $request, CitizenProfile $resident, SupabaseStorage $storage, AuditLogger $audit): Response|RedirectResponse
+    {
+        abort_unless($resident->canVerifyInPerson(), 404);
+
+        $staff = $request->user();
+        [$destination, $parameters] = match ($request->input('return_page')) {
+            'users' => $staff->hasPermission('users.view')
+                ? ['admin.users.index', ['users_tab' => 'citizens']]
+                : ['admin.residents.index', []],
+            'registry' => ['admin.residents.index', []],
+            default => $staff->hasPermission('users.view')
+                ? ['admin.users.index', ['users_tab' => 'citizens']]
+                : ['admin.residents.index', []],
+        };
+        $issuanceToken = $request->input('issue_on_verification');
+        $autoIssue = in_array($request->input('return_page'), ['users', 'registry'], true)
+            && $resident->acceptsRegistrationIssuance($staff, $issuanceToken);
+        $return = redirect()->route($destination, $parameters);
+        $retry = $autoIssue ? redirect()->route($destination, $parameters + [
+            'take_photo' => $resident->id,
+            'issue_on_verification' => $issuanceToken,
+        ]) : $return;
+
+        $validator = validator($request->all(), [
+            'original_id_checked' => ['accepted'],
+            'name_and_birth_date_confirmed' => ['accepted'],
+            'photo_consent' => ['accepted'],
+            'photo' => ['required', 'image', 'mimes:jpg,jpeg,png', 'max:5120'],
+            'verification_version' => ['required', 'string', 'size:64'],
+        ], [
+            'original_id_checked.accepted' => 'Confirm that you inspected the original ID.',
+            'name_and_birth_date_confirmed.accepted' => 'Confirm that the name and date of birth match the original ID.',
+            'photo_consent.accepted' => 'Confirm that the resident consented to the photo.',
+            'photo.required' => 'Take a resident photo before submitting.',
+            'photo.mimes' => 'The photo must be a JPG or PNG.',
+            'photo.max' => 'The photo must be 5 MB or smaller.',
+        ]);
+        if ($validator->fails()) {
+            return $retry->with('resident_photo_id', $resident->id)->withErrors($validator, 'residentPhoto')
+                ->withInput($request->only('original_id_checked', 'name_and_birth_date_confirmed', 'photo_consent'));
+        }
+
+        $version = $validator->validated()['verification_version'];
+        $staleMessage = 'The resident details or latest verification changed. Review them before taking another photo.';
+        if (! hash_equals($resident->inPersonVerificationVersion(), $version)) {
+            return $retry->with('resident_photo_id', $resident->id)
+                ->withErrors(['verification_version' => $staleMessage], 'residentPhoto');
+        }
+
+        $path = null;
+        try {
+            // Some installations also enforce the existing channel and evidence constraints.
+            $hasChannelFields = Schema::hasColumns('identity_verifications', ['channel', 'observed_identity']);
+            $path = $storage->upload($request->file('photo'), 'identity-selfies/residents/'.$resident->id);
+            $issued = DB::transaction(function () use ($resident, $staff, $audit, $version, $path, $staleMessage, $hasChannelFields, $autoIssue, $issuanceToken): ?array {
+                $locked = CitizenProfile::query()->lockForUpdate()->findOrFail($resident->id);
+                if (! $locked->canVerifyInPerson() || ! hash_equals($locked->inPersonVerificationVersion(), $version)
+                    || ($autoIssue && ! $locked->acceptsRegistrationIssuance($staff, $issuanceToken))) {
+                    throw ValidationException::withMessages(['verification_version' => $staleMessage]);
+                }
+
+                $checkedAt = now();
+                $verification = $locked->identityVerifications()->make([
+                    'verification_method' => IdentityVerification::IN_PERSON,
+                    'status' => IdentityVerification::VERIFIED,
+                    'selfie_path' => $path,
+                    'selfie_source' => 'camera',
+                    'consented_at' => $checkedAt,
+                    'submitted_at' => $checkedAt,
+                    'reviewed_by' => $staff->id,
+                    'reviewed_at' => $checkedAt,
+                ]);
+                $verification->approved_identity = [
+                    'name' => $locked->full_name,
+                    'date_of_birth' => $locked->date_of_birth->toDateString(),
+                ];
+                if ($hasChannelFields) {
+                    $verification->channel = IdentityVerification::IN_PERSON;
+                    $verification->observed_identity = $verification->approved_identity;
+                }
+                $verification->save();
+
+                if (! $autoIssue) {
+                    return null;
+                }
+
+                $locked->setRelation('latestIdentityVerification', $verification);
+
+                return [$locked, $this->issueCredentials($locked, $staff, $audit, $locked->inPersonVerificationVersion())];
+            });
+        } catch (ValidationException $exception) {
+            $storage->delete($path);
+
+            return $retry->with('resident_photo_id', $resident->id)
+                ->withErrors($exception->errors(), 'residentPhoto');
+        } catch (Throwable $exception) {
+            report($exception);
+            if ($path !== null) {
+                // A failed commit response can leave a saved row. Confirm before deleting its photo.
+                try {
+                    if (! IdentityVerification::query()->where('citizen_profile_id', $resident->id)->where('selfie_path', $path)->exists()) {
+                        $storage->delete($path);
+                    }
+                } catch (Throwable $cleanupException) {
+                    report($cleanupException);
+                }
+            }
+
+            return $retry->with('resident_photo_id', $resident->id)
+                ->withErrors(['photo' => 'The verification could not be confirmed. Check the resident status and try again if needed.'], 'residentPhoto')
+                ->withInput($request->only('original_id_checked', 'name_and_birth_date_confirmed', 'photo_consent'));
+        }
+
+        return $issued ? $this->signInReceipt($request, ...$issued) : $return->with('success', 'Resident verified successfully.');
+    }
+
+    public function issueSignInDetails(Request $request, CitizenProfile $resident, AuditLogger $audit): Response|RedirectResponse
     {
         abort_if($resident->superseded_by_profile_id !== null, 404);
-        $resident->load(['user.latestIdentityVerification.reviewer', 'latestIdentityVerification.reviewer']);
-        $applications = $resident->serviceRequests()->latest()->paginate(10, ['*'], 'applications_page');
+        $return = redirect()->to($resident->directoryUrl($request->user()));
+        $version = $request->input('verification_version');
 
-        return view('admin.residents.show', compact('resident', 'applications'));
+        try {
+            [$issuedResident, $temporaryPassword] = DB::transaction(function () use ($resident, $request, $audit, $version): array {
+                $locked = CitizenProfile::query()->activeInRegistry()->lockForUpdate()->findOrFail($resident->id);
+
+                return [$locked, $this->issueCredentials($locked, $request->user(), $audit, $version)];
+            });
+        } catch (ValidationException $exception) {
+            return $return->with('error', $exception->validator->errors()->first('issuance'));
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return $return->with('error', 'Issuance could not be confirmed. Check the resident status before trying again.');
+        }
+
+        return $this->signInReceipt($request, $issuedResident, $temporaryPassword);
+    }
+
+    private function issueCredentials(CitizenProfile $locked, User $staff, AuditLogger $audit, mixed $version): string
+    {
+        if ($locked->user_id !== null) {
+            throw ValidationException::withMessages(['issuance' => 'This resident already has a linked account.']);
+        }
+        if (! $locked->canIssueSignInDetails()) {
+            throw ValidationException::withMessages(['issuance' => 'Sign-in details require a current in-person verification for this resident.']);
+        }
+        if (! is_string($version) || ! hash_equals($locked->inPersonVerificationVersion(), $version)) {
+            throw ValidationException::withMessages(['issuance' => 'The resident details or verification changed. Review the profile before issuing sign-in details.']);
+        }
+
+        $temporaryPassword = Str::password(16);
+        $account = new User([
+            'name' => $locked->full_name,
+            'role' => 'citizen',
+            'status' => 'active',
+            'password' => $temporaryPassword,
+        ]);
+        $account->forceFill([
+            'barangay_credentials_issued_at' => now('UTC'),
+            'resident_password_setup_required' => true,
+        ])->save();
+        CitizenProfile::withoutTimestamps(fn () => $locked->forceFill(['user_id' => $account->id])->save());
+        $audit->log('resident.sign_in_details_issued', $locked, newValues: [
+            'account_id' => $account->id,
+            'verification_id' => $locked->latestIdentityVerification->id,
+        ], actor: $staff);
+
+        return $temporaryPassword;
+    }
+
+    private function signInReceipt(Request $request, CitizenProfile $resident, string $temporaryPassword): Response
+    {
+        if ($request->user()->hasPermission('users.view')) {
+            $directory = app(UserController::class)->index($request->duplicate(['users_tab' => 'citizens', 'full' => 1], []));
+            $directoryUrl = route('admin.users.index', ['users_tab' => 'citizens'], absolute: false);
+        } else {
+            $directory = $this->index($request->duplicate([], []));
+            $directoryUrl = route('admin.residents.index', absolute: false);
+        }
+
+        return response($directory->with(compact('resident', 'temporaryPassword', 'directoryUrl')));
     }
 
     public function update(Request $request, CitizenProfile $resident): RedirectResponse
     {
         abort_if($resident->superseded_by_profile_id !== null, 404);
-        $data = $request->validate([
+        $request->merge(['edit_resident_id' => $resident->id]);
+        $data = $request->validateWithBag('editResident', [
             'full_name' => ['sometimes', 'required', 'string', 'max:255'],
             'date_of_birth' => ['sometimes', 'required', 'date', 'before:today', 'after:1900-01-01'],
             'barangay' => ['sometimes', 'required', 'string', 'max:120'],
@@ -204,13 +409,24 @@ class ResidentController extends Controller
             if ($duplicate) {
                 throw ValidationException::withMessages([
                     'full_name' => 'Another resident profile already matches this name, birth date, and barangay.',
-                ]);
+                ])->errorBag('editResident');
             }
 
             $lockedResident = CitizenProfile::query()->activeInRegistry()->lockForUpdate()->findOrFail($resident->id);
             $lockedResident->update($data);
         });
 
-        return redirect()->route('admin.residents.show', $resident)->with('success', 'Resident profile updated successfully.');
+        if ($request->boolean('inline_resident_edit')) {
+            return back()->with('success', 'Resident profile updated successfully.');
+        }
+
+        $backToWalkIn = $request->boolean('return_to_walk_in') && $request->user()->hasPermission('permits.walk-in')
+            && $resident->fresh()->hasCompleteDetails();
+        $destination = $backToWalkIn ? route('admin.permits.walk-in.services', $resident) : $resident->directoryUrl($request->user(), [
+            'edit_resident' => $request->boolean('return_to_walk_in') ? $resident->id : null,
+            'return_to_walk_in' => $request->boolean('return_to_walk_in') ? 1 : null,
+        ]);
+
+        return redirect()->to($destination)->with('success', 'Resident profile updated successfully.');
     }
 }

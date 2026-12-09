@@ -110,7 +110,7 @@
     <div
         class="border-(--blue-200) bg-(--blue-50) text-(--gray-800) dark:border-(--blue-800) dark:text-(--gray-200) mt-4 rounded-md border px-4 py-3 text-sm dark:bg-[color-mix(in_srgb,var(--blue-900)_40%,transparent)]">
         Need to correct your profile? Update it through your
-        <a href="{{ ($adminAssisted ?? false) ? route('admin.residents.show', $walkInResident) : route('citizen.profile') }}"
+        <a href="{{ ($adminAssisted ?? false) ? $walkInResident->directoryUrl(auth()->user(), ['edit_resident' => $walkInResident->id, 'return_to_walk_in' => 1]) : route('citizen.profile') }}"
             class="text-(--blue-700) hover:text-(--blue-800) dark:text-(--blue-300) dark:hover:text-(--blue-200) font-semibold underline">verified
             profile page</a>
         before applying.

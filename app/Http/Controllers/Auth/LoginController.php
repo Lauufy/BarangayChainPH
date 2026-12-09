@@ -3,18 +3,24 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\CitizenProfile;
 use App\Models\EmployeeProfile;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\OtpService;
 use App\Support\Phone;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+use Throwable;
 
 class LoginController extends Controller
 {
@@ -36,6 +42,8 @@ class LoginController extends Controller
 
     private const STAFF_2FA_REQUIRED = false;
 
+    private const RESIDENT_PASSWORD_SESSION = 'resident_password_setup';
+
     public function create()
     {
         return view('auth.login');
@@ -43,6 +51,7 @@ class LoginController extends Controller
 
     public function store(Request $request, OtpService $otps)
     {
+        $request->session()->forget(self::RESIDENT_PASSWORD_SESSION);
         $byPhone = $request->input('mode') === 'phone';
         $field = $byPhone ? 'phone' : 'identifier';
 
@@ -62,6 +71,7 @@ class LoginController extends Controller
 
         $ip = $request->ip();
         $normalized = Str::lower(trim($data[$field]));
+        $byResidentId = ! $byPhone && ! str_contains($normalized, '@') && Str::startsWith($normalized, ['ctz-', 'res-']);
         $hash = sha1($normalized).'|'.$ip;
 
         $attemptKey = 'login|'.$hash;          // counts wrong attempts
@@ -70,7 +80,11 @@ class LoginController extends Controller
         $ipKey = 'login-ip|'.$ip;
 
         $idLog = [
-            'identifier_type' => $byPhone ? 'phone' : 'email_or_employee_id',
+            'identifier_type' => match (true) {
+                $byPhone => 'phone',
+                $byResidentId => 'resident_id',
+                default => 'email_or_employee_id',
+            },
             'identifier_ref' => substr(hash_hmac('sha256', $normalized, (string) config('app.key')), 0, 16),
         ];
 
@@ -82,14 +96,18 @@ class LoginController extends Controller
         if ($byPhone) {
             $user = User::where('phone', $data['phone'])->first();
         } else {
-            $identifier = trim($data['identifier']);
+            $identifier = strtoupper(trim($data['identifier']));
+            $user = EmployeeProfile::with('user')->where('employee_id', $identifier)->first()?->user;
 
-            $employee = EmployeeProfile::with('user')
-                ->where('employee_id', strtoupper($identifier))
-                ->first();
-
-            $user = $employee?->user
-                ?? User::whereRaw('LOWER(email) = ?', [Str::lower($identifier)])->first();
+            if ($byResidentId && ! $user) {
+                $resident = CitizenProfile::query()->activeInRegistry()->with('user')
+                    ->where('resident_number', $identifier)->first();
+                $user = $resident?->user?->hasBarangayCredentials() ? $resident->user : null;
+            } else {
+                $byResidentId = false;
+                $idLog['identifier_type'] = 'email_or_employee_id';
+                $user ??= User::whereRaw('LOWER(email) = ?', [$normalized])->first();
+            }
         }
 
         if ($user && filled($user->password)) {
@@ -139,6 +157,23 @@ class LoginController extends Controller
         if ($user->status !== 'active') {
             $this->audit('auth.login_blocked', $user, ['reason' => 'status_'.$user->status]);
             $this->fail($field, 'This account is '.$user->status.'. Please contact the barangay office.');
+        }
+
+        if ($user->resident_password_setup_required) {
+            if (! $byResidentId) {
+                $this->fail($field, 'Use your barangay-issued Resident ID to set your new password.');
+            }
+
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+            $request->session()->put(self::RESIDENT_PASSWORD_SESSION, [
+                'user_id' => $user->id,
+                'profile_id' => $resident->id,
+                'proof' => $this->residentPasswordProof($user),
+                'expires' => now()->addMinutes(10)->timestamp,
+            ]);
+
+            return redirect()->route('resident.password.setup');
         }
 
         $isStaff = in_array($user->role, ['admin', 'staff'], true);
@@ -203,6 +238,104 @@ class LoginController extends Controller
             ->with('success', 'We sent a verification code to '.reset($channels).'.');
     }
 
+    public function showResidentPasswordSetup(Request $request): View|RedirectResponse
+    {
+        return $this->pendingResidentAccount($request)
+            ? view('auth.resident-password-setup')
+            : $this->restartResidentSignIn($request);
+    }
+
+    public function storeResidentPasswordSetup(Request $request): RedirectResponse
+    {
+        if (! $this->pendingResidentAccount($request)) {
+            return $this->restartResidentSignIn($request);
+        }
+
+        $data = $request->validate([
+            'password' => ['required', 'string', 'confirmed', 'max:16', Password::min(8)->mixedCase()->numbers()->symbols()->uncompromised()],
+        ]);
+
+        try {
+            $user = DB::transaction(function () use ($request, $data): ?User {
+                $user = $this->pendingResidentAccount($request, lock: true);
+                if (! $user) {
+                    return null;
+                }
+
+                if (Hash::check($data['password'], $user->password)) {
+                    throw ValidationException::withMessages(['password' => 'Choose a password different from your temporary password.']);
+                }
+
+                $user->forceFill([
+                    'password' => $data['password'],
+                    'resident_password_setup_required' => false,
+                    'remember_token' => null,
+                ])->save();
+                app(AuditLogger::class)->log('auth.resident_password_set', $user, actor: $user);
+
+                return $user;
+            });
+        } catch (ValidationException $exception) {
+            throw $exception;
+        } catch (Throwable $exception) {
+            report($exception);
+            $request->session()->forget(self::RESIDENT_PASSWORD_SESSION);
+
+            return redirect()->route('login')->withErrors([
+                'identifier' => 'Password setup could not be confirmed. Sign in again with your current password.',
+            ]);
+        }
+
+        if (! $user) {
+            return $this->restartResidentSignIn($request);
+        }
+
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+        Auth::login($user);
+
+        return redirect()->route('citizen.dashboard')->with('success', 'Your new password was saved.');
+    }
+
+    private function pendingResidentAccount(Request $request, bool $lock = false): ?User
+    {
+        $pending = $request->session()->get(self::RESIDENT_PASSWORD_SESSION);
+        if (! $pending || $pending['expires'] <= now()->timestamp) {
+            return null;
+        }
+
+        $account = User::query();
+        if ($lock) {
+            $account->lockForUpdate();
+        }
+        $user = $account->find($pending['user_id']);
+        if (! $user?->hasBarangayCredentials() || ! $user->resident_password_setup_required
+            || $user->status !== 'active' || ! hash_equals($pending['proof'], $this->residentPasswordProof($user))) {
+            return null;
+        }
+
+        $profile = $user->citizenProfile()->activeInRegistry()->whereKey($pending['profile_id']);
+        if ($lock) {
+            $profile->lockForUpdate();
+        }
+
+        return $profile->first() ? $user : null;
+    }
+
+    private function residentPasswordProof(User $user): string
+    {
+        return hash_hmac('sha256', $user->password, (string) config('app.key'));
+    }
+
+    private function restartResidentSignIn(Request $request): RedirectResponse
+    {
+        $request->session()->forget(self::RESIDENT_PASSWORD_SESSION);
+
+        return redirect()->route('login')->withErrors([
+            'identifier' => 'Sign in with your Resident ID and temporary password to continue.',
+        ]);
+    }
+
     public function destroy(Request $request)
     {
         Auth::guard('web')->logout();
@@ -225,7 +358,7 @@ class LoginController extends Controller
         try {
             // Adjust to your AuditLogger::log() signature. It must accept a null subject.
             app(AuditLogger::class)->log($action, $user, newValues: $values + ['ip_address' => request()->ip()]);
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             report($e); // A logging failure must never reveal whether an account exists.
         }
     }

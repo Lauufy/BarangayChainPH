@@ -3,7 +3,7 @@
         'Account / Name',
         'Role',
         ['label' => 'Contact', 'align' => $residentOnly ? 'left' : 'center'],
-        $residentOnly ? 'Account Status / Identity Status' : 'Account Status',
+        'Account Status',
         $residentOnly ? 'Date Created / Registered' : 'Date Created',
         ['label' => 'Actions', 'align' => 'center'],
     ])" :empty="$paginator->isEmpty()" message="No users or residents found." :fixed="$residentOnly" :stacked="!$residentOnly"
@@ -38,15 +38,10 @@
                         </div>
                     @endif
                 </td>
-                <td data-label="{{ $residentOnly ? 'Account status / identity status' : 'Account status' }}">
+                <td data-label="Account status">
                     @if ($residentOnly)
-                        <x-tables.badge status class="normal-case!" :variant="match ($row->identity_status) {
-                            'verified' => 'success',
-                            'pending', 'resubmission_required' => 'warning',
-                            'rejected' => 'danger',
-                            default => 'neutral',
-                        }">
-                            Identity: {{ ucfirst(str_replace('_', ' ', $row->identity_status)) }}
+                        <x-tables.badge status class="normal-case!" :variant="$statusVariants[$row->resident->user?->status] ?? 'neutral'">
+                            {{ $statuses[$row->resident->user?->status] ?? ($row->identity_status === 'verified' ? 'Sign-in details not issued' : 'No online account') }}
                         </x-tables.badge>
                     @else
                         <x-tables.badge status :variant="$statusVariants[$row->account_status] ?? 'neutral'" class="normal-case!">
@@ -63,11 +58,16 @@
                             <x-tables.action label="View" icon="file-search" onclick="openDirectoryModal('{{ $row->view_key }}')" />
                             @if ($row->account)
                                 @include('admin.users.row-actions', ['account' => $row->account])
+                            @elseif ($row->resident && auth()->user()->hasPermission('residents.update'))
+                                @include('admin.residents.partials.edit-action', ['resident' => $row->resident])
                             @endif
                         </div>
                     @elseif ($row->resident && auth()->user()->hasPermission('residents.view'))
-                        <div class="flex justify-center">
-                            <x-tables.action label="View profile" icon="file-search" :href="route('admin.residents.show', $row->resident)" />
+                        <div class="flex justify-center gap-1.5">
+                            <x-tables.action label="View" icon="file-search" :href="route('admin.residents.index', ['view_resident' => $row->resident->id])" />
+                            @if (auth()->user()->hasPermission('residents.update'))
+                                @include('admin.residents.partials.edit-action', ['resident' => $row->resident])
+                            @endif
                         </div>
                     @else
                         <span class="text-slate-400">—</span>

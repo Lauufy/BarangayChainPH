@@ -28,6 +28,10 @@ Route::middleware(['guest', 'nocache'])->group(function () {
         ->middleware('throttle:10,1')
         ->name('login.store');
 
+    Route::get('/resident-password-setup', [LoginController::class, 'showResidentPasswordSetup'])->name('resident.password.setup');
+    Route::put('/resident-password-setup', [LoginController::class, 'storeResidentPasswordSetup'])
+        ->middleware('throttle:5,1,resident-password:')->name('resident.password.setup.store');
+
     // Show the "forgot password" form (email reset).
     Route::get('/forgot-password', [ForgotPasswordController::class, 'showForgotPassword'])
         ->name('password.request');

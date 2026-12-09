@@ -25,7 +25,7 @@ class IdentityVerificationsExport implements AdminExport
     {
         return IdentityVerification::query()
             ->where('status', '!=', IdentityVerification::DRAFT)
-            ->with('user')
+            ->with(['user', 'citizenProfile'])
             ->latest('submitted_at');
     }
 
@@ -36,7 +36,7 @@ class IdentityVerificationsExport implements AdminExport
         }
 
         return [
-            $model->user?->name,
+            $model->user?->name ?? $model->citizenProfile?->full_name,
             $model->submitted_at?->timezone(config('app.timezone'))->format('Y-m-d H:i:s'),
             $model->status,
         ];

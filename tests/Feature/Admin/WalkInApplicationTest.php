@@ -18,11 +18,33 @@ class WalkInApplicationTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_completing_missing_profile_details_from_permits_uses_the_directory_modal_and_returns_to_services(): void
+    {
+        $staff = User::factory()->create(['role' => 'admin']);
+        $resident = CitizenProfile::create([
+            'full_name' => 'Incomplete Resident', 'date_of_birth' => '1990-04-12',
+            'barangay' => 'San Luis', 'registered_by' => $staff->id,
+        ]);
+        $services = route('admin.permits.walk-in.services', $resident);
+        $editor = $resident->directoryUrl($staff, ['edit_resident' => $resident->id, 'return_to_walk_in' => 1]);
+
+        $this->actingAs($staff)->get($services)->assertOk()->assertSee($editor);
+        $this->get($editor)->assertOk()->assertSee('id="editResidentDetailsModal"', false)
+            ->assertSee('name="return_to_walk_in" value="1"', false);
+        $this->from($editor)->patch(route('admin.residents.update', $resident), [
+            'full_name' => $resident->full_name, 'date_of_birth' => '1990-04-12', 'barangay' => 'San Luis',
+            'gender' => 'Female', 'civil_status' => 'Single', 'nationality' => 'Filipino',
+            'place_of_birth' => 'Antipolo City', 'city_municipality' => 'Antipolo City',
+            'province' => 'Rizal', 'zip_code' => '1870', 'return_to_walk_in' => 1,
+        ])->assertRedirect($services);
+        $this->assertTrue($resident->fresh()->hasCompleteDetails());
+    }
+
     public function test_walk_in_register_resident_opens_the_modal_and_continues_to_service_selection(): void
     {
         $staff = User::factory()->create([
             'role' => 'staff',
-            'permissions' => ['permits.review', 'permits.walk-in', 'users.view', 'residents.view', 'residents.add'],
+            'permissions' => ['permits.review', 'permits.walk-in', 'users.view', 'residents.view', 'residents.add', 'residents.verify-in-person', 'residents.issue-sign-in'],
         ]);
         $entryUrl = route('admin.users.index', ['create' => 'resident', 'walk_in' => 1]);
         $pickerUrl = route('admin.permits.walk-in');

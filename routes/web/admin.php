@@ -12,7 +12,6 @@ use App\Http\Controllers\Admin\PermitController;
 use App\Http\Controllers\Admin\ProfileController as AdminProfileController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\ResidentController;
-use App\Http\Controllers\Admin\ResidentLinkReviewController;
 use App\Http\Controllers\Admin\SmartContractController;
 use App\Http\Controllers\Admin\TicketInboxController;
 use App\Http\Controllers\Admin\UserController;
@@ -98,18 +97,12 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
 
         // Resident registry is separate from account management.
         Route::middleware('permission:residents.view')->group(function (): void {
-            Route::middleware('permission:identity.review')->prefix('residents/link-requests')
-                ->name('residents.links.')->controller(ResidentLinkReviewController::class)->group(function (): void {
-                    Route::get('/', 'index')->name('index');
-                    Route::get('/{residentLink}', 'show')->whereNumber('residentLink')->name('show');
-                    Route::post('/{residentLink}/approve', 'approve')->whereNumber('residentLink')
-                        ->middleware('permission:identity.approve')->name('approve');
-                    Route::post('/{residentLink}/reject', 'reject')->whereNumber('residentLink')
-                        ->middleware('permission:identity.reject')->name('reject');
-                });
             Route::get('/residents', [ResidentController::class, 'index'])->name('residents.index');
-            Route::get('/residents/{resident}', [ResidentController::class, 'show'])->whereNumber('resident')->name('residents.show');
             Route::post('/residents', [ResidentController::class, 'store'])->middleware('permission:residents.add')->name('residents.store');
+            Route::post('/residents/{resident}/in-person-verification', [ResidentController::class, 'verifyInPerson'])
+                ->whereNumber('resident')->middleware('permission:residents.verify-in-person')->name('residents.verify-in-person');
+            Route::post('/residents/{resident}/sign-in-details', [ResidentController::class, 'issueSignInDetails'])
+                ->whereNumber('resident')->middleware('permission:residents.issue-sign-in')->name('residents.issue-sign-in');
             Route::patch('/residents/{resident}', [ResidentController::class, 'update'])->whereNumber('resident')->middleware('permission:residents.update')->name('residents.update');
         });
 

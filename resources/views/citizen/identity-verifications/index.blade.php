@@ -112,14 +112,12 @@
                 @include('citizen.identity-verifications.steps.review')
             </form>
 
-            <script @if (app()->bound('csp-nonce')) nonce="{{ app('csp-nonce') }}" @endif>
+            <script type="module" @if (app()->bound('csp-nonce')) nonce="{{ app('csp-nonce') }}" @endif>
+                import { createFaceCamera } from @json(\Illuminate\Support\Facades\Vite::asset('resources/js/identity/face-camera.js'));
+
                 (() => {
                     // ---------- Config ----------
                     const backUrl = @json(route('citizen.identity-verification', ['step' => 1]));
-                    const VISION = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
-                    const MODEL =
-                        'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite';
-                    const GOOD_FRAMES = 6; // about 1 second of good position (6 x 150 ms)
                     const csrfToken = @json(csrf_token());
 
                     // ---------- Elements ----------
@@ -138,13 +136,8 @@
                     const selfieImg = selfieDrop.querySelector('img');
                     const selfieError = $('selfie-error');
                     const cameraBox = $('camera-box');
-                    const video = $('camera-video');
-                    const takeButton = $('take-photo');
-                    const retryButton = $('retry-camera');
                     const retakeButton = $('retake-photo');
                     const openCameraButton = $('open-camera');
-                    const faceStatus = $('face-status');
-                    const faceGuide = $('face-guide');
 
                     // Step 4 privacy consent modal
                     const privacyConsent = $('privacy-consent-dialog');
@@ -158,13 +151,6 @@
                     let selfiePreviewUrl = @json($draftPreviewUrls['selfie']);
                     let documentSavedName = @json(filled($draft['document_path'] ?? null) ? 'Saved front of ID' : null);
                     let documentBackSavedName = @json(filled($draft['document_back_key'] ?? null) ? 'Saved back of ID' : null);
-
-                    let cameraStream = null;
-                    let cameraSession = 0;
-                    let detector = null;
-                    let faceTimer = null;
-                    let goodFrames = 0;
-                    let faceReady = false;
 
                     // ---------- Photo helpers ----------
                     function setFile(input, file) {
@@ -215,176 +201,29 @@
                         button.firstChild.textContent = currentStep === 2 ? 'Continue ' : 'Next ';
                     }
 
-                    // ---------- Face check ----------
-                    function loadDetector() {
-                        if (detector) return Promise.resolve(detector);
+                    const faceCamera = createFaceCamera(cameraBox, (file) => {
+                        setFile(selfieInput, file);
+                        $('selfie-source').value = 'camera';
+                        selfieError.textContent = '';
+                        selfieImg.src = URL.createObjectURL(file);
+                        selfieImg.classList.remove('hidden');
+                        showDrop(selfieDrop, file);
+                        selfieDrop.classList.remove('hidden');
+                    });
 
-                        return import(VISION + '/vision_bundle.mjs')
-                            .then((v) => v.FilesetResolver.forVisionTasks(VISION + '/wasm').then((files) =>
-                                v.FaceDetector.createFromOptions(files, {
-                                    baseOptions: {
-                                        modelAssetPath: MODEL
-                                    },
-                                    runningMode: 'VIDEO',
-                                    minDetectionConfidence: 0.6,
-                                })))
-                            .then((d) => (detector = d));
-                    }
-
-                    // Enable or disable the Take photo button, show the message, color the circle border
-                    function setFace(ok, message) {
-                        faceReady = ok;
-                        takeButton.disabled = !ok;
-                        takeButton.classList.toggle('opacity-50', !ok);
-                        takeButton.classList.toggle('cursor-not-allowed', !ok);
-                        faceStatus.textContent = message;
-                        faceStatus.classList.toggle('text-(--green-600)', ok);
-                        faceStatus.classList.toggle('text-(--gray-600)', !ok);
-                        faceGuide.classList.toggle('border-(--green-400)', ok);
-                        faceGuide.classList.toggle('border-(--gray-300)', !ok);
-                    }
-
-                    // Returns '' if the face is in position, or a message about what to fix.
-                    // The circle shows only the centered square of the video, so measure against that square.
-                    function checkFace(faces) {
-                        if (faces.length === 0) return 'No face found. Look at the camera.';
-                        if (faces.length > 1) return 'Only one face should be in the picture.';
-
-                        const {
-                            boundingBox: box,
-                            keypoints
-                        } = faces[0];
-                        const vw = video.videoWidth;
-                        const vh = video.videoHeight;
-                        const side = Math.min(vw, vh);
-                        const offX = (vw - side) / 2;
-                        const offY = (vh - side) / 2;
-
-                        const x = 1 - (box.originX + box.width / 2 - offX) / side; // flipped: the preview is mirrored
-                        const y = (box.originY + box.height / 2 - offY) / side;
-                        const size = box.height / side;
-
-                        if (size < 0.35) return 'Move closer to the camera.';
-                        if (size > 0.7) return 'Move a little farther from the camera.';
-                        if (x < 0.38) return 'Move to the right.';
-                        if (x > 0.62) return 'Move to the left.';
-                        if (y < 0.38) return 'Move down a little.';
-                        if (y > 0.62) return 'Move up a little.';
-
-                        // keypoints: 0 and 1 are the eyes, 2 is the nose tip
-                        const [eyeA, eyeB, nose] = keypoints;
-                        let tilt = Math.abs(Math.atan2((eyeB.y - eyeA.y) * vh, (eyeB.x - eyeA.x) * vw) * 180 / Math.PI);
-                        if (tilt > 90) tilt = 180 - tilt;
-                        if (tilt > 15) return 'Keep your head straight.';
-
-                        const turn = Math.abs(nose.x - (eyeA.x + eyeB.x) / 2) / (Math.abs(eyeB.x - eyeA.x) || 1);
-                        if (turn > 0.35) return 'Look straight at the camera.';
-
-                        return '';
-                    }
-
-                    function startFaceCheck(session) {
-                        clearInterval(faceTimer);
-                        goodFrames = 0;
-                        setFace(false, 'Loading face check...');
-
-                        loadDetector().then((d) => {
-                            if (session !== cameraSession) return;
-                            setFace(false, 'Fit your face inside the circle.');
-
-                            faceTimer = setInterval(() => {
-                                if (video.readyState < 2 || !video.videoWidth) return;
-
-                                const message = checkFace(d.detectForVideo(video, performance.now())
-                                    .detections);
-                                goodFrames = message ? 0 : goodFrames + 1;
-
-                                if (message) setFace(false, message);
-                                else if (goodFrames >= GOOD_FRAMES) setFace(true,
-                                    'Good! Hold still and take the photo.');
-                                else setFace(false, 'Hold still...');
-                            }, 150);
-                        }).catch(() => {
-                            if (session !== cameraSession) return;
-                            // Detector could not load (offline, blocked). Do not block the user.
-                            setFace(true, 'Face check unavailable. Make sure your face is inside the circle.');
-                        });
-                    }
-
-                    // ---------- Camera ----------
                     function stopCamera() {
-                        cameraSession++;
-                        faceReady = false;
-                        video.srcObject = null;
-                        clearInterval(faceTimer);
-                        if (cameraStream) {
-                            cameraStream.getTracks().forEach((track) => track.stop());
-                            cameraStream = null;
-                        }
-                        cameraBox.classList.add('hidden');
+                        faceCamera.close();
                         selfieDrop.classList.remove('hidden');
                     }
 
-                    // Open the camera automatically (needs HTTPS or localhost)
-                    async function openFaceCamera() {
-                        stopCamera();
-                        const session = cameraSession;
+                    function openFaceCamera() {
                         selfieError.textContent = '';
-                        retryButton.classList.add('hidden');
                         selfieDrop.classList.add('hidden');
-                        cameraBox.classList.remove('hidden');
-                        setFace(false, 'Opening camera…');
-
-                        try {
-                            const stream = await navigator.mediaDevices.getUserMedia({
-                                video: {
-                                    facingMode: 'user'
-                                }
-                            });
-                            if (session !== cameraSession) {
-                                stream.getTracks().forEach((track) => track.stop());
-                                return;
-                            }
-                            cameraStream = stream;
-                            video.srcObject = stream;
-                            startFaceCheck(session);
-                        } catch {
-                            if (session !== cameraSession) return;
-                            setFace(false, 'Camera is blocked. Allow camera access in your browser, then tap Try again.');
-                            retryButton.classList.remove('hidden');
-                        }
+                        faceCamera.open();
                     }
 
-                    retryButton.addEventListener('click', openFaceCamera);
-                    openCameraButton?.addEventListener('click', openFaceCamera);
-
-                    // Take a photo (only when the face is in position), cropped to the visible circle square
-                    takeButton.addEventListener('click', () => {
-                        if (!faceReady) return;
-
-                        const side = Math.min(video.videoWidth, video.videoHeight);
-                        const canvas = document.createElement('canvas');
-                        canvas.width = canvas.height = side;
-                        canvas.getContext('2d').drawImage(
-                            video,
-                            (video.videoWidth - side) / 2, (video.videoHeight - side) / 2, side, side,
-                            0, 0, side, side,
-                        );
-
-                        canvas.toBlob((blob) => {
-                            const file = new File([blob], 'selfie.jpg', {
-                                type: 'image/jpeg'
-                            });
-
-                            setFile(selfieInput, file);
-                            $('selfie-source').value = 'camera';
-                            selfieError.textContent = '';
-                            selfieImg.src = URL.createObjectURL(blob);
-                            selfieImg.classList.remove('hidden');
-                            showDrop(selfieDrop, file);
-                            stopCamera();
-                        }, 'image/jpeg', 0.85);
-                    });
+                    openCameraButton.addEventListener('click', openFaceCamera);
+                    window.addEventListener('pagehide', stopCamera);
 
                     // Retake: discard the current photo and reopen the camera
                     retakeButton.addEventListener('click', () => {
