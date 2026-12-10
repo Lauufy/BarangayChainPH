@@ -167,6 +167,18 @@ class ServiceRequest extends Model
         return $this->hasMany(IssuedDocument::class);
     }
 
+    public function hasConfirmedDocument(): bool
+    {
+        if ($this->status !== self::APPROVED) {
+            return false;
+        }
+
+        $record = $this->issuedDocuments()->whereNull('revoked_at')->latest('version')
+            ->with('blockchainRecord')->first()?->blockchainRecord;
+
+        return $record?->recorded_at !== null && $record->revoked_at === null;
+    }
+
     public function revisions(): HasMany
     {
         return $this->hasMany(PermitRevision::class);

@@ -1,5 +1,5 @@
 <x-tables.card :paginator="$documents" :searchable="false" :per-page-options="[]">
-    <x-tables.table :heads="['Reference','Document','Approved',['label'=>'Actions','align'=>'center']]"
+    <x-tables.table :heads="['Reference','Document','Approved','Status',['label'=>'Actions','align'=>'center']]"
         :empty="$documents->isEmpty()" message="No documents to show. Approved documents will appear here once your service request has been reviewed.">
         @foreach ($documents as $document)
             <x-tables.row :reference="$document->reference_number" :person="$document->applicant_name" :note="$document->purpose">
@@ -8,17 +8,22 @@
                 <x-tables.detail data-date label="Approved" class="whitespace-nowrap text-slate-600 dark:text-slate-300">
                     {{ $document->updated_at->timezone(config('app.timezone'))->format('M j, Y g:i A') }}
                 </x-tables.detail>
+                @php
+                    $anchor = $document->issuedDocuments->whereNull('revoked_at')->sortByDesc('version')->first()?->blockchainRecord;
+                    $confirmed = $anchor?->recorded_at !== null && $anchor->revoked_at === null;
+                @endphp
+                <x-tables.detail label="Status" always>
+                    <x-tables.badge status :variant="$confirmed ? 'success' : 'warning'" class="normal-case!">
+                        {{ $confirmed ? 'Blockchain confirmed' : 'Awaiting blockchain confirmation' }}
+                    </x-tables.badge>
+                </x-tables.detail>
                 <x-tables.detail side="full" class="text-center">
                     <div class="flex flex-wrap items-center justify-center gap-2">
-                        <x-tables.action label="View" icon="file-search" :href="route('citizen.applications.show', $document)" />
+                        <x-tables.action label="View Document" icon="file-search"
+                            :href="route('citizen.applications.show', $document)" aria-haspopup="dialog"
+                            :data-document-preview="route('citizen.documents.preview', $document)" />
                         @if ($document->user_id === auth()->id() && $document->ticket)
                             <x-tables.action label="Messages" icon="message" :href="route('citizen.tickets.show', $document)" />
-                        @endif
-                        @php($anchor = $document->issuedDocuments->whereNull('revoked_at')->sortByDesc('version')->first()?->blockchainRecord)
-                        @if (!$anchor?->recorded_at || $anchor->revoked_at)
-                            <x-tables.badge status variant="warning" class="normal-case!">Awaiting document clearance</x-tables.badge>
-                        @elseif ($document->canPrint())
-                            <x-tables.action :label="'Download PDF (' . $document->printsRemaining() . ' remaining)'" icon="download" :action="route('citizen.applications.print', $document)">Download PDF</x-tables.action>
                         @endif
                     </div>
                 </x-tables.detail>

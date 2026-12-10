@@ -2,6 +2,7 @@ import './global/table-details';
 import './global/form-validation';
 import './global/data-loading';
 import './global/citizen-export';
+import './global/citizen-document-preview';
 import './global/resident-photo';
 import './global/resident-edit';
 import './global/lazy-loading';

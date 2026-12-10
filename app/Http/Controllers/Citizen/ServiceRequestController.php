@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Citizen;
 
 use App\Http\Controllers\Controller;
+use App\Models\IssuedDocument;
 use App\Models\ServiceRequest;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\IssuedPdfPreview;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -15,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Symfony\Component\HttpKernel\Exception\HttpException;
+use Throwable;
 
 // Lists a citizen's applications and issued documents, and handles printing and cancelling.
 class ServiceRequestController extends Controller
@@ -89,20 +92,59 @@ class ServiceRequestController extends Controller
         return $documents;
     }
 
+    public function previewDocument(Request $request, ServiceRequest $serviceRequest, IssuedPdfPreview $preview): View
+    {
+        $this->authorizeVisibility($request->user(), $serviceRequest);
+        abort_unless($serviceRequest->status === ServiceRequest::APPROVED, 404);
+
+        $document = $this->currentDocument($serviceRequest);
+        $anchor = $document?->blockchainRecord;
+        $confirmed = $anchor?->recorded_at && $anchor->revoked_at === null;
+        $pdfReady = false;
+        $pages = [];
+
+        if ($confirmed) {
+            try {
+                $fileContents = $this->verifiedPdfContents($document);
+                if ($fileContents !== null) {
+                    $pdfReady = true;
+                    $pages = $preview->render($fileContents);
+                }
+            } catch (Throwable $exception) {
+                report($exception);
+            }
+        }
+
+        $auditNote = match (true) {
+            $pages !== [] => 'Viewed permit preview for '.$document->document_number,
+            $confirmed => 'The issued PDF could not be previewed.',
+            default => 'Viewed request details while awaiting document clearance.',
+        };
+
+        app(AuditLogger::class)->log(
+            $confirmed && $pages === [] ? 'document_preview_blocked' : 'document_preview_viewed',
+            $serviceRequest,
+            note: $auditNote,
+        );
+
+        return view('citizen.documents.partials.preview', [
+            'application' => $serviceRequest,
+            'permit' => $confirmed ? $document : null,
+            'pdfReady' => $pdfReady,
+            'pages' => $pages,
+        ]);
+    }
+
     public function showApplication(Request $request, ServiceRequest $serviceRequest): View
     {
         $this->authorizeVisibility($request->user(), $serviceRequest);
 
         $directOwner = $serviceRequest->user_id === $request->user()->id;
         $ticket = $directOwner ? $serviceRequest->ticket : null;
-        $record = $serviceRequest->status === ServiceRequest::APPROVED
-            ? $serviceRequest->issuedDocuments()->whereNull('revoked_at')->latest('version')
-                ->with('blockchainRecord')->first()?->blockchainRecord
-            : null;
 
         return view('citizen.applications.review', [
             'application' => $serviceRequest,
-            'blockchainConfirmed' => $record?->recorded_at !== null && $record->revoked_at === null,
+            'blockchainConfirmed' => $serviceRequest->hasConfirmedDocument(),
             'documentTitle' => $serviceRequest->serviceTitle(),
             'ticket' => $ticket,
             'directOwner' => $directOwner,
@@ -114,9 +156,10 @@ class ServiceRequestController extends Controller
     {
         $staffPrint = $request->routeIs('admin.permits.print');
         abort_unless($staffPrint || $request->user(), 403);
+        $documentUuid = $staffPrint ? null : ($request->validate(['document_uuid' => 'nullable|uuid'])['document_uuid'] ?? null);
 
         try {
-            $printData = $this->recordPrint($serviceRequest, $staffPrint ? null : $request->user());
+            $printData = $this->recordPrint($serviceRequest, $staffPrint ? null : $request->user(), $documentUuid);
         } catch (HttpException $e) {
             // Logged here because the transaction rolls back anything written inside it.
             if ($e->getStatusCode() === 409) {
@@ -131,20 +174,27 @@ class ServiceRequestController extends Controller
         }
 
         if ($printData === null) {
-            return back()->with(
-                'error',
-                'This certificate cannot be downloaded because its stored PDF or QR code is unavailable. Please contact the barangay office for assistance.'
-            );
+            $message = 'This certificate cannot be downloaded because its stored PDF or QR code is unavailable. Please contact the barangay office for assistance.';
+
+            return $request->expectsJson()
+                ? response(['message' => $message], 404)
+                : back()->with('error', $message);
         }
 
         $filename = preg_replace('/[^A-Za-z0-9._-]/', '_', $printData['document']->document_number);
 
-        return response($printData['fileContents'], 200, [
+        $headers = [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => "attachment; filename=\"{$filename}.pdf\"",
             'Cache-Control' => 'private, no-store, no-cache, must-revalidate',
             'X-Content-Type-Options' => 'nosniff',
-        ]);
+        ];
+
+        if (! $staffPrint) {
+            $headers['X-Downloads-Remaining'] = (string) $printData['downloadsRemaining'];
+        }
+
+        return response($printData['fileContents'], 200, $headers);
     }
 
     public function cancelApplication(Request $request, ServiceRequest $serviceRequest): RedirectResponse
@@ -207,9 +257,9 @@ class ServiceRequestController extends Controller
     }
 
     // Locks the request, checks the printable document and counts the print.
-    private function recordPrint(ServiceRequest $serviceRequest, ?User $citizen): ?array
+    private function recordPrint(ServiceRequest $serviceRequest, ?User $citizen, ?string $documentUuid): ?array
     {
-        return DB::transaction(function () use ($serviceRequest, $citizen) {
+        return DB::transaction(function () use ($serviceRequest, $citizen, $documentUuid) {
             $locked = $this->lock($serviceRequest);
             $staffPrint = $citizen === null;
             if ($citizen !== null) {
@@ -228,8 +278,12 @@ class ServiceRequestController extends Controller
                 return null;
             }
 
+            abort_if($documentUuid !== null && $printData['document']->document_uuid !== $documentUuid,
+                412, 'This document has changed. Reopen the preview before downloading.');
+
             if (! $staffPrint) {
                 $locked->increment('print_count');
+                $printData['downloadsRemaining'] = $locked->printsRemaining();
             }
 
             app(AuditLogger::class)->log(
@@ -248,30 +302,10 @@ class ServiceRequestController extends Controller
         abort_unless($serviceRequest->status === ServiceRequest::APPROVED, 404);
         abort_unless($staffPrint || $serviceRequest->canPrint(), 403, 'This permit has reached its PDF download limit.');
 
-        $document = $serviceRequest->issuedDocuments()
-            ->whereNull('revoked_at')
-            ->latest('version')
-            ->first();
-
-        if (
-            ! $document
-            || $document->qr_code_generated_at === null
-            || blank($document->file_path)
-            || ! Storage::disk($document->disk)->exists($document->file_path)
-        ) {
+        $document = $this->currentDocument($serviceRequest);
+        if (! $document || ($fileContents = $this->verifiedPdfContents($document, $staffPrint)) === null) {
             return null;
         }
-
-        abort_if($staffPrint && $document->isExpired(), 409, 'This permit is no longer valid.');
-
-        $fileContents = Storage::disk($document->disk)->get($document->file_path);
-
-        // The stored file must match the hash saved when it was issued.
-        abort_unless(
-            filled($document->file_hash) && hash_equals($document->file_hash, hash('sha256', $fileContents)),
-            409,
-            'The document failed its integrity check. Please contact the barangay office.'
-        );
 
         abort_unless($document->blockchainRecord?->recorded_at && ! $document->blockchainRecord->revoked_at,
             423, 'This permit is awaiting blockchain confirmation.');
@@ -280,5 +314,38 @@ class ServiceRequestController extends Controller
             'document' => $document,
             'fileContents' => $fileContents,
         ];
+    }
+
+    private function currentDocument(ServiceRequest $serviceRequest): ?IssuedDocument
+    {
+        return $serviceRequest->issuedDocuments()->with('blockchainRecord')->whereNull('revoked_at')->latest('version')->first();
+    }
+
+    private function verifiedPdfContents(IssuedDocument $document, bool $staffPrint = false): ?string
+    {
+        if ($document->qr_code_generated_at === null || blank($document->file_path)) {
+            return null;
+        }
+
+        $storage = Storage::disk($document->disk);
+        if (! $storage->exists($document->file_path)) {
+            return null;
+        }
+
+        abort_if($staffPrint && $document->isExpired(), 409, 'This permit is no longer valid.');
+
+        $fileContents = $storage->get($document->file_path);
+        if ($fileContents === null) {
+            return null;
+        }
+
+        // The stored file must match the hash saved when it was issued.
+        abort_unless(
+            filled($document->file_hash) && hash_equals($document->file_hash, hash('sha256', $fileContents)),
+            409,
+            'The document failed its integrity check. Please contact the barangay office.'
+        );
+
+        return $fileContents;
     }
 }

@@ -35,6 +35,7 @@ Route::middleware(['auth', 'nocache', 'role:citizen'])
             // List the citizen's issued documents.
             Route::get('/documents', 'documents')->name('documents');
             Route::get('/documents/sections/table', 'documentsSection')->name('documents.sections.table');
+            Route::get('/documents/{serviceRequest}/preview', 'previewDocument')->name('documents.preview');
 
             // List the citizen's applications.
             Route::get('/applications', 'applications')->name('applications');

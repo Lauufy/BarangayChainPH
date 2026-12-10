@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\IssuedDocument;
 use App\Models\ServiceRequest;
 use App\Models\Ticket;
 use App\Models\User;
@@ -79,6 +80,80 @@ class HelpTicketTest extends TestCase
         $this->actingAs($owner)->get($ticket->citizenUrl())->assertOk()->assertSee('Received');
     }
 
+    public function test_closed_application_ticket_help_preserves_the_request_id_in_admin_communications(): void
+    {
+        $citizen = User::factory()->create(['role' => 'citizen']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $application = ServiceRequest::factory()->for($citizen)->create(['status' => ServiceRequest::APPROVED]);
+        $applicationTicket = $application->ticket()->create(['user_id' => $citizen->id, 'status' => Ticket::CLOSED]);
+        $form = route('citizen.help.create', ['application' => $application->reference_number]);
+
+        $this->actingAs($citizen)->get(route('citizen.applications.show', $application))->assertOk()
+            ->assertSeeText('This application ticket is closed.')
+            ->assertSeeText('Request Help')
+            ->assertSee('href="'.$form.'"', false)
+            ->assertSeeText('Ticket history')
+            ->assertDontSeeText('View Ticket');
+
+        $page = $this->get($form)->assertOk()
+            ->assertSeeText('Request ID')
+            ->assertSee('value="'.$application->reference_number.'"', false);
+
+        $payload = [
+            'application' => $application->reference_number,
+            'submission_token' => $page->viewData('submissionToken'),
+            'request_id' => 'INJECTED-REFERENCE',
+            'service' => 'Download or print',
+            'body' => 'Can I request a printed copy?',
+        ];
+        $this->from($form)->post(route('citizen.help.store'), array_replace($payload, ['service' => '']))
+            ->assertRedirect($form)->assertSessionHasErrors('service');
+        $retryPage = $this->get($form)->assertOk()
+            ->assertSee('value="'.$application->reference_number.'"', false)
+            ->assertDontSee('INJECTED-REFERENCE')
+            ->assertSeeText($payload['body']);
+        $this->assertSame($payload['submission_token'], $retryPage->viewData('submissionToken'));
+        $this->assertDatabaseCount('tickets', 1);
+
+        $response = $this->post(route('citizen.help.store'), $payload);
+        $helpTicket = Ticket::whereNull('service_request_id')->sole();
+        $response->assertRedirect($helpTicket->citizenUrl());
+        $this->post(route('citizen.help.store'), $payload)->assertRedirect($helpTicket->citizenUrl());
+        $this->assertDatabaseCount('tickets', 2);
+        $this->assertSame(Ticket::CLOSED, $applicationTicket->refresh()->status);
+        $this->assertSame($citizen->id, $helpTicket->user_id);
+        $this->assertSame(route('admin.tickets.show', $helpTicket), $admin->unreadNotifications()->sole()->data['url']);
+
+        $this->actingAs($admin)->get(route('admin.tickets.show', $helpTicket))->assertOk()
+            ->assertSeeText('Request ID: '.$application->reference_number)
+            ->assertSeeText('Reason: Download or print')
+            ->assertSeeText($payload['body'])
+            ->assertDontSeeText('INJECTED-REFERENCE');
+    }
+
+    public function test_application_context_requires_the_citizens_own_closed_ticket(): void
+    {
+        $citizen = User::factory()->create(['role' => 'citizen']);
+        $other = User::factory()->create(['role' => 'citizen']);
+        $application = ServiceRequest::factory()->for($citizen)->create(['status' => ServiceRequest::APPROVED]);
+        $document = IssuedDocument::factory()->for($application)->create();
+        $document->blockchainRecord()->create(['recorded_at' => now()]);
+        $context = ['application' => $application->reference_number];
+        $form = route('citizen.help.create', $context);
+
+        $this->actingAs($citizen)->get($form)->assertNotFound();
+        $this->postJson(route('citizen.help.store'), $context)->assertNotFound();
+
+        $ticket = $application->ticket()->create(['user_id' => $citizen->id, 'status' => Ticket::OPEN]);
+        $this->get($form)->assertNotFound();
+        $this->postJson(route('citizen.help.store'), $context)->assertNotFound();
+
+        $ticket->update(['status' => Ticket::CLOSED]);
+        $this->actingAs($other)->get($form)->assertNotFound();
+        $this->postJson(route('citizen.help.store'), $context)->assertNotFound();
+        $this->assertDatabaseCount('tickets', 1);
+    }
+
     public function test_citizen_ticket_conversation_paginates_older_messages(): void
     {
         $owner = User::factory()->create(['role' => 'citizen']);
@@ -136,6 +211,10 @@ class HelpTicketTest extends TestCase
         $this->post(route('citizen.help.store'), [
             'attachment' => UploadedFile::fake()->createWithContent('sample.html', '<html></html>'),
         ])->assertSessionHasErrors('attachment');
+        $this->post(route('citizen.help.store'), [
+            'service' => 'Barangay Clearance',
+            'body' => 'Can I follow up on my request?',
+        ])->assertSessionHasErrors(['service' => 'Select a reason from the list.']);
 
         $this->assertDatabaseCount('tickets', 0);
     }
@@ -147,12 +226,16 @@ class HelpTicketTest extends TestCase
         $this->actingAs($owner)->get(route('citizen.help.index'))->assertOk()
             ->assertSee(route('citizen.help.create'))->assertSee(route('citizen.help.tickets'));
         $this->get(route('citizen.help.create'))->assertOk()->assertSee('Submit a Help Request')
-            ->assertSee($owner->email)->assertSee('Select a reason...');
+            ->assertSee($owner->email)->assertSee('Select a reason...')
+            ->assertSee('What do you need help with?')
+            ->assertSee('value="Status or delay"', false)
+            ->assertSee('value="Other"', false)
+            ->assertDontSee('value="Barangay Clearance"', false);
         $response = $this->post(route('citizen.help.store'), [
             'first_name' => 'Maria',
             'last_name' => 'Dela Cruz',
             'email' => $owner->email,
-            'service' => 'Document Verification',
+            'service' => 'Verify a document',
             'body' => 'Please check my permit',
             'attachment' => UploadedFile::fake()->image('photo.png'),
         ], ['Accept' => 'application/json']);
@@ -160,8 +243,8 @@ class HelpTicketTest extends TestCase
         $response->assertOk()->assertJsonPath('url', $ticket->citizenUrl());
         $preview = route('tickets.attachment', ['message' => $ticket->messages()->where('is_system', false)->sole(), 'preview' => 1]);
         $this->get($ticket->citizenUrl())->assertOk()->assertSee('src="'.e($preview).'"', false)
-            ->assertSeeInOrder(['Type of reason: Document Verification', 'Purpose: Please check my permit', 'A reply may take some time.']);
-        $this->assertSame("Type of reason: Document Verification\n\nPurpose: Please check my permit", $ticket->messages()->where('is_system', false)->sole()->body);
+            ->assertSeeInOrder(['Reason: Verify a document', 'Purpose: Please check my permit', 'A reply may take some time.']);
+        $this->assertSame("Reason: Verify a document\n\nPurpose: Please check my permit", $ticket->messages()->where('is_system', false)->sole()->body);
         $this->post(route('citizen.help.reply', $ticket), ['body' => 'Thank you'])->assertRedirect();
         $this->assertSame(1, $ticket->messages()->where('is_system', true)->count());
         $this->get($preview)->assertOk()->assertHeader('Content-Type', 'image/png');

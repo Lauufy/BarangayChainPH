@@ -4,6 +4,7 @@ namespace Tests\Feature\Citizen;
 
 use App\Models\IssuedDocument;
 use App\Models\ServiceRequest;
+use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -15,22 +16,29 @@ class CitizenModulesTest extends TestCase
     public function test_review_shows_confirmation_only_for_the_current_confirmed_document(): void
     {
         $citizen = User::factory()->create(['role' => 'citizen']);
-        $application = ServiceRequest::factory()->for($citizen)->create(['status' => ServiceRequest::APPROVED]);
+        $application = ServiceRequest::factory()->for($citizen)->create(['status' => ServiceRequest::PENDING]);
+        $application->ticket()->create(['user_id' => $citizen->id, 'status' => Ticket::OPEN]);
         $document = IssuedDocument::factory()->for($application)->create();
         $record = $document->blockchainRecord()->create(['tx_hash' => '0x'.str_repeat('a', 64)]);
         $url = route('citizen.applications.show', $application);
+        $form = route('citizen.help.create', ['application' => $application->reference_number]);
 
-        $this->actingAs($citizen)->get($url)->assertOk()
+        $this->actingAs($citizen)->get($url)->assertOk()->assertSeeText('View Ticket')->assertDontSee($form);
+
+        $application->update(['status' => ServiceRequest::APPROVED]);
+        $this->get($url)->assertOk()
             ->assertSeeText('being prepared')->assertDontSeeText('Blockchain confirmed')
-            ->assertDontSeeText('View on Documents Page');
+            ->assertDontSeeText('View on Documents Page')->assertSeeText('View Ticket')->assertDontSee($form);
 
         $record->update(['recorded_at' => now()]);
         $this->get($url)->assertOk()->assertSeeText('Blockchain confirmed')
             ->assertSeeText('View on Documents Page')->assertSee('href="'.route('citizen.documents').'"', false)
-            ->assertDontSeeText('being prepared');
+            ->assertDontSeeText('being prepared')->assertSeeText('View Ticket')->assertDontSee($form);
 
+        $application->ticket->update(['status' => Ticket::CLOSED]);
         IssuedDocument::factory()->for($application)->create(['version' => 2]);
-        $this->get($url)->assertOk()->assertSeeText('being prepared')->assertDontSeeText('View on Documents Page');
+        $this->get($url)->assertOk()->assertSeeText('being prepared')->assertDontSeeText('View on Documents Page')
+            ->assertSeeText('Request Help')->assertSee($form)->assertDontSeeText('View Ticket');
     }
 
     public function test_citizen_can_render_each_portal_module(): void

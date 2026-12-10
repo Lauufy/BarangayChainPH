@@ -357,3 +357,40 @@ The migration files show that the catch-all RLS migration only covers tables pre
 
 - **ISO/IEC.** Session revocation, verified recovery, administrator-only staff restoration, audit logging, and scheduled deletion support ISO/IEC 27002 control objectives. ISO/IEC 27001 conformity is assessed across the barangay’s information security management system. [ISO/IEC 27001:2022](https://www.iso.org/standard/27001) · [ISO/IEC 27002:2022](https://www.iso.org/standard/75652.html)
 - **Philippine privacy law.** The 30-day account period is a project policy choice. Republic Act No. 10173 requires purpose-based retention, disclosure of retention periods, safeguards, and qualified erasure rights under Sections 11, 16, and 20. Before enabling automatic deletion on live data, the barangay should document the period in its privacy notice and retention policy and confirm which login and identity records may be disposed of under its approved public-records schedule and applicable authorization. Retained permit, resident, employee, ticket, and audit records need their own lawful retention periods. [Data Privacy Act of 2012](https://privacy.gov.ph/DATA-PRIVACY-ACT/) · [NPC Circular 2023-06](https://privacy.gov.ph/wp-content/uploads/2024/03/NPC-Circular-Repeal-16-01-Signed.pdf#page=8) · [National Archives Act, Sections 17–19](https://elibrary.judiciary.gov.ph//thebookshelf//showdocs/2/19575)
+
+## Help requests from confirmed application previews
+
+- The shared application and document preview keeps **View Ticket** until approval and blockchain confirmation of the current document. It then offers **Submit a Help Request** and retains access to ticket history. Confirmed requests without an application ticket can also open the form with the request ID.
+- `ServiceRequest::hasConfirmedDocument()` supplies the check used by `ServiceRequestController::showApplication()` and `TicketController::create()` and `store()`. Both help endpoints use the existing citizen visibility scope. The form shows the official request ID and the existing `PostTicketMessage` service stores it in the first message in Admin Communications. A form token prevents repeat submissions from opening duplicate tickets. The flow uses the existing ticket tables and notification.
+- The focused SQLite suites passed **24 tests and 267 assertions**. The handoff also passed with the database cache driver, with **1 test and 31 assertions**. The frontend build passed. The broader permit workflow run reported eight PDF image-loading errors in the local environment. No schema changes or hosted writes were needed.
+- Reran the permit suites outside the Windows sandbox on in-memory SQLite with fake storage and a mocked blockchain. The eight PNG readability errors cleared. The permit workflow, admin document authentication, public verification, and blockchain job suites passed. A rendered certificate showed its logos, seal, and verification QR code. The combined run passed 56 tests and reported three dispatch test failures. Those fixtures start from `pending`, while issuance requires an application under review and an assigned reviewer for staff approval.
+
+## Request Help for closed application tickets
+
+- The application and document preview now uses the ticket's saved status. Open tickets show **View Ticket**. Closed tickets show the closure notice, **Ticket history**, and **Request Help**, including while document confirmation is pending. Applications with no ticket can still reach the general Help Center.
+- `TicketController::helpApplication()` checks on both form load and submission that the resident owns the closed ticket. The existing form and message delivery carry the official request ID into Admin Communications. No database migration was required.
+- The seven relevant suites passed **46 tests and 382 assertions** on in-memory SQLite outside the Windows sandbox. Coverage includes open and closed tickets, a closed ticket awaiting blockchain confirmation, and delivery of the request ID to Admin Communications. The frontend build passed.
+
+## Help request reasons
+
+- The existing help form asks **What do you need help with?** and offers eight short reasons. `TicketController` uses the same list to render and validate the dropdown. The first ticket message shows the selected reason in Admin Communications alongside the request ID for application follow-ups. No database migration was required.
+- The ticket, inbox, citizen module, and encryption suites passed **21 tests and 244 assertions** on in-memory SQLite. PHP syntax, the design detector, and `git diff --check` passed.
+
+## My Documents permit preview
+
+- The eye icon opens the shared modal from the resident's document table or mobile details sheet. It shows every page of the issued digital permit, with Close and Download PDF in the footer. The existing request-details and ticket routes remain available.
+- `ServiceRequestController::previewDocument` reuses citizen visibility, current-version checks, private PDF storage, and the issued file hash. `IssuedPdfPreview` renders the verified bytes as page images with Poppler and removes its temporary files. Missing clearance, corrupt files, and rendering failures show an inline explanation.
+- The existing print endpoint still serves the original PDF and updates the download count under its database lock. The modal sends the previewed permit UUID so that a reissued document requires reopening the preview. Preview access is audited independently and does not use a download.
+- No migration was required. Poppler's `pdftoppm` must be available on the PHP host. The local Herd project's ignored `.env` points `PDFTOPPM_PATH` to the installed renderer. Hosts with `pdftoppm` on PATH use the default.
+- **Verification.** The citizen and permit suites passed 27 tests and 336 assertions on SQLite. Chrome verified a two-page PDF, the eye icon on the desktop table, the mobile modal and footer, focus return, and the download count. Vite, Pint, the design detector, and `git diff --check` passed.
+
+## My Documents reference layout
+
+- The document list uses the existing document-with-magnifier icon. The permit preview uses the shared modal's compact layout and keeps the request ID, document title, permit number, and View Request link above the issued PDF pages.
+- The footer displays the remaining allowance, an outlined Cancel button, and Download. The request header and footer stay visible while the permit scrolls. The existing preview and download endpoints continue to serve the files and enforce access and download limits. No database changes were required.
+- **Verification.** All 27 targeted tests passed with 338 assertions. Chrome verified the two-page preview and pinned controls at 1280 px, 390 px, and 320 px across light and dark themes. Cancel restored desktop focus, and downloading the original PDF updated the allowance. Vite, the design detector, and `git diff --check` passed.
+
+## My Documents blockchain status
+
+- Added Status before Actions in `resources/views/citizen/documents/partials/table.blade.php` and updated the loading skeleton in `resources/views/citizen/documents/index.blade.php`. The shared badge shows whether the current document is awaiting blockchain confirmation or confirmed. It is also visible on mobile cards.
+- Extended `tests/Feature/Citizen/DocumentPreviewTest.php` to check both states and verify that an older confirmation does not carry over to a reissued document. The document preview and citizen module suites passed 8 tests with 128 assertions on in-memory SQLite. No database changes were required.

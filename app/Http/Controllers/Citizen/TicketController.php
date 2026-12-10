@@ -10,7 +10,10 @@ use App\Support\ConversationPaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class TicketController extends Controller
@@ -25,32 +28,96 @@ class TicketController extends Controller
         return view('citizen.tickets.index', compact('tickets'));
     }
 
-    private function helpTopics(): array
+    private function helpReasons(): array
     {
-        return [...array_column(config('barangay_services.services'), 'title'), 'Document Verification', 'Account and Identity', 'Other'];
+        return [
+            'Status or delay',
+            'Requirements or fees',
+            'Submit or upload',
+            'Fix my details',
+            'Download or print',
+            'Verify a document',
+            'Sign-in or ID check',
+            'Other',
+        ];
     }
 
-    public function create(): View
+    public function create(Request $request): View
     {
-        return view('citizen.tickets.create', ['topics' => $this->helpTopics()]);
+        $application = $this->helpApplication($request);
+        $submissionToken = $request->old('submission_token');
+
+        return view('citizen.tickets.create', [
+            'reasons' => $this->helpReasons(),
+            'application' => $application,
+            'submissionToken' => Str::isUuid($submissionToken) ? $submissionToken : (string) Str::uuid(),
+        ]);
     }
 
     public function store(Request $request): RedirectResponse|JsonResponse
     {
+        $application = $this->helpApplication($request);
         $ticket = new Ticket(['user_id' => $request->user()->id, 'status' => Ticket::OPEN]);
         $summary = '';
-        if ($request->hasAny(['first_name', 'last_name', 'email', 'service', 'subject'])) {
+        if ($application || $request->hasAny(['first_name', 'last_name', 'email', 'service', 'subject'])) {
             $details = $request->validate([
-                'service' => ['required', 'string', Rule::in($this->helpTopics())],
+                'service' => ['required', 'string', Rule::in($this->helpReasons())],
                 'body' => ['required', 'string', 'max:1000'],
+            ], [
+                'service.required' => 'Select a reason.',
+                'service.in' => 'Select a reason from the list.',
             ]);
-            $summary = 'Type of reason: '.$details['service']."\n\nPurpose: ";
+            $summary = 'Reason: '.$details['service']."\n\nPurpose: ";
         }
-        $this->postMessage->handle($request, $ticket, $summary);
+
+        if ($application) {
+            $summary = 'Request ID: '.$application->reference_number."\n\n".$summary;
+            $url = $this->postApplicationHelp($request, $ticket, $application, $summary);
+        } else {
+            $this->postMessage->handle($request, $ticket, $summary);
+            $url = $ticket->citizenUrl();
+        }
 
         return $request->expectsJson()
-            ? response()->json(['url' => $ticket->citizenUrl()])
-            : redirect()->to($ticket->citizenUrl());
+            ? response()->json(['url' => $url])
+            : redirect()->to($url);
+    }
+
+    private function helpApplication(Request $request): ?ServiceRequest
+    {
+        $context = $request->validate(['application' => ['sometimes', 'required', 'string', 'max:255']]);
+
+        if (! isset($context['application'])) {
+            return null;
+        }
+
+        return ServiceRequest::query()->visibleToCitizen($request->user())
+            ->where('reference_number', $context['application'])
+            ->whereHas('ticket', fn ($ticket) => $ticket->whereBelongsTo($request->user())->where('status', Ticket::CLOSED))
+            ->firstOrFail();
+    }
+
+    private function postApplicationHelp(Request $request, Ticket $ticket, ServiceRequest $application, string $summary): string
+    {
+        $data = $request->validate(
+            ['submission_token' => ['required', 'uuid']],
+            ['submission_token.*' => 'Reopen the help request form and try sending your message again.'],
+        );
+        $key = 'application-help:'.$ticket->user_id.':'.$application->id.':'.$data['submission_token'];
+
+        $url = Cache::lock($key.':lock', 60)->get(function () use ($key, $request, $ticket, $summary): string {
+            return Cache::remember($key, now()->addHour(), function () use ($request, $ticket, $summary): string {
+                $this->postMessage->handle($request, $ticket, $summary);
+
+                return $ticket->citizenUrl();
+            });
+        });
+
+        if ($url === false) {
+            throw ValidationException::withMessages(['submission_token' => 'Your help request is still sending. Please wait a moment and try again.']);
+        }
+
+        return $url;
     }
 
     public function showHelp(Request $request, Ticket $ticket): View

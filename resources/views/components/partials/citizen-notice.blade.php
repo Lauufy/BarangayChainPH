@@ -21,7 +21,7 @@
     ];
 @endphp
 
-<section {{ $attributes->class(['rounded-md border px-3 py-3 text-center mt-3 sm:px-5 sm:py-4 lg:py-5', $colors[$type] ?? $colors['blue']]) }}>
+<section {{ $attributes->class(['rounded-md border px-3 py-3 text-center mt-4 sm:px-5 sm:py-4 lg:py-5', $colors[$type] ?? $colors['blue']]) }}>
     <h2 class="text-sm font-bold leading-tight sm:text-base lg:text-lg">{{ $title }}</h2>
 
     <p class="mx-auto mt-0.5 max-w-xl text-xs leading-4 sm:text-sm sm:leading-5">
