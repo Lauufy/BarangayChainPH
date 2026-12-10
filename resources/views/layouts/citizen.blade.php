@@ -290,7 +290,7 @@
                             </div>
 
                             <a href="{{ route('citizen.profile') }}"
-                                class="hover:bg-(--blue-700)/10 focus-visible:outline-(--blue-700) dark:focus-visible:outline-(--celadon-500) block rounded-sm px-3 py-2.5 text-(length:--fs-sm) focus-visible:outline-2 focus-visible:outline-offset-2 dark:hover:bg-white/10">Account</a>
+                                class="hover:bg-(--blue-700)/10 focus-visible:outline-(--blue-700) dark:focus-visible:outline-(--celadon-500) block rounded-sm px-3 py-2.5 text-(length:--fs-sm) focus-visible:outline-2 focus-visible:outline-offset-2 dark:hover:bg-white/10">Account & Security</a>
 
                             <a href="{{ route('citizen.identity-verification') }}"
                                 class="hover:bg-(--blue-700)/10 focus-visible:outline-(--blue-700) dark:focus-visible:outline-(--celadon-500) flex items-center justify-between gap-2 rounded-sm px-3 py-2.5 text-(length:--fs-sm) focus-visible:outline-2 focus-visible:outline-offset-2 dark:hover:bg-white/10">

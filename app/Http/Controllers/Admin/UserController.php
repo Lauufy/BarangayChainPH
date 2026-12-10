@@ -699,6 +699,9 @@ class UserController extends Controller
                 if (! $issued) {
                     $attributes['email'] = $validated['email'];
                     $attributes['phone'] = $validated['phone'] ?? null;
+                    if ($attributes['email'] !== $user->email) {
+                        $attributes['email_verified_at'] = null;
+                    }
                     if ($attributes['phone'] !== $user->phone) {
                         $attributes['phone_verified_at'] = null;
                     }
@@ -803,8 +806,12 @@ class UserController extends Controller
 
         DB::transaction(function () use ($request, $user, $validated): void {
             $locked = User::query()->lockForUpdate()->findOrFail($user->id);
-            abort_if($request->user()->isStaff() && $locked->isAdmin(), 403);
-            $locked->update(['status' => $validated['status']]);
+            abort_if($request->user()->isStaff() && ($locked->isAdmin() || ($locked->isStaff() && $locked->isSelfDeactivated())), 403);
+            $locked->status = $validated['status'];
+            if ($locked->isDirty('status')) {
+                $locked->deactivated_at = null;
+            }
+            $locked->save();
         });
 
         return redirect()

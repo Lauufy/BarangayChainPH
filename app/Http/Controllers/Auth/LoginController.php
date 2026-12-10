@@ -6,9 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\CitizenProfile;
 use App\Models\EmployeeProfile;
 use App\Models\User;
+use App\Services\AccountReactivation;
 use App\Services\AuditLogger;
 use App\Services\OtpService;
 use App\Support\Phone;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -49,9 +51,10 @@ class LoginController extends Controller
         return view('auth.login');
     }
 
-    public function store(Request $request, OtpService $otps)
+    public function store(Request $request, OtpService $otps, AccountReactivation $reactivation)
     {
         $request->session()->forget(self::RESIDENT_PASSWORD_SESSION);
+        $reactivation->forget($request);
         $byPhone = $request->input('mode') === 'phone';
         $field = $byPhone ? 'phone' : 'identifier';
 
@@ -156,6 +159,10 @@ class LoginController extends Controller
 
         if ($user->status !== 'active') {
             $this->audit('auth.login_blocked', $user, ['reason' => 'status_'.$user->status]);
+            if ($user->isSelfDeactivated()) {
+                return $reactivation->begin($request, $user, $field, $request->boolean('remember'));
+            }
+
             $this->fail($field, 'This account is '.$user->status.'. Please contact the barangay office.');
         }
 
@@ -336,7 +343,42 @@ class LoginController extends Controller
         ]);
     }
 
-    public function destroy(Request $request)
+    public function deactivate(Request $request): RedirectResponse
+    {
+        $account = $request->user();
+
+        try {
+            $deactivated = DB::transaction(function () use ($account): bool {
+                $user = User::query()->lockForUpdate()->findOrFail($account->getKey());
+                abort_unless($user->isCitizen() || $user->isStaff(), 403);
+
+                if ($user->status !== 'active') {
+                    return false;
+                }
+
+                $user->status = 'inactive';
+                $user->deactivated_at = now('UTC');
+                $user->setRememberToken(Str::random(60));
+                if (! $user->saveOrFail()) {
+                    return false;
+                }
+                DB::table('sessions')->where('user_id', $user->id)->delete();
+
+                return true;
+            });
+        } catch (QueryException $exception) {
+            report($exception);
+
+            return redirect()->route($account->isStaff() ? 'admin.profile' : 'citizen.profile')
+                ->with('error', 'Your account could not be deactivated. Please try again.');
+        }
+
+        $response = $this->destroy($request);
+
+        return $deactivated ? $response->with('success', 'Your account has been deactivated.') : $response;
+    }
+
+    public function destroy(Request $request): RedirectResponse
     {
         Auth::guard('web')->logout();
 

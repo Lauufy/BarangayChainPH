@@ -127,14 +127,13 @@ class LoginControllerTest extends TestCase
 
     public function test_unknown_account_login_uses_generic_error_and_logs_failed_event(): void
     {
-        $this->post(route('login.store'), [
+        $this->get(route('login'))->assertOk()->assertDontSee('Need help signing in? Please contact barangay staff.');
+
+        $this->from(route('login'))->followingRedirects()->post(route('login.store'), [
             'identifier' => 'missing@example.com',
             'password' => 'WrongPass123!',
         ])
-            ->assertSessionHasErrors([
-                'identifier' => 'Invalid credentials.',
-                'password' => 'Invalid credentials.',
-            ]);
+            ->assertOk()->assertSee('Invalid credentials.')->assertSee('Need help signing in? Please contact barangay staff.');
 
         $this->assertGuest();
         $this->assertDatabaseHas('audit_logs', [
@@ -149,14 +148,11 @@ class LoginControllerTest extends TestCase
             'email' => 'known@example.com',
         ]);
 
-        $this->post(route('login.store'), [
+        $this->from(route('login'))->followingRedirects()->post(route('login.store'), [
             'identifier' => $user->email,
             'password' => 'WrongPass123!',
         ])
-            ->assertSessionHasErrors([
-                'identifier' => 'Invalid credentials.',
-                'password' => 'Invalid credentials.',
-            ]);
+            ->assertOk()->assertSee('Invalid credentials.')->assertSee('Need help signing in? Please contact barangay staff.');
 
         $this->assertGuest();
         $this->assertDatabaseHas('audit_logs', [

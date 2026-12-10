@@ -6,7 +6,7 @@
     @endif
     @if (auth()->user()->is($account))
         <span class="self-center pl-1 text-xs text-slate-400">You</span>
-    @elseif (auth()->user()->hasPermission('users.change-status') && (auth()->user()->isAdmin() || !$account->isAdmin()))
+    @elseif (auth()->user()->hasPermission('users.change-status') && (auth()->user()->isAdmin() || (!$account->isAdmin() && !($account->isStaff() && $account->isSelfDeactivated()))))
         <x-tables.action label="Change Status" icon="sliders"
             onclick="openUserStatusModal({{ $account->id }})" />
     @endif

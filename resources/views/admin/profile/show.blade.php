@@ -1,6 +1,6 @@
 @extends('layouts.admin')
 
-@section('title', 'Account & Identity')
+@section('title', 'Account & Security')
 
 @section('content')
     @php
@@ -10,21 +10,17 @@
         $title = 'text-(--gray-900) dark:text-(--gray-50)';
         $muted = 'text-(--gray-500) dark:text-(--gray-400)';
         $legend = "$line $title w-full border-b pb-2 text-lg font-semibold";
+        $grid = 'mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3';
 
         // Account fields are locked until Edit; employment fields also need an employee record.
         $locked = !$editing;
         $employmentLocked = !$editing || !$profile;
 
         // After a failed save the old input is used instead of the stored values.
-        $hasOld = old('_form') === 'details';
-        $stored = fn(string $field) => $hasOld ? null : $profile?->{$field};
+        $stored = fn(string $field) => old('_form') === 'details' ? null : $profile?->{$field};
 
         // Select options
-        $employmentTypes = [
-            'full_time' => 'Full-time',
-            'part_time' => 'Part-time',
-            'contract' => 'Contract',
-        ];
+        $employmentTypes = ['full_time' => 'Full-time', 'part_time' => 'Part-time', 'contract' => 'Contract'];
 
         $departments = [
             'administration_records' => 'Administration & Records',
@@ -65,9 +61,16 @@
             'environment_sanitation_office' => 'Environment & Sanitation Office',
             'others' => 'Others',
         ];
+
+        // field => [label, options, required]; each also has a "Specify" box for Others
+        $picks = [
+            'department' => ['Department', $departments, true],
+            'position' => ['Position', $positions, true],
+            'office' => ['Office', $offices, false],
+        ];
     @endphp
 
-    <div class="admin-module mx-auto max-w-4xl space-y-5">
+    <div class="admin-module w-full space-y-5">
 
         {{-- Only errors that belong on the profile page (not modal or separate-form errors) --}}
         @if ($pageErrors->isNotEmpty())
@@ -87,7 +90,7 @@
             :photo-version="$user->updated_at?->timestamp" :photo-enabled="true" :edit-enabled="true"
             :editing="$editing" edit-button-id="edit-trigger" />
 
-        {{-- Account + employment details (editable fields unlock when Edit is clicked) --}}
+        {{-- Editable fields unlock when Edit is clicked --}}
         <form id="profile-form" method="POST" action="{{ route('admin.profile.update') }}"
             class="{{ $card }} space-y-6 p-4 sm:p-6" data-validate data-has-profile="{{ $profile ? '1' : '0' }}">
             @csrf
@@ -97,30 +100,22 @@
             <fieldset>
                 <legend class="{{ $legend }}">Account Information</legend>
 
-                {{-- Always locked --}}
-                <div class="mt-4 grid gap-4 sm:grid-cols-3">
+                <div class="{{ $grid }}">
+                    {{-- Always locked --}}
                     <x-form.input light placeholder=" " name="role" label="Role"
                         :value="ucfirst($user->role)" :use-old="false" disabled />
-
                     <x-form.input light placeholder=" " name="account_status" label="Account status"
                         :value="$user->status ? ucfirst($user->status) : 'Not added'" :use-old="false" disabled />
-
                     <x-form.input light placeholder=" " name="member_since" label="Member since"
                         :value="$user->created_at?->format('M j, Y') ?: 'Not added'" :use-old="false" disabled />
-                </div>
 
-                <div class="mt-4 grid gap-4 sm:grid-cols-2">
                     <x-form.input light placeholder=" " name="name" label="Full name" :value="$user->name" required
                         maxlength="255" autocomplete="name" data-editable :disabled="$locked" />
-
                     <x-form.input light placeholder=" " name="phone" label="Phone number" type="tel"
                         :value="$user->phone" maxlength="20" autocomplete="tel" data-editable :disabled="$locked" />
-
-                    <div class="sm:col-span-2">
-                        <x-form.input light placeholder=" " name="email" label="Email address" type="email"
-                            :value="$user->email" required maxlength="255" autocomplete="email" data-editable
-                            :disabled="$locked" />
-                    </div>
+                    <x-form.input light placeholder=" " name="email" label="Email address" type="email"
+                        :value="$user->email" required maxlength="255" autocomplete="email" data-editable
+                        :disabled="$locked" />
                 </div>
             </fieldset>
 
@@ -128,16 +123,12 @@
                 <legend class="{{ $legend }}">Employment Details</legend>
 
                 <p class="{{ $muted }} mt-3 text-sm">
-                    @if ($profile)
-                        Your Employee ID comes from your employee record and cannot be changed. The rest can be updated
-                        with Edit.
-                    @else
-                        No employee record was found for this account, so these details cannot be edited here.
-                    @endif
+                    {{ $profile
+                        ? 'Your Employee ID comes from your employee record and cannot be changed. The rest can be updated with Edit.'
+                        : 'No employee record was found for this account, so these details cannot be edited here.' }}
                 </p>
 
-                <div class="mt-4 grid gap-4 sm:grid-cols-2">
-                    {{-- Employee ID: always read-only --}}
+                <div class="{{ $grid }}">
                     <x-form.input light placeholder=" " name="employee_id" label="Employee ID"
                         :value="$profile?->employee_id ?: 'Not added'" :use-old="false" readonly />
 
@@ -145,37 +136,18 @@
                         :options="$employmentTypes" :value="$profile?->employment_type" data-editable data-employment
                         :disabled="$employmentLocked" />
 
-                    <x-form.input light name="department" label="Department" type="select" required
-                        :options="$departments" :value="$profile?->department" data-pick="department"
-                        data-stored="{{ $stored('department') }}" data-editable data-employment
-                        :disabled="$employmentLocked" />
-
-                    <div data-other-for="department" class="hidden">
-                        <x-form.input light name="department_other" label="Specify Department"
-                            placeholder="Enter department" maxlength="255" data-editable data-employment
+                    @foreach ($picks as $field => [$label, $options, $required])
+                        <x-form.input light :name="$field" :label="$required ? $label : $label . ' (Optional)'"
+                            type="select" :required="$required" :options="$options" :value="$profile?->{$field}"
+                            data-pick="{{ $field }}" data-stored="{{ $stored($field) }}" data-editable data-employment
                             :disabled="$employmentLocked" />
-                    </div>
 
-                    <x-form.input light name="position" label="Position" type="select" required
-                        :options="$positions" :value="$profile?->position" data-pick="position"
-                        data-stored="{{ $stored('position') }}" data-editable data-employment
-                        :disabled="$employmentLocked" />
-
-                    <div data-other-for="position" class="hidden">
-                        <x-form.input light name="position_other" label="Specify Position"
-                            placeholder="Enter position" maxlength="255" data-editable data-employment
-                            :disabled="$employmentLocked" />
-                    </div>
-
-                    <x-form.input light name="office" label="Office (Optional)" type="select"
-                        :options="$offices" :value="$profile?->office" data-pick="office"
-                        data-stored="{{ $stored('office') }}" data-editable data-employment
-                        :disabled="$employmentLocked" />
-
-                    <div data-other-for="office" class="hidden">
-                        <x-form.input light name="office_other" label="Specify Office" placeholder="Enter office"
-                            maxlength="255" data-editable data-employment :disabled="$employmentLocked" />
-                    </div>
+                        <div data-other-for="{{ $field }}" class="hidden">
+                            <x-form.input light :name="$field . '_other'" :label="'Specify ' . $label"
+                                :placeholder="'Enter ' . strtolower($label)" maxlength="255" data-editable
+                                data-employment :disabled="$employmentLocked" />
+                        </div>
+                    @endforeach
 
                     <x-form.input light raised type="date" name="date_hired" label="Date Hired (Optional)"
                         max="{{ now()->toDateString() }}" :value="$profile?->date_hired?->toDateString()" data-editable
@@ -183,17 +155,18 @@
                 </div>
             </fieldset>
 
-            <div id="edit-actions" @class(['border-t pt-5 flex gap-3', $line, 'hidden' => !$editing])>
-                <x-form.button type="button" id="cancel-button" color="slate" class="w-full py-2.5!">
+            <div id="edit-actions" @class(['flex justify-end gap-3 border-t pt-5', $line, 'hidden' => !$editing])>
+                <x-form.button type="button" id="cancel-button" color="slate" class="w-full py-2.5! sm:w-[15%]">
                     Cancel
                 </x-form.button>
-                <x-form.button type="submit" color="#17325c" loading-text="Saving..." class="w-full py-2.5!">
+                <x-form.button type="submit" color="#17325c" loading-text="Saving..." class="w-full py-2.5! sm:w-[15%]">
                     Save
                 </x-form.button>
             </div>
         </form>
 
         <x-profile.security :password-action="route('admin.profile.update')"
+            :deactivation-action="$user->isStaff() ? route('profile.deactivate') : null"
             :two-factor-action="route('admin.profile.two-factor')" :two-factor-enabled="$user->two_factor_enabled"
             :password-modal-open="old('_form') === 'password' && $errors->any()"
             :two-factor-modal-open="old('_form') === 'two_factor' && $errors->any()" />
@@ -206,7 +179,7 @@
             const actions = document.getElementById('edit-actions');
             const cancelButton = document.getElementById('cancel-button');
 
-            // ---- "Specify ..." box: shown only while "Others" is selected ----
+            // "Specify ..." box shows only while "Others" is selected
             form.querySelectorAll('[data-pick]').forEach((select) => {
                 const box = form.querySelector(`[data-other-for="${select.dataset.pick}"]`);
                 const input = box.querySelector('input');
@@ -219,7 +192,7 @@
 
                 select.addEventListener('change', refresh);
 
-                // A saved value that is not in the list was typed under "Others".
+                // A saved value that is not in the list was typed under "Others"
                 const saved = select.dataset.stored;
                 if (saved && ![...select.options].some((option) => option.value === saved)) {
                     select.value = 'others';
@@ -229,14 +202,14 @@
                 refresh();
             });
 
-            // ---- Edit mode: fields stay locked until Edit is clicked ----
+            // Fields stay locked until Edit is clicked
             if (editTrigger && actions && cancelButton) {
                 const hasProfile = form.dataset.hasProfile === '1';
                 const fields = form.querySelectorAll('[data-editable]');
 
                 editTrigger.addEventListener('click', () => {
                     fields.forEach((field) => {
-                        // Employment fields need an employee record.
+                        // Employment fields need an employee record
                         if (field.hasAttribute('data-employment') && !hasProfile) return;
                         field.disabled = false;
                     });
@@ -245,21 +218,20 @@
                     fields[0]?.focus();
                 });
 
-                // Reload to discard unsaved changes.
+                // Reload to discard unsaved changes
                 cancelButton.addEventListener('click', () => window.location.reload());
             }
 
-            // ---- Photo upload: check size first, then submit ----
+            // Photo upload: check size first, then submit
             const photoInput = document.getElementById('admin-profile-photo');
             const photoError = document.getElementById('photo-error');
             const photoLabel = document.getElementById('photo-label');
-            const maxPhotoBytes = 2 * 1024 * 1024;
 
             photoInput?.addEventListener('change', () => {
                 const file = photoInput.files[0];
                 if (!file) return;
 
-                if (file.size > maxPhotoBytes) {
+                if (file.size > 2 * 1024 * 1024) {
                     photoError.textContent = 'The photo must not be larger than 2 MB.';
                     photoError.classList.remove('hidden');
                     photoInput.value = '';

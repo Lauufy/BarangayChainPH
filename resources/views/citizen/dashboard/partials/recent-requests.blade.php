@@ -9,8 +9,8 @@
     };
 @endphp
 
-<div class="flex flex-wrap items-center justify-between gap-3 p-5">
-    <div>
+<div class="flex flex-wrap items-center justify-between gap-3 p-3">
+    <div class="ml-2">
         <h2 class="flex items-center gap-2 text-lg font-bold">
             Recent Applications
             <span class="bg-(--blue-700)/10 rounded-full px-2 py-0.5 text-xs font-semibold dark:bg-white/10">{{ $recentRequests->count() }}</span>
@@ -18,9 +18,9 @@
         <p class="text-current/70 mt-1 text-xs">Open an application to see its status and details.</p>
     </div>
     @if ($recentRequests->isNotEmpty())
-        <div class="border-(--blue-700)/25 inline-flex overflow-hidden rounded-sm border text-sm font-semibold dark:border-white/20" role="group" aria-label="Filter applications">
-            <button type="button" data-app-tab="all" aria-pressed="true" class="bg-(--blue-700) text-(--off-white) dark:bg-(--celadon-500) dark:text-(--blue-850) px-4 py-1.5">All</button>
-            <button type="button" data-app-tab="approved" aria-pressed="false" class="hover:bg-(--blue-700)/10 px-4 py-1.5 dark:hover:bg-white/10">Approved</button>
+        <div class="border-(--blue-700)/25 inline-flex overflow-hidden rounded-lg border text-sm font-semibold dark:border-white/20 m-3 p-1 gap-1" role="group" aria-label="Filter applications">
+            <button type="button" data-app-tab="all" aria-pressed="true" class="bg-(--blue-700) text-(--off-white) dark:bg-(--celadon-500) dark:text-(--blue-850) px-4 py-1 rounded-lg">All</button>
+            <button type="button" data-app-tab="approved" aria-pressed="false" class="hover:bg-(--blue-700)/10 px-4 py-1 dark:hover:bg-white/10 rounded-lg">Approved</button>
         </div>
     @endif
 </div>

@@ -41,6 +41,8 @@ class User extends Authenticatable implements MustVerifyEmail
     /** @use HasFactory<UserFactory> */
     use Auditable, HasFactory, Notifiable;
 
+    public const DEACTIVATION_GRACE_DAYS = 30;
+
     protected $attributes = [
         'status' => 'active',
     ];
@@ -55,6 +57,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'google_password_setup_required' => 'boolean',
             'permissions' => 'array',
             'two_factor_enabled' => 'boolean',
+            'deactivated_at' => 'datetime',
             'barangay_credentials_issued_at' => 'datetime',
             'resident_password_setup_required' => 'boolean',
         ];
@@ -73,6 +76,21 @@ class User extends Authenticatable implements MustVerifyEmail
     protected function barangayCredentialsIssuedAt(): Attribute
     {
         return Attribute::set(fn (CarbonInterface $date) => $date->format('Y-m-d H:i:sP'));
+    }
+
+    protected function deactivatedAt(): Attribute
+    {
+        return Attribute::set(fn (?CarbonInterface $date) => $date?->format('Y-m-d H:i:sP'));
+    }
+
+    public function isSelfDeactivated(): bool
+    {
+        return $this->status === 'inactive' && $this->deactivated_at !== null && ($this->isCitizen() || $this->isStaff());
+    }
+
+    public function reactivationDeadline(): CarbonInterface
+    {
+        return $this->deactivated_at->copy()->utc()->addDays(self::DEACTIVATION_GRACE_DAYS);
     }
 
     public function isStaff(): bool

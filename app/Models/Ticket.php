@@ -32,7 +32,7 @@ class Ticket extends Model
 
     public function citizenName(): string
     {
-        return $this->serviceRequest?->applicant_name ?? $this->user->name;
+        return $this->serviceRequest?->applicant_name ?? $this->user?->name ?? 'Former account';
     }
 
     public function citizenUrl(): string

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\AccountReactivation;
 use App\Services\AuditLogger;
 use App\Services\OtpService;
 use Illuminate\Http\RedirectResponse;
@@ -280,6 +281,10 @@ class GoogleController extends Controller
         }
 
         if ($user->status !== 'active') {
+            if ($user->isSelfDeactivated()) {
+                return app(AccountReactivation::class)->begin($request, $user, 'identifier');
+            }
+
             return $this->fail('This account is '.$user->status.'. Please contact the barangay office.');
         }
 

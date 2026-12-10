@@ -9,6 +9,7 @@ return [
     'retention' => [
         // Automatic cleanup is OFF until you set PRIVACY_RETENTION_ENABLED=true in .env.
         'enabled' => env('PRIVACY_RETENTION_ENABLED', false),
+        'deactivated_accounts_enabled' => env('DEACTIVATED_ACCOUNT_PURGE_ENABLED', false),
 
         // A citizen with no activity for this long is erased (3 years).
         'inactive_account_days' => 1095,

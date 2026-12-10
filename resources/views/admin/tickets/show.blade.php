@@ -152,7 +152,10 @@
                             {{ $ticket->reference() }}
                         </h1>
                         <p class="truncate text-xs text-slate-500 dark:text-slate-400">
-                            {{ $ticket->citizenName() }} · {{ $ticket->user->email }}
+                            {{ $ticket->citizenName() }}
+                            @if ($ticket->user?->email)
+                                · {{ $ticket->user->email }}
+                            @endif
                             ·
                             <span @class([
                                 'inline-flex items-center gap-1.5 font-medium',
@@ -208,7 +211,7 @@
                             </p>
                         @else
                             @php
-                                $fromCitizen = $message->user_id === $ticket->user_id;
+                                $fromCitizen = $ticket->user_id !== null && $message->user_id === $ticket->user_id;
                                 $senderName = $fromCitizen
                                     ? $ticket->citizenName()
                                     : $message->user?->name ?? 'Former account';

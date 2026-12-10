@@ -81,7 +81,7 @@ class OtpService
                 ? $this->mask('email', $user->email)
                 : null,
             // A phone must be verified before it can receive login codes.
-            'sms' => $user->phone_verified_at ? $this->mask('sms', $user->phone) : null,
+            'sms' => $user->phone && $user->phone_verified_at ? $this->mask('sms', $user->phone) : null,
         ]);
     }
 

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\AccountReactivation;
 use App\Services\AuditLogger;
 use App\Services\OtpService;
 use Illuminate\Http\Request;
@@ -13,7 +14,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 
 /**
- * One code page for all three flows: register, login (2FA) and password reset by SMS.
+ * Shared code entry for registration, sign-in, password reset, and account reactivation.
  * The flow is stored in session('otp'). This replaces EmailVerificationController.
  */
 class OtpController extends Controller
@@ -26,7 +27,7 @@ class OtpController extends Controller
 
     private const MAX_RESENDS_PER_IP = 10;      // per hour
 
-    public function __construct(private OtpService $otps) {}
+    public function __construct(private OtpService $otps, private AccountReactivation $reactivation) {}
 
     // Page where the user types the code
     public function show(Request $request)
@@ -35,6 +36,10 @@ class OtpController extends Controller
 
         if (! $otp) {
             return $this->expired();
+        }
+
+        if ($otp['purpose'] === 'reactivation') {
+            $this->reactivation->otpUser($request, $otp);
         }
 
         return view('auth.verify-otp', [
@@ -51,20 +56,37 @@ class OtpController extends Controller
             return $this->expired();
         }
 
+        $isReactivation = $otp['purpose'] === 'reactivation';
         $key = 'otp-verify:'.sha1($otp['to']);
+        if ($isReactivation) {
+            $user = $this->reactivation->otpUser($request, $otp);
+            $key = 'otp-verify-reactivation:'.$user->id;
+        }
 
-        if (RateLimiter::tooManyAttempts($key, self::MAX_VERIFY_ATTEMPTS)) {
+        $limited = $isReactivation
+            ? RateLimiter::hit($key, 600) > self::MAX_VERIFY_ATTEMPTS
+            : RateLimiter::tooManyAttempts($key, self::MAX_VERIFY_ATTEMPTS);
+        if ($limited) {
             $this->audit('otp.throttled', $otp);
 
             throw ValidationException::withMessages(['otp' => 'Too many attempts. Please request a new code later.']);
         }
 
-        RateLimiter::hit($key, 600);
+        if (! $isReactivation) {
+            RateLimiter::hit($key, 600);
+        }
 
         if (! $this->otps->matches($otp, $data['otp'])) {
             $this->audit('otp.failed', $otp);
 
             throw ValidationException::withMessages(['otp' => 'The verification code is invalid or expired.']);
+        }
+
+        if ($isReactivation) {
+            $response = $this->reactivation->finish($request, $otp);
+            RateLimiter::clear($key);
+
+            return $response;
         }
 
         RateLimiter::clear($key);
@@ -83,6 +105,10 @@ class OtpController extends Controller
 
         if (! $otp) {
             return $this->expired();
+        }
+
+        if ($otp['purpose'] === 'reactivation') {
+            $this->reactivation->otpUser($request, $otp);
         }
 
         $target = sha1($otp['to']);
@@ -110,16 +136,44 @@ class OtpController extends Controller
         RateLimiter::hit($cooldownKey, self::RESEND_COOLDOWN);
         RateLimiter::hit($targetKey, 3600);
         RateLimiter::hit($ipKey, 3600);
-        RateLimiter::clear('otp-verify:'.$target);
+        if ($otp['purpose'] !== 'reactivation') {
+            RateLimiter::clear('otp-verify:'.$target);
+        }
 
         return back()->with('success', 'A new code has been sent.');
     }
 
     public function cancel(Request $request)
     {
-        $request->session()->forget(['otp', 'login_pending']);
+        $request->session()->forget(['otp', 'login_pending', AccountReactivation::SESSION]);
 
         return redirect()->route('login')->with('success', 'Verification was canceled.');
+    }
+
+    public function showReactivation(Request $request)
+    {
+        return view('auth.reactivate-account', [
+            'channels' => $this->otps->channelsFor($this->reactivation->user($request), true),
+        ]);
+    }
+
+    public function sendReactivation(Request $request)
+    {
+        $user = $this->reactivation->user($request);
+        $channel = $request->validate(['channel' => ['required', 'in:email,sms']])['channel'];
+
+        if (! array_key_exists($channel, $this->otps->channelsFor($user, true))) {
+            throw ValidationException::withMessages(['channel' => 'Choose a verified email address or mobile number.']);
+        }
+
+        if (RateLimiter::hit('otp-send-reactivation:'.$user->id, 600) > 3) {
+            throw ValidationException::withMessages(['channel' => 'Too many code requests. Please try again later.']);
+        }
+
+        $target = $channel === 'email' ? $user->email : $user->phone;
+        $request->session()->put('otp', $this->otps->start('reactivation', $channel, $target, $user->name, ['user_id' => $user->id]));
+
+        return redirect()->route('verification.otp.show');
     }
 
     // Login 2FA: page where the citizen picks email or SMS

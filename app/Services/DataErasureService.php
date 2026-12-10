@@ -48,27 +48,7 @@ class DataErasureService
                     ->lockForUpdate()->get());
             }
 
-            $identityPaths = [];
-            foreach ($verifications as $verification) {
-                $identityPaths[] = $verification->document_path;
-                $identityPaths[] = $verification->document_back_key;
-                $identityPaths[] = $verification->selfie_path;
-                foreach ($verification->revision_history ?? [] as $revision) {
-                    $identityPaths = array_merge($identityPaths, array_values($revision['previous_files'] ?? []));
-                }
-            }
-
-            foreach (array_unique(array_filter($identityPaths)) as $path) {
-                if (! Storage::disk('supabase')->exists($path)) {
-                    continue;
-                }
-
-                if (! $this->storage->delete($path)) {
-                    throw new RuntimeException('Identity evidence could not be deleted. The erasure can be retried.');
-                }
-
-                $identityFilesDeleted++;
-            }
+            $identityFilesDeleted = $this->deleteIdentityEvidence($verifications);
 
             foreach (ServiceRequest::where('user_id', $user->id)->get() as $request) {
                 if ($request->issuedDocuments()->exists()) {
@@ -188,6 +168,35 @@ class DataErasureService
         }
 
         return ['deleted_requests' => $deleted, 'kept_permits' => $kept, 'files' => $files];
+    }
+
+    /** @param iterable<IdentityVerification> $verifications */
+    public function deleteIdentityEvidence(iterable $verifications): int
+    {
+        $paths = [];
+        foreach ($verifications as $verification) {
+            $paths[] = $verification->document_path;
+            $paths[] = $verification->document_back_key;
+            $paths[] = $verification->selfie_path;
+            foreach ($verification->revision_history ?? [] as $revision) {
+                $paths = array_merge($paths, array_values($revision['previous_files'] ?? []));
+            }
+        }
+
+        $deleted = 0;
+        foreach (array_unique(array_filter($paths)) as $path) {
+            if (! Storage::disk('supabase')->exists($path)) {
+                continue;
+            }
+
+            if (! $this->storage->delete($path)) {
+                throw new RuntimeException('Identity evidence could not be deleted. The erasure can be retried.');
+            }
+
+            $deleted++;
+        }
+
+        return $deleted;
     }
 
     // Deletes one application that has no issued permit (used by the retention job).

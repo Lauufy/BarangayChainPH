@@ -24,6 +24,9 @@
 
         {{-- Errors --}}
         <x-feedbacks.form-errors />
+        @error('login')
+            <p class="{{ $muted }} mb-4 text-sm">Need help signing in? Please contact barangay staff.</p>
+        @enderror
 
         {{-- Login form (data-validate = check fields after the user stops typing) --}}
         <form action="{{ route('login.store') }}" method="POST" class="space-y-4" data-validate data-login-form>

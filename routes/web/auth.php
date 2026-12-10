@@ -10,6 +10,10 @@ use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
+Route::post('/profile/deactivate', [LoginController::class, 'deactivate'])
+    ->middleware(['auth', 'nocache', 'role:citizen,staff'])
+    ->name('profile.deactivate');
+
 // ===== Guest routes (logged-out users only) =====
 
 Route::middleware(['guest', 'nocache'])->group(function () {
@@ -27,6 +31,10 @@ Route::middleware(['guest', 'nocache'])->group(function () {
     Route::post('/login', [LoginController::class, 'store'])
         ->middleware('throttle:10,1')
         ->name('login.store');
+
+    Route::get('/account/reactivate', [OtpController::class, 'showReactivation'])->name('account.reactivation.show');
+    Route::post('/account/reactivate', [OtpController::class, 'sendReactivation'])
+        ->middleware('throttle:5,1,account-reactivation-send:')->name('account.reactivation.send');
 
     Route::get('/resident-password-setup', [LoginController::class, 'showResidentPasswordSetup'])->name('resident.password.setup');
     Route::put('/resident-password-setup', [LoginController::class, 'storeResidentPasswordSetup'])

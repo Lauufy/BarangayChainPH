@@ -322,3 +322,38 @@ The migration files show that the catch-all RLS migration only covers tables pre
 - Centralized the Rizal, City of Antipolo, and San Luis defaults in `config/app.php`. Registration and wholly blank editable address groups use the defaults. The shared cascade preserves existing, partial, and validation-retry values. All six views list Province, City/Municipality, and Barangay in that order.
 - Added Others to the shared citizen gender options used by resident creation, resident editing, and Identity Verification. The corresponding Laravel validation rules accept the new value. No database changes.
 - **62 Laravel tests and 754 assertions** passed on in-memory SQLite. Headless Chrome with mocked PSGC responses verified defaults, saved values, partial values, validation retries, and the profile Edit action. The Vite build, PHP and JavaScript syntax checks, and `git diff --check` passed. Pint passed the model, controllers, and tests. The configuration file has a pre-existing array-indentation finding.
+
+## Account deactivation — Step 1
+
+- Added Deactivate Account below the password and two-factor controls for citizen and staff profiles. Reused the shared profile security component, modal, loading button, Laravel role middleware, audit observer, and sign-out flow.
+- Capped the Deactivate Account dialog at 28 rem using the shared modal size option. Chrome verified the dialog and Cancel button at 360 px and 1280 px viewport widths.
+- `LoginController::deactivate` locks the signed-in account and saves its inactive status and UTC deactivation time before signing out. `UserController::updateStatus` clears the timestamp when an authorized operator changes the status. Repeating the same status preserves the timestamp.
+- The Laravel migration adds nullable `users.deactivated_at` with time zone. Existing inactive accounts retain a null value. Hosted Supabase was left untouched.
+- The local SQLite regression run passed **52 tests and 428 assertions**, including profile visibility and order, guest and administrator restrictions, account ownership, the UTC timestamp, audit attribution, sign-out, and timestamp preservation on repeat requests. Vite, Pint, and `git diff --check` passed.
+- The user approved permanent deletion after 30 days. Authorized staff can restore an account while it still exists.
+
+## Account deactivation — Step 2
+
+- Added `PurgeDeactivatedAccounts` and registered `accounts:purge-deactivated --force` daily at 2:30 a.m. Asia/Manila in `routes/console.php`. The command defaults to a count-only preview. The schedule requires `DEACTIVATED_ACCOUNT_PURGE_ENABLED=true`. Apply both account deactivation migrations before enabling the schedule. Confirm the host runs Laravel's scheduler every minute.
+- The command rechecks the cutoff under a row lock, then deletes the login account, sessions, reset token, notifications, and private online identity evidence. It retains resident and employee records, applications, issued permits, blockchain references, in-person identity records, and ticket history. Detached tickets close and remain readable in the staff inbox. The existing audit logger records the system outcome. Identity cleanup failures leave database records available for retry.
+- `2026_12_09_214539_allow_detached_account_profiles_and_tickets.php` allows null account references for employee profiles and tickets. The purge reuses the existing nullable links for residents and applications and the photo cleanup extracted from `DataErasureService::erase`.
+- **40 tests and 393 assertions** passed on local SQLite. Verified eligibility at the 30-day cutoff, dry run, retry, system audit results, and preservation of permit, blockchain, resident, employee, and ticket records. `schedule:list`, the Vite build, Pint, and `git diff --check` passed. Local Docker was unavailable for PostgreSQL verification. No hosted migration or purge was run.
+- Pending after this step. Reactivation prompt, OTP, expired-login feedback, and the standards and privacy note.
+
+## Account deactivation — Step 3
+
+- Citizens can start reactivation after successful password or already-linked Google sign-in. The guest-only Blade prompt offers verified email and SMS, plus Cancel. It directs citizens with no verified contact to barangay staff. The shared OTP service and code page enforce ten-minute codes and five attempts per account across both channels. Completion rechecks the deadline and the verified destination under an account lock, restores active status, clears the timestamp, audits the citizen, and signs them in.
+- Staff sign-in directs self-deactivated staff to an administrator. The existing Change Status action checks administrator authority under the account lock. A staff operator cannot bypass that check by suspending a self-deactivated staff account first.
+- Deactivation now revokes existing database sessions and rotates the remember token. Updating an email address in the account editor clears its old verification. Updated `LoginController`, `GoogleController`, `OtpController`, `UserController`, `User`, `OtpService`, the shared directory row actions, and auth routes. Added `AccountReactivation`, `auth/reactivate-account.blade.php`, and regression coverage. No database migration was needed.
+- **120 tests and 1,102 assertions** passed on in-memory SQLite, using simulated email and SMS. The tests cover cancellation, eligibility, channel choice, expiry, attempt limits across channels, administrator-only staff recovery, session revocation, and existing login paths. The frontend build, Pint, and `git diff --check` passed. No hosted changes or real OTP sends were made.
+- The exact expiry message appears for citizens who authenticate successfully while their expired account still exists.
+
+## Account deactivation — Step 4
+
+- The existing sign-in error area now adds “Need help signing in? Please contact barangay staff.” for credential failures and login lockouts. Deleted and unknown accounts receive the same guidance as a wrong password on an existing account. No identifier is retained for deleted-account lookup.
+- Updated `auth/login.blade.php` and the login and purge feature tests. **16 tests and 201 assertions** passed on local SQLite. The frontend build, Pint, and `git diff --check` passed. This step adds no routes or migrations.
+
+## Account deactivation — Step 5
+
+- **ISO/IEC.** Session revocation, verified recovery, administrator-only staff restoration, audit logging, and scheduled deletion support ISO/IEC 27002 control objectives. ISO/IEC 27001 conformity is assessed across the barangay’s information security management system. [ISO/IEC 27001:2022](https://www.iso.org/standard/27001) · [ISO/IEC 27002:2022](https://www.iso.org/standard/75652.html)
+- **Philippine privacy law.** The 30-day account period is a project policy choice. Republic Act No. 10173 requires purpose-based retention, disclosure of retention periods, safeguards, and qualified erasure rights under Sections 11, 16, and 20. Before enabling automatic deletion on live data, the barangay should document the period in its privacy notice and retention policy and confirm which login and identity records may be disposed of under its approved public-records schedule and applicable authorization. Retained permit, resident, employee, ticket, and audit records need their own lawful retention periods. [Data Privacy Act of 2012](https://privacy.gov.ph/DATA-PRIVACY-ACT/) · [NPC Circular 2023-06](https://privacy.gov.ph/wp-content/uploads/2024/03/NPC-Circular-Repeal-16-01-Signed.pdf#page=8) · [National Archives Act, Sections 17–19](https://elibrary.judiciary.gov.ph//thebookshelf//showdocs/2/19575)

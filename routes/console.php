@@ -15,3 +15,9 @@ Schedule::command('privacy:enforce-retention --force')
 Schedule::command('identity:prune-staged-files')
     ->dailyAt('02:15')
     ->withoutOverlapping();
+
+Schedule::command('accounts:purge-deactivated --force')
+    ->dailyAt('02:30')
+    ->timezone('Asia/Manila')
+    ->withoutOverlapping()
+    ->when(fn () => config('privacy.retention.deactivated_accounts_enabled'));
