@@ -25,6 +25,8 @@ class DocumentPreviewTest extends TestCase
         $this->actingAs($otherResident)->get($url)->assertNotFound();
         $this->actingAs($resident)->get($url)->assertOk()
             ->assertSeeText($application->reference_number)
+            ->assertSeeText('Blockchain proof')
+            ->assertSeeText('Awaiting blockchain confirmation')
             ->assertSeeText('Awaiting document clearance')
             ->assertDontSee('data-download-url');
 
@@ -56,7 +58,10 @@ class DocumentPreviewTest extends TestCase
         $this->get(route('citizen.documents', ['full' => 1]))->assertOk()
             ->assertSee('id="citizen-document-preview"', false)
             ->assertSeeText('Cancel')->assertSeeText('Download');
-        $this->get($preview)->assertOk()->assertDontSee($permit->document_number)->assertDontSee($download);
+        $this->get($preview)->assertOk()
+            ->assertSeeText('Awaiting blockchain confirmation')
+            ->assertDontSeeText('Confirmed on blockchain')
+            ->assertDontSee($permit->document_number)->assertDontSee($download);
 
         $anchor->update(['recorded_at' => now()]);
         $this->get(route('citizen.documents.sections.table'))->assertOk()
@@ -96,5 +101,70 @@ class DocumentPreviewTest extends TestCase
             ->assertSeeText('Awaiting blockchain confirmation')->assertDontSeeText('Blockchain confirmed');
         $this->get($preview)->assertOk()->assertSeeText('Awaiting document clearance')
             ->assertDontSeeText($permit->document_number)->assertDontSee($download);
+    }
+
+    public function test_the_preview_and_admin_ledger_link_to_the_same_issuance_for_the_reissued_version(): void
+    {
+        config(['blockchain.networks.sepolia.explorer_url' => 'https://sepolia.etherscan.io']);
+        $resident = User::factory()->create(['role' => 'citizen']);
+        $otherResident = User::factory()->create(['role' => 'citizen']);
+        $staff = User::factory()->create(['role' => 'staff', 'permissions' => ['blockchain.view']]);
+        $application = ServiceRequest::factory()->for($resident)->create(['status' => ServiceRequest::APPROVED]);
+        $original = IssuedDocument::factory()->for($application)->create(['revoked_at' => now()]);
+        $originalHash = '0x'.str_repeat('a', 64);
+        $original->blockchainRecord()->create(['tx_hash' => $originalHash, 'recorded_at' => now()]);
+        $replacement = IssuedDocument::factory()->for($application)->create(['version' => 2]);
+        $issuanceHash = '0x'.str_repeat('b', 64);
+        $revocationHash = '0x'.str_repeat('c', 64);
+        $record = $replacement->blockchainRecord()->create(['network' => 'sepolia', 'tx_hash' => $issuanceHash]);
+        $preview = route('citizen.documents.preview', $application);
+        $issuanceLink = 'href="https://sepolia.etherscan.io/tx/'.$issuanceHash.'"';
+
+        $this->actingAs($resident)->get($preview)->assertOk()
+            ->assertSeeText('Awaiting blockchain confirmation')
+            ->assertDontSeeText('Confirmed on blockchain')
+            ->assertSee($issuanceLink, false)
+            ->assertDontSee($originalHash);
+
+        $record->update(['recorded_at' => now(), 'revoke_tx_hash' => $revocationHash]);
+
+        $this->get($preview)->assertOk()
+            ->assertSeeText($replacement->document_number)
+            ->assertSeeText('Confirmed on blockchain')
+            ->assertSeeText('View on Sepolia Etherscan')
+            ->assertSeeText('0x'.str_repeat('b', 14).'...')
+            ->assertSeeText('Check the permit’s current status separately.')
+            ->assertSee($issuanceLink, false)
+            ->assertDontSee($originalHash)
+            ->assertDontSee($revocationHash);
+
+        $this->actingAs($staff)->get(route('admin.blockchain-ledger.sections.table'))->assertOk()
+            ->assertSeeTextInOrder([$replacement->document_number, 'v2'])
+            ->assertSee($issuanceLink, false)
+            ->assertSee('href="https://sepolia.etherscan.io/tx/'.$revocationHash.'"', false);
+
+        $this->actingAs($otherResident)->get($preview)->assertNotFound()
+            ->assertDontSee($issuanceHash);
+    }
+
+    public function test_confirmed_issuance_without_an_explorer_link_shows_the_unavailable_message(): void
+    {
+        $resident = User::factory()->create(['role' => 'citizen']);
+        $application = ServiceRequest::factory()->for($resident)->create(['status' => ServiceRequest::APPROVED]);
+        $permit = IssuedDocument::factory()->for($application)->create();
+        $record = $permit->blockchainRecord()->create(['network' => 'sepolia', 'recorded_at' => now()]);
+        $preview = route('citizen.documents.preview', $application);
+
+        $this->actingAs($resident)->get($preview)->assertOk()
+            ->assertSeeTextInOrder(['Confirmed on blockchain', 'Network', 'Sepolia', 'Transaction link unavailable'])
+            ->assertDontSeeText('Issuance transaction')
+            ->assertDontSeeText('View on Sepolia Etherscan');
+
+        config(['blockchain.networks.sepolia.explorer_url' => null]);
+        $record->update(['tx_hash' => '0x'.str_repeat('b', 64)]);
+
+        $this->get($preview)->assertOk()
+            ->assertSeeTextInOrder(['Confirmed on blockchain', 'Issuance transaction', 'Transaction link unavailable'])
+            ->assertDontSeeText('View on Sepolia Etherscan');
     }
 }

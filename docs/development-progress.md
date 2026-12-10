@@ -394,3 +394,10 @@ The migration files show that the catch-all RLS migration only covers tables pre
 
 - Added Status before Actions in `resources/views/citizen/documents/partials/table.blade.php` and updated the loading skeleton in `resources/views/citizen/documents/index.blade.php`. The shared badge shows whether the current document is awaiting blockchain confirmation or confirmed. It is also visible on mobile cards.
 - Extended `tests/Feature/Citizen/DocumentPreviewTest.php` to check both states and verify that an older confirmation does not carry over to a reissued document. The document preview and citizen module suites passed 8 tests with 128 assertions on in-memory SQLite. No database changes were required.
+
+
+## My Documents blockchain proof
+
+- `ServiceRequestController::previewDocument()` supplies issuance proof from the selected document version after the existing citizen visibility check. `resources/views/citizen/documents/partials/preview.blade.php` reuses the shared badge and shows the recording status, network, shortened issuance hash, and public explorer link. A confirmed record without a link shows the unavailable message. The existing PDF and download checks still govern document access.
+- `tests/Feature/Citizen/DocumentPreviewTest.php` compares the citizen and admin issuance URLs for a replacement permit and checks pending confirmation, missing hashes, unavailable explorer configuration, separate revocation hashes, and access by another citizen.
+- The citizen preview and admin ledger suites passed 9 tests with 124 assertions on in-memory SQLite. Pint and the Vite production build passed. No migration, live data change, or contract deployment was required.

@@ -100,6 +100,7 @@ class ServiceRequestController extends Controller
         $document = $this->currentDocument($serviceRequest);
         $anchor = $document?->blockchainRecord;
         $confirmed = $anchor?->recorded_at && $anchor->revoked_at === null;
+        $issuanceHash = filled($anchor?->tx_hash) ? $anchor->tx_hash : null;
         $pdfReady = false;
         $pages = [];
 
@@ -130,6 +131,10 @@ class ServiceRequestController extends Controller
         return view('citizen.documents.partials.preview', [
             'application' => $serviceRequest,
             'permit' => $confirmed ? $document : null,
+            'issuanceState' => $anchor?->recorded_at !== null ? 'confirmed' : ($anchor?->issuanceState() ?? 'pending'),
+            'issuanceNetwork' => $anchor?->anchorNetwork(),
+            'issuanceHash' => $issuanceHash,
+            'issuanceUrl' => $anchor?->transactionUrl($issuanceHash),
             'pdfReady' => $pdfReady,
             'pages' => $pages,
         ]);
