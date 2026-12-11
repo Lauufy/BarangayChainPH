@@ -18,20 +18,12 @@ class DashboardController extends Controller
         $hour = now()->hour;
         $greeting = $hour < 12 ? 'Good morning' : ($hour < 18 ? 'Good afternoon' : 'Good evening');
 
-        $shortcuts = collect([
-            ['admin.users.index', 'User & Role Management', $isAdmin],
-            ['admin.identity-verification.index', 'Identity Verification', $can('identity.review')],
-            ['admin.permits.index', 'Permit Management', $can('permits.review')],
-            ['admin.reports.index', 'Reports & Analytics', $can('reports.view')],
-        ])->filter(fn (array $shortcut): bool => $shortcut[2]);
-
         $viewData = [
             'user' => $user,
             'isAdmin' => $isAdmin,
             'can' => $can,
             'firstName' => $firstName,
             'greeting' => $greeting,
-            'shortcuts' => $shortcuts,
             'panel' => 'rounded-2xl border border-(--gray-200) bg-(--white) shadow-sm dark:border-white/10 dark:bg-(--gray-800)',
             'panelHead' => 'border-b border-(--gray-200) px-5 py-4 dark:border-white/10',
             'panelTitle' => 'text-base font-semibold text-(--gray-900) dark:text-(--gray-50)',
@@ -56,6 +48,7 @@ class DashboardController extends Controller
             'participationTotal' => array_sum($charts['participation']['values']),
             'requestStatus' => $charts['request_status'],
             'requestStatusTotal' => array_sum($charts['request_status']),
+            'permitAnalytics' => $dashboard->permitAnalytics($user),
             'recentPermits' => $dashboard->recentPermits($user),
         ]);
     }
@@ -96,14 +89,17 @@ class DashboardController extends Controller
 
     public function recent(DashboardDataService $dashboard): View
     {
-        abort_unless(auth()->user()->hasPermission('permits.review'), 403);
+        $user = auth()->user();
+        abort_unless($user->hasPermission('permits.review'), 403);
 
-        return view('admin.dashboard.partials.recent', [
-            'recentPermits' => $dashboard->recentPermits(auth()->user()),
+        return view('admin.dashboard.partials.permit-overview', [
+            'recentPermits' => $dashboard->recentPermits($user),
+            'permitAnalytics' => $dashboard->permitAnalytics($user),
             'panel' => 'rounded-2xl border border-(--gray-200) bg-(--white) shadow-sm dark:border-white/10 dark:bg-(--gray-800)',
             'panelHead' => 'border-b border-(--gray-200) px-5 py-4 dark:border-white/10',
             'panelTitle' => 'text-base font-semibold text-(--gray-900) dark:text-(--gray-50)',
             'muted' => 'text-(--gray-500) dark:text-(--gray-400)',
+            'ink' => 'text-(--gray-900) dark:text-(--gray-50)',
         ]);
     }
 }

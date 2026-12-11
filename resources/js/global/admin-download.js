@@ -2,9 +2,8 @@ import { startLoading, stopLoading } from './data-loading';
 
 const initializedForms = new WeakSet();
 
-function initializeCitizenExport() {
-    const exportForm = document.querySelector('[data-citizen-export]');
-    if (!exportForm || initializedForms.has(exportForm)) return;
+function initializeDownload(exportForm) {
+    if (initializedForms.has(exportForm)) return;
     initializedForms.add(exportForm);
 
     const modal = exportForm.closest('[data-modal]');
@@ -12,6 +11,8 @@ function initializeCitizenExport() {
     const scope = exportForm.elements.namedItem('scope');
     const date = exportForm.elements.namedItem('date');
     const dateField = exportForm.querySelector('[data-export-date]');
+    const datasets = exportForm.querySelector('[data-report-export-datasets]');
+    const allMessage = exportForm.querySelector('[data-report-export-all]');
     const failure = exportForm.querySelector('[data-export-failure]');
     const status = exportForm.querySelector('[data-export-status]');
     const fieldErrors = [...exportForm.querySelectorAll('[data-export-error]')];
@@ -20,15 +21,17 @@ function initializeCitizenExport() {
         let firstInvalid = null;
         fieldErrors.forEach(error => {
             const name = error.dataset.exportError;
-            const field = exportForm.elements.namedItem(name);
-            const message = errors[name]?.[0] || '';
+            const fieldName = error.dataset.exportField || name;
+            const field = [...exportForm.elements].find(element => element.name === fieldName);
+            const invalidKey = Object.keys(errors).find(key => key === name || key.startsWith(name + '.'));
+            const message = errors[invalidKey]?.[0] || '';
             error.textContent = message;
             error.hidden = !message;
             if (message) {
-                field.setAttribute('aria-invalid', 'true');
+                field?.setAttribute('aria-invalid', 'true');
                 firstInvalid ??= field;
             } else {
-                field.removeAttribute('aria-invalid');
+                field?.removeAttribute('aria-invalid');
             }
         });
         return firstInvalid;
@@ -39,33 +42,27 @@ function initializeCitizenExport() {
         failure.hidden = !message;
     }
 
-    function updateDateVisibility() {
-        const useDate = scope.value === 'date';
-        dateField.hidden = !useDate;
-        date.disabled = !useDate;
-        date.required = useDate;
+    function updateScope() {
+        if (dateField) {
+            const useDate = scope.value === 'date';
+            dateField.hidden = !useDate;
+            date.disabled = !useDate;
+            date.required = useDate;
+        }
+        if (datasets) {
+            const useSelection = scope.value === 'custom';
+            datasets.hidden = !useSelection;
+            datasets.disabled = !useSelection;
+            allMessage.hidden = useSelection;
+        }
     }
 
-    updateDateVisibility();
+    updateScope();
     exportForm.addEventListener('change', () => {
-        updateDateVisibility();
+        updateScope();
         showFieldErrors();
         showFailure();
         status.textContent = '';
-    });
-
-    modal.addEventListener('keydown', event => {
-        if (event.key !== 'Tab') return;
-        const controls = [...modal.querySelectorAll('button:not(:disabled), select:not(:disabled), input:not(:disabled)')];
-        const first = controls[0];
-        const last = controls.at(-1);
-        if (event.shiftKey && document.activeElement === first) {
-            event.preventDefault();
-            last.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-            event.preventDefault();
-            first.focus();
-        }
     });
 
     exportForm.addEventListener('submit', async event => {
@@ -82,8 +79,8 @@ function initializeCitizenExport() {
 
         try {
             const confirmed = await window.tConfirmation({
-                title: 'Export directory records?',
-                text: 'This file contains personal information. Share it only with authorized people.',
+                title: exportForm.dataset.confirmTitle || 'Export directory records?',
+                text: exportForm.dataset.confirmText || 'This file contains personal information. Share it only with authorized people.',
                 confirmLabel: 'Download',
             });
             if (!confirmed) return;
@@ -94,8 +91,10 @@ function initializeCitizenExport() {
                 const invalidField = showFieldErrors(errors);
                 if (invalidField) {
                     focusTarget = invalidField;
-                    return;
+                } else {
+                    showFailure(Object.values(errors || {}).flat()[0] || 'Check your export settings and try again.');
                 }
+                return;
             }
             if (response.status === 409) {
                 showFailure('An export is already being prepared. Wait a moment and try again.');
@@ -136,5 +135,9 @@ function initializeCitizenExport() {
     });
 }
 
-initializeCitizenExport();
-document.addEventListener('admin:content-swapped', initializeCitizenExport);
+function initializeDownloads() {
+    document.querySelectorAll('[data-admin-download]').forEach(initializeDownload);
+}
+
+initializeDownloads();
+document.addEventListener('admin:content-swapped', initializeDownloads);

@@ -6,12 +6,12 @@
         'Account Status',
         $residentOnly ? 'Date Created / Registered' : 'Date Created',
         ['label' => 'Actions', 'align' => 'center'],
-    ])" :empty="$paginator->isEmpty()" message="No users or residents found." :fixed="$residentOnly" :stacked="!$residentOnly"
+    ])" :empty="$paginator->isEmpty()" message="No users or residents found." :fixed="$residentOnly" :stacked="!$residentOnly" :cards="true"
         :column-widths="$residentOnly ? [12, 18, 10, 14, 18, 14, 14] : [24, 13, 24, 14, 11, 14]">
         @foreach ($rows as $row)
-            <x-tables.row :details="$residentOnly" :data-table-search-value="mb_strtolower($row->id . ' ' . $row->name)">
+            <x-tables.row :reference="$row->id" :data-table-search-value="mb_strtolower($row->id . ' ' . $row->name)">
                 @if ($residentOnly)
-                    <td data-title data-label="ID" class="font-mono text-xs text-slate-600 dark:text-slate-300">
+                    <td data-hide-mobile data-label="ID" class="font-mono text-xs text-slate-600 dark:text-slate-300">
                         <span class="break-all whitespace-normal">{{ $row->id }}</span>
                         @if ($row->secondary_id)
                             <span class="mt-1 block font-sans text-[11px] text-slate-400">{{ $row->secondary_id }}</span>
@@ -22,10 +22,10 @@
                     <x-tables.user-cell :name="$row->name" :sub="$residentOnly ? ($row->email ?: 'No email address') : null"
                         :record-id="$residentOnly ? null : $row->id" :avatar="$row->avatar" />
                 </td>
-                <td data-label="Role">
+                <td data-hide-mobile data-label="Role">
                     <x-tables.badge variant="neutral" :class="$residentOnly ? '' : 'rounded-full!'">{{ $row->role }}</x-tables.badge>
                 </td>
-                <td data-label="Contact" @if (!$residentOnly) data-stacked-full @endif
+                <td data-hide-mobile data-label="Contact"
                     @class(['text-slate-600 dark:text-slate-300', 'text-center' => !$residentOnly])>
                     @if ($residentOnly)
                         {{ $row->phone ?: 'No phone number' }}
@@ -38,7 +38,7 @@
                         </div>
                     @endif
                 </td>
-                <td data-label="Account status">
+                <td data-side="right">
                     @if ($residentOnly)
                         <x-tables.badge status class="normal-case!" :variant="$statusVariants[$row->resident->user?->status] ?? 'neutral'">
                             {{ $statuses[$row->resident->user?->status] ?? ($row->identity_status === 'verified' ? 'Sign-in details not issued' : 'No online account') }}

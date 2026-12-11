@@ -2,6 +2,7 @@
     'label',
     'icon',
     'href' => null,
+    'textOnly' => false,
     'action' => null,
     'method' => 'POST',
     'variant' => 'default',
@@ -32,8 +33,9 @@
                 '<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>',
         ][$icon] ?? '';
 
+    // Hidden when this is the only action in its container (text is shown instead)
     $svg =
-        '<svg class="size-4.5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' .
+        '<svg class="block size-4.5 shrink-0 group-only/action:hidden" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' .
         $inner .
         '</svg>';
 
@@ -67,16 +69,20 @@
     ];
 
     $color = $colors[$variant !== 'default' ? $variant : $icon] ?? $colors['default'];
+    $isTextLink = $textOnly && $href && ! $action;
 
+    // Icon square by default; widens to a text button when it is the only action
     $btn =
-        'grid size-10 place-items-center sm:size-8' . ' rounded-md' .
+        'inline-flex size-10 shrink-0 items-center justify-center gap-1.5 rounded-md sm:size-8' .
+        ' group-only/action:w-auto group-only/action:px-2.5 group-only/action:text-xs group-only/action:font-semibold group-only/action:whitespace-nowrap' .
+        ' sm:group-only/action:w-auto' .
         ' transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ' .
         $color;
 @endphp
 
-<div class="tbl-row-action group relative inline-flex">
+<div class="tbl-row-action group group/action relative inline-flex items-center justify-center">
     @if ($action)
-        <form action="{{ $action }}" method="POST"
+        <form action="{{ $action }}" method="POST" class="m-0 flex items-center justify-center"
             @if ($confirm)
                 data-confirm-title="{{ $confirmTitle }}"
                 data-confirm-text="{{ $confirm }}"
@@ -91,22 +97,28 @@
             @endif
             <button type="submit" aria-label="{{ $label }}" {{ $attributes->class($btn) }}>
                 {!! $svg !!}
-                <span class="tbl-action-label">{{ $label }}</span>
+                <span class="tbl-action-label group-only/action:inline!">{{ $label }}</span>
             </button>
         </form>
+    @elseif ($isTextLink)
+        <a href="{{ $href }}" {{ $attributes->class(['inline-flex min-h-10 items-center justify-center whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 sm:min-h-8', $color]) }}>
+            {{ $label }}
+        </a>
     @elseif ($href)
         <a href="{{ $href }}" aria-label="{{ $label }}" {{ $attributes->class($btn) }}>
             {!! $svg !!}
-            <span class="tbl-action-label">{{ $label }}</span>
+            <span class="tbl-action-label group-only/action:inline!">{{ $label }}</span>
         </a>
     @else
         <button type="button" aria-label="{{ $label }}" {{ $attributes->class($btn) }}>
             {!! $svg !!}
-            <span class="tbl-action-label">{{ $label }}</span>
+            <span class="tbl-action-label group-only/action:inline!">{{ $label }}</span>
         </button>
     @endif
 
-    {{-- w-max: width follows the text, never the tiny wrapper. tbl-tooltip: hook for the table CSS to keep it nowrap. --}}
-    <span aria-hidden="true"
-        class="tbl-tooltip pointer-events-none absolute -top-8 left-1/2 z-10 w-max -translate-x-1/2 whitespace-nowrap rounded bg-slate-900 px-2 py-1 text-xs font-medium text-white opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100 dark:bg-slate-100 dark:text-slate-900">{{ $label }}</span>
+    @unless ($isTextLink)
+        {{-- w-max keeps the tooltip sized to its text. Not needed when the text is already visible. --}}
+        <span aria-hidden="true"
+            class="tbl-tooltip group-only/action:hidden! pointer-events-none absolute -top-8 left-1/2 z-10 w-max -translate-x-1/2 whitespace-nowrap rounded bg-slate-900 px-2 py-1 text-xs font-medium text-white opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100 dark:bg-slate-100 dark:text-slate-900">{{ $label }}</span>
+    @endunless
 </div>

@@ -57,6 +57,7 @@ return [
         ],
         'reports' => [
             'export' => ReportsExport::class,
+            'formats' => ['csv', 'xlsx', 'pdf'],
             'permission' => 'reports.view',
             'role' => 'admin',
             'filters' => ['from', 'to', 'permit_type', 'document_type', 'grouping'],

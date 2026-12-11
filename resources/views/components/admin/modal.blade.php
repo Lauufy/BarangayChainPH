@@ -1,6 +1,6 @@
-@props(['id', 'title', 'subtitle' => null, 'size' => 'max-w-3xl', 'open' => false, 'closeOnBackdrop' => true])
+@props(['id', 'title', 'subtitle' => null, 'size' => 'max-w-3xl', 'open' => false, 'closeOnBackdrop' => true, 'trapFocus' => false])
 
-<div id="{{ $id }}" data-modal @if (!$closeOnBackdrop) data-static @endif role="dialog"
+<div id="{{ $id }}" data-modal @if ($trapFocus) data-modal-trap @endif @if (!$closeOnBackdrop) data-static @endif role="dialog"
     aria-modal="true" aria-labelledby="{{ $id }}-title"
     class="{{ $open ? 'flex' : 'hidden' }} fixed inset-0 z-50 items-center justify-center bg-slate-950/55 p-3 backdrop-blur-[2px] sm:p-5">
     <section
@@ -162,10 +162,25 @@
             });
 
             document.addEventListener('keydown', event => {
-                if (event.key !== 'Escape' || event.target.closest?.('[role="alertdialog"]')) return;
+                if (event.target.closest?.('[role="alertdialog"]')) return;
 
-                const open = openModals();
-                if (open.length) close(open[open.length - 1]);
+                const modal = openModals().at(-1);
+                if (!modal) return;
+                if (event.key === 'Escape') {
+                    close(modal);
+                } else if (event.key === 'Tab' && modal.hasAttribute('data-modal-trap')) {
+                    const controls = [...modal.querySelectorAll('button, select, input, textarea, a[href]')]
+                        .filter(control => !control.matches(':disabled') && control.getClientRects().length > 0);
+                    const first = controls[0];
+                    const last = controls.at(-1);
+                    if (event.shiftKey && document.activeElement === first) {
+                        event.preventDefault();
+                        last.focus();
+                    } else if (!event.shiftKey && document.activeElement === last) {
+                        event.preventDefault();
+                        first.focus();
+                    }
+                }
             });
         })
         ();

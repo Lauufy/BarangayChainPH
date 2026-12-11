@@ -371,6 +371,8 @@ class ReportService
      *   approval_rate: float,
      *   rejection_rate: float,
      *   review_count: int,
+     *   approved_reviews: int,
+     *   rejected_reviews: int,
      *   review_period_label: string
      * }
      */
@@ -420,6 +422,8 @@ class ReportService
             'approval_rate' => $reviewCount === 0 ? 0.0 : round(($approvedReviews / $reviewCount) * 100, 1),
             'rejection_rate' => $reviewCount === 0 ? 0.0 : round(($rejectedReviews / $reviewCount) * 100, 1),
             'review_count' => $reviewCount,
+            'approved_reviews' => $approvedReviews,
+            'rejected_reviews' => $rejectedReviews,
             'review_period_label' => $reviewPeriodLabel,
         ];
     }
@@ -477,7 +481,7 @@ class ReportService
      *   }>
      * }
      */
-    public function blockchainTransactions(array $filters): array
+    public function blockchainTransactions(array $filters, bool $allRows = false): array
     {
         $query = $this->filteredBlockchainRecords($filters);
         $aggregates = (clone $query)
@@ -493,37 +497,35 @@ class ReportService
             'revoked' => (int) ($aggregates->revoked ?? 0),
         ];
 
-        $recent = (clone $query)
-            ->with(['issuedDocument.serviceRequest'])
-            ->latest('created_at')
-            ->limit(5)
-            ->get()
-            ->map(function (BlockchainRecord $record): array {
-                $request = $record->issuedDocument?->serviceRequest;
-                $status = match (true) {
-                    $record->revoked_at !== null => 'Revoked',
-                    $record->error !== null => 'Failed',
-                    $record->recorded_at === null => 'Pending',
-                    default => 'Successful',
-                };
-                $hash = $record->revoke_tx_hash ?? $record->tx_hash;
-                $explorerUrl = $record->transactionUrl($hash);
+        $records = (clone $query)->with(['issuedDocument.serviceRequest']);
+        $transactions = $allRows
+            ? $records->lazyByIdDesc(250)
+            : $records->latest('created_at')->orderByDesc('id')->limit(5)->get();
+        $rows = $transactions->map(function (BlockchainRecord $record) use ($allRows): array {
+            $request = $record->issuedDocument?->serviceRequest;
+            $status = match (true) {
+                $record->revoked_at !== null => 'Revoked',
+                $record->error !== null => 'Failed',
+                $record->recorded_at === null => 'Pending',
+                default => 'Successful',
+            };
+            $hash = $record->revoke_tx_hash ?? $record->tx_hash;
+            $explorerUrl = $record->transactionUrl($hash);
 
-                return [
-                    'reference_number' => $request?->reference_number ?? 'Unavailable',
-                    'document_type' => $request?->serviceTitle() ?? 'Unavailable',
-                    'status' => $status,
-                    'transaction_hash' => $this->truncateHash($hash),
-                    'explorer_url' => $explorerUrl,
-                    'date' => $record->recorded_at ?? $record->created_at,
-                ];
-            })
-            ->all();
+            return [
+                'reference_number' => $request?->reference_number ?? 'Unavailable',
+                'document_type' => $request?->serviceTitle() ?? 'Unavailable',
+                'status' => $status,
+                'transaction_hash' => $allRows ? $hash : $this->truncateHash($hash),
+                'explorer_url' => $explorerUrl,
+                'date' => $record->recorded_at ?? $record->created_at,
+            ];
+        });
 
         return [
             'total' => array_sum($counts),
             ...$counts,
-            'recent' => $recent,
+            'recent' => $allRows ? $rows : $rows->all(),
         ];
     }
 
@@ -671,7 +673,7 @@ class ReportService
      *   workload: array{labels: list<string>, values: list<int>}
      * }
      */
-    public function staffPerformance(array $filters): array
+    public function staffPerformance(array $filters, bool $allRows = false): array
     {
         $decisions = $this->requestQuery($filters, 'processed_at')
             ->whereIn('service_requests.status', [ServiceRequest::APPROVED, ServiceRequest::REJECTED]);
@@ -689,7 +691,7 @@ class ReportService
             ->groupBy('service_requests.processed_by', 'processors.name')
             ->orderByDesc('processed_count')
             ->orderBy('service_requests.processed_by')
-            ->limit(10)
+            ->when(! $allRows, fn ($query) => $query->limit(10))
             ->get();
         $staffRows = $staff->map(function ($row): array {
             return [
@@ -733,7 +735,7 @@ class ReportService
             ->groupBy('service_requests.processed_by', 'processors.name')
             ->orderByDesc('workload_count')
             ->orderBy('service_requests.processed_by')
-            ->limit(10)
+            ->when(! $allRows, fn ($query) => $query->limit(10))
             ->get();
         $averageProcessingHours = $requestTotals->average_processing_hours;
 

@@ -25,16 +25,97 @@ class AdminDashboardTest extends TestCase
     public function test_dashboard_full_page_fallback_renders_deferred_sections_without_javascript(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
+        ServiceRequest::factory()->create(['status' => ServiceRequest::PENDING]);
 
         $this->actingAs($admin)
             ->get(route('admin.dashboard', ['full' => 1]))
             ->assertOk()
             ->assertSee('Total Citizens')
-            ->assertSee('Permit Requests This Year')
-            ->assertSee('Request Status')
-            ->assertSee('Recent Permit Requests')
+            ->assertSeeInOrder(['Permit Requests This Year', 'Request Status', 'Recent Permit Requests', 'Permit Analytics'])
+            ->assertSee('data-report-chart="trend"', false)
+            ->assertSee('Share of requests')
+            ->assertSee('100.0%')
+            ->assertSee('data-semicircle', false)
             ->assertSee('<caption class="sr-only">Permit requests per month</caption>', false)
+            ->assertDontSee('Shortcuts')
             ->assertDontSee('data-lazy-section', false);
+    }
+
+    public function test_permit_analytics_ranks_recent_submissions_and_uses_recorded_decision_times(): void
+    {
+        $this->travelTo(now()->setDate(2026, 6, 15)->setTime(12, 0));
+        $firstDay = today()->subDays(29);
+
+        ServiceRequest::factory()->create([
+            'status' => ServiceRequest::APPROVED,
+            'created_at' => $firstDay,
+            'processed_at' => $firstDay->copy()->addHours(6),
+        ]);
+        ServiceRequest::factory()->create([
+            'status' => ServiceRequest::REJECTED,
+            'processed_at' => null,
+        ]);
+        ServiceRequest::factory()->create([
+            'service_type' => ServiceRequest::CERTIFICATE_OF_INDIGENCY,
+            'status' => ServiceRequest::PENDING,
+        ]);
+        ServiceRequest::factory()->create([
+            'service_type' => ServiceRequest::BUSINESS_CLEARANCE,
+            'status' => ServiceRequest::APPROVED,
+            'created_at' => $firstDay->copy()->subSecond(),
+            'processed_at' => $firstDay->copy()->addHours(12),
+        ]);
+
+        $response = $this->actingAs(User::factory()->create(['role' => 'admin']))
+            ->get(route('admin.dashboard.sections.recent'));
+
+        $response
+            ->assertOk()
+            ->assertSee('Last 30 days by submission date')
+            ->assertSee(route('admin.reports.index', [
+                'tab' => 'requests',
+                'from' => $firstDay->toDateString(),
+                'to' => today()->toDateString(),
+            ]))
+            ->assertSeeInOrder(['Most requested services', 'Barangay Clearance', 'Certificate of Indigency'])
+            ->assertSee('50.0%')
+            ->assertSee('6.00')
+            ->assertSee('66.7%')
+            ->assertSee('33.3%')
+            ->assertDontSee('Business Clearance')
+            ->assertViewHas('permitAnalytics.top_services.0.value', 2);
+
+        $this->assertMatchesRegularExpression('/<a\b[^>]*>\s*View Reports\s*<\/a>/', $response->getContent());
+    }
+
+    public function test_permit_analytics_shows_empty_states_and_uses_admin_report_access(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $staff = User::factory()->create(['role' => 'staff', 'permissions' => ['reports.view', 'permits.review']]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.dashboard.sections.charts'))
+            ->assertOk()
+            ->assertSee('Request Status')
+            ->assertDontSee('Permit Analytics');
+
+        $this->get(route('admin.dashboard.sections.recent'))
+            ->assertOk()
+            ->assertSee('No decisions yet')
+            ->assertSee('No recorded times')
+            ->assertSee('No permit requests in this period.')
+            ->assertDontSee('Share of requests');
+
+        $this->actingAs($staff)
+            ->get(route('admin.dashboard.sections.recent'))
+            ->assertOk()
+            ->assertSee('Recent Permit Requests')
+            ->assertDontSee('Permit Analytics')
+            ->assertViewHas('permitAnalytics', fn ($analytics): bool => $analytics === null);
+
+        $this->get(route('admin.dashboard', ['full' => 1]))
+            ->assertOk()
+            ->assertDontSee('Permit Analytics');
     }
 
     public function test_recent_permit_requests_include_only_review_queue_statuses(): void
@@ -45,7 +126,7 @@ class AdminDashboardTest extends TestCase
         ]);
         $citizen = User::factory()->create(['role' => 'citizen']);
 
-        ServiceRequest::create([
+        $request = ServiceRequest::create([
             'user_id' => $citizen->id,
             'reference_number' => 'BRGY-DASH-0001',
             'service_type' => ServiceRequest::BARANGAY_CLEARANCE,
@@ -56,25 +137,40 @@ class AdminDashboardTest extends TestCase
             'status' => ServiceRequest::PENDING,
         ]);
 
-        foreach ([
+        $requests = collect([
             'BRGY-DASH-PROCESSING' => ServiceRequest::PROCESSING,
             'BRGY-DASH-RESUBMISSION' => ServiceRequest::RESUBMISSION_REQUIRED,
             'BRGY-DASH-APPROVED' => ServiceRequest::APPROVED,
             'BRGY-DASH-REJECTED' => ServiceRequest::REJECTED,
             'BRGY-DASH-CANCELLED' => ServiceRequest::CANCELLED,
-        ] as $reference => $status) {
-            ServiceRequest::factory()->create(['reference_number' => $reference, 'status' => $status]);
-        }
+        ])->map(fn (string $status, string $reference): ServiceRequest => ServiceRequest::factory()->create([
+            'reference_number' => $reference,
+            'status' => $status,
+        ]));
 
         $this->actingAs($staff)
             ->get(route('admin.dashboard.sections.recent'))
             ->assertOk()
+            ->assertSee('data-permit-request-row', false)
+            ->assertSee('data-permit-request-link', false)
+            ->assertSee('data-card-action', false)
+            ->assertSee('data-card-reference aria-hidden="true"', false)
+            ->assertSee('View Request')
+            ->assertSee('aria-describedby="permit-reference-'.$request->id.'"', false)
+            ->assertSee('href="'.route('admin.permits.show', $request).'"', false)
+            ->assertSee('href="'.route('admin.permits.show', $requests['BRGY-DASH-PROCESSING']).'"', false)
             ->assertSee('BRGY-DASH-0001')
             ->assertSee('BRGY-DASH-PROCESSING')
             ->assertSee('BRGY-DASH-RESUBMISSION')
+            ->assertDontSee('Citizen')
+            ->assertDontSee('Test Applicant')
             ->assertDontSee('BRGY-DASH-APPROVED')
             ->assertDontSee('BRGY-DASH-REJECTED')
             ->assertDontSee('BRGY-DASH-CANCELLED');
+
+        $this->get(route('admin.permits.show', $request))
+            ->assertOk()
+            ->assertSee($request->reference_number);
     }
 
     public function test_pending_permit_count_includes_processing_requests(): void
@@ -89,7 +185,7 @@ class AdminDashboardTest extends TestCase
             ->assertSee('2');
     }
 
-    public function test_user_management_shortcut_is_only_shown_to_admins(): void
+    public function test_shortcuts_are_removed_from_admin_and_staff_dashboards(): void
     {
         $staff = User::factory()->create([
             'role' => 'staff',
@@ -99,11 +195,13 @@ class AdminDashboardTest extends TestCase
 
         $this->actingAs($staff)
             ->get(route('admin.dashboard'))
-            ->assertDontSee('User & Role Management');
+            ->assertOk()
+            ->assertDontSee('Shortcuts');
 
         $this->actingAs($admin)
             ->get(route('admin.dashboard'))
-            ->assertSee('User & Role Management');
+            ->assertOk()
+            ->assertDontSee('Shortcuts');
     }
 
     public function test_staff_dashboard_shows_workload_from_permitted_shared_queues(): void

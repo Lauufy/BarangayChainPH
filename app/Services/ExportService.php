@@ -47,20 +47,17 @@ class ExportService
     ): Response {
         if ($export instanceof AdminReportExport) {
             $data = $export->data($request);
-            $this->logExport($actor, $module, $format, $data['filters'], $auditAction);
             $filename = $this->filename($data['filename'], $format);
+            $response = match ($format) {
+                'csv' => $this->reportCsvResponse($filename, $data['csv_rows']),
+                'xlsx' => $this->workbookResponse($filename, ['Reports & Analytics'], $data['csv_rows'], 'Reports & Analytics'),
+                'pdf' => Pdf::loadView($data['pdf_view'], $data['pdf_data'])
+                    ->download($filename)
+                    ->withHeaders(self::DOWNLOAD_HEADERS),
+            };
+            $this->logExport($actor, $module, $format, $data['filters'], $auditAction);
 
-            if ($format === 'csv') {
-                return $this->csvResponse($filename, function ($stream) use ($data): void {
-                    foreach ($data['csv_rows'] as $row) {
-                        $this->writeCsvRow($stream, $row);
-                    }
-                });
-            }
-
-            return Pdf::loadView($data['pdf_view'], $data['pdf_data'])
-                ->download($filename)
-                ->withHeaders(self::DOWNLOAD_HEADERS);
+            return $response;
         }
 
         $citizenExport = $export instanceof CitizensExport;
@@ -68,36 +65,14 @@ class ExportService
         $filename = $this->filename($export->filename(), $format);
 
         if ($format === 'xlsx') {
-            $path = app(CitizenWorkbook::class)->write(
+            $response = $this->workbookResponse(
+                $filename,
                 $export->headings(),
                 $citizenExport ? $export->rows($request) : $export->query($request)->reorder()->lazyByIdDesc(250)->map($export->row(...))
             );
+            $this->logExport($actor, $module, $format, $filters, $auditAction);
 
-            try {
-                $stream = fopen($path, 'rb');
-                if ($stream === false) {
-                    throw new RuntimeException('Unable to read the completed workbook.');
-                }
-                File::delete($path);
-                $response = response()->streamDownload(function () use ($stream, $path): void {
-                    try {
-                        fpassthru($stream);
-                    } finally {
-                        fclose($stream);
-                        File::delete($path);
-                    }
-                }, $filename, ['Content-Type' => CitizenWorkbook::CONTENT_TYPE] + self::DOWNLOAD_HEADERS);
-                $this->logExport($actor, $module, $format, $filters, $auditAction);
-
-                return $response;
-            } catch (Throwable $exception) {
-                if (isset($stream) && is_resource($stream)) {
-                    fclose($stream);
-                }
-                File::delete($path);
-
-                throw $exception;
-            }
+            return $response;
         }
 
         if ($format === 'csv') {
@@ -155,6 +130,78 @@ class ExportService
         return $response;
     }
 
+    private function reportCsvResponse(string $filename, iterable $rows): StreamedResponse
+    {
+        $stream = tmpfile();
+        if ($stream === false) {
+            throw new RuntimeException('Unable to open the temporary report.');
+        }
+
+        try {
+            $this->writeCsvBom($stream);
+            foreach ($rows as $row) {
+                $this->writeCsvRow($stream, $row);
+            }
+            if (! rewind($stream)) {
+                throw new RuntimeException('Unable to read the completed report.');
+            }
+        } catch (Throwable $exception) {
+            fclose($stream);
+
+            throw $exception;
+        }
+
+        return $this->downloadStream($filename, 'text/csv; charset=UTF-8', $stream);
+    }
+
+    private function workbookResponse(
+        string $filename,
+        array $headings,
+        iterable $rows,
+        string $sheetName = 'Citizen and Roles'
+    ): StreamedResponse {
+        $path = app(CitizenWorkbook::class)->write($headings, $rows, $sheetName);
+        try {
+            $stream = fopen($path, 'rb');
+            if ($stream === false) {
+                throw new RuntimeException('Unable to read the completed workbook.');
+            }
+            File::delete($path);
+
+            return $this->downloadStream($filename, CitizenWorkbook::CONTENT_TYPE, $stream, $path);
+        } catch (Throwable $exception) {
+            if (isset($stream) && is_resource($stream)) {
+                fclose($stream);
+            }
+            File::delete($path);
+
+            throw $exception;
+        }
+    }
+
+    /** @param resource $stream */
+    private function downloadStream(string $filename, string $contentType, $stream, ?string $path = null): StreamedResponse
+    {
+        return response()->streamDownload(function () use ($stream, $path): void {
+            try {
+                fpassthru($stream);
+            } finally {
+                fclose($stream);
+                if ($path !== null) {
+                    File::delete($path);
+                }
+            }
+        }, $filename, ['Content-Type' => $contentType] + self::DOWNLOAD_HEADERS);
+    }
+
+    /** @param resource $stream */
+    private function writeCsvBom($stream): void
+    {
+        if (fwrite($stream, "\xEF\xBB\xBF") === false) {
+            throw new RuntimeException('Unable to write the CSV header.');
+        }
+    }
+
     private function csvResponse(string $filename, callable $write): StreamedResponse
     {
         return response()->streamDownload(function () use ($write): void {
@@ -165,10 +212,7 @@ class ExportService
             }
 
             try {
-                if (fwrite($stream, "\xEF\xBB\xBF") === false) {
-                    throw new RuntimeException('Unable to write the export encoding marker.');
-                }
-
+                $this->writeCsvBom($stream);
                 $write($stream);
             } finally {
                 fclose($stream);

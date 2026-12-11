@@ -44,10 +44,10 @@ class CitizenWorkbook
      * @param  list<string>  $headings
      * @param  iterable<list<string|null>>  $rows
      */
-    public function write(array $headings, iterable $rows): string
+    public function write(array $headings, iterable $rows, string $sheetName = 'Citizen and Roles'): string
     {
         if (! class_exists(ZipArchive::class) || ! class_exists(XMLWriter::class)) {
-            throw ValidationException::withMessages(['format' => 'Excel export is unavailable on this server. Choose PDF for this download.']);
+            throw ValidationException::withMessages(['format' => 'Excel export is unavailable on this server. Choose another file format.']);
         }
 
         $directory = storage_path('app/private');
@@ -75,6 +75,9 @@ class CitizenWorkbook
 
             try {
                 foreach (self::PARTS as $name => $contents) {
+                    if ($name === 'xl/workbook.xml') {
+                        $contents = str_replace('name="Citizen and Roles"', 'name="'.htmlspecialchars($sheetName, ENT_XML1 | ENT_QUOTES, 'UTF-8').'"', $contents);
+                    }
                     if (! $archive->addFromString($name, $contents)) {
                         throw new RuntimeException('Unable to write the workbook archive.');
                     }
@@ -137,7 +140,7 @@ class CitizenWorkbook
 
         foreach ($rows as $row) {
             if (++$rowNumber > 1_048_576) {
-                throw ValidationException::withMessages(['scope' => 'This export exceeds Excel’s row limit. Choose a creation date to download fewer records.']);
+                throw ValidationException::withMessages(['scope' => 'This export exceeds Excel’s row limit. Narrow the date range or choose fewer datasets.']);
             }
 
             $this->writeRow($sheet, $row);

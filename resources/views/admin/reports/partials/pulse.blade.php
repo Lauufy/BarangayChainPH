@@ -32,24 +32,3 @@
         @endforeach
     </section>
 @endif
-
-<section aria-label="Report pulse" class="{{ $statBox }} min-[420px]:grid-cols-2 xl:grid-cols-4">
-    <x-admin.stat-card label="Service Requests" :value="$pulse['requests']['total']"
-        :subtitle="number_format($pulse['requests']['approved_rate'], 1) . '% approved · ' . ($pulse['requests']['average_processing_hours'] === null ? '—' : number_format($pulse['requests']['average_processing_hours'], 2) . ' hrs avg')"
-        :href="($fullPage ?? false) ? route('admin.reports.index', array_merge(request()->query(), ['full' => 1, 'tab' => 'requests'])) : '#requests'"
-        data-report-open-tab="requests" />
-    <x-admin.stat-card label="Verified Citizens" :value="$pulse['citizens']['verified']"
-        :subtitle="$pulse['citizens']['pending'] . ' pending KYC'"
-        :href="($fullPage ?? false) ? route('admin.reports.index', array_merge(request()->query(), ['full' => 1, 'tab' => 'citizens'])) : '#citizens'"
-        data-report-open-tab="citizens" />
-    <x-admin.stat-card label="Document Integrity"
-        :value="$pulse['documents']['verification_attempts'] ? number_format($pulse['documents']['valid_rate'], 1) . '%' : '—'"
-        :subtitle="$pulse['documents']['issued'] . ' issued · ' . $pulse['documents']['revoked'] . ' revoked'"
-        :href="($fullPage ?? false) ? route('admin.reports.index', array_merge(request()->query(), ['full' => 1, 'tab' => 'verification'])) : '#verification'"
-        data-report-open-tab="verification" />
-    <x-admin.stat-card label="Blockchain Ledger"
-        :value="$pulse['blockchain']['confirmed'] . ' / ' . $pulse['blockchain']['total']"
-        :subtitle="$pulse['blockchain']['failed'] . ' failed · ' . $pulse['blockchain']['revoked'] . ' revoked'"
-        :href="($fullPage ?? false) ? route('admin.reports.index', array_merge(request()->query(), ['full' => 1, 'tab' => 'verification'])) : '#verification'"
-        data-report-open-tab="verification" />
-</section>

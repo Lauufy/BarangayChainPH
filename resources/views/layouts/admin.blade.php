@@ -164,7 +164,8 @@
             class="admin-sidebar text-(--white) fixed inset-y-0 left-0 z-50 hidden overflow-y-auto overflow-x-hidden border-r border-white/5 lg:block">
 
             {{-- Brand + toggle --}}
-            <div class="sb-head flex min-h-16 items-center justify-between gap-2 border-b border-white/5 px-5 py-3 sm:min-h-20 sm:py-4">
+            <div
+                class="sb-head flex min-h-16 items-center justify-between gap-2 border-b border-white/5 px-5 py-3 sm:min-h-20 sm:py-4">
 
                 <a href="/admin/dashboard" class="flex min-w-0 items-center outline-none">
                     {{-- Icon only: visible when collapsed --}}
@@ -198,7 +199,10 @@
                         Overview</p>
                     <div class="space-y-0.5">
                         <x-admin.nav-link href="/admin/dashboard" match="admin/dashboard">
-                            <x-slot:icon><path d="M12 2a10 10 0 1 0 10 10H12z"/><path d="M14 2.2V10h7.8A10 10 0 0 0 14 2.2z"/></x-slot:icon>
+                            <x-slot:icon>
+                                <path d="M12 2a10 10 0 1 0 10 10H12z" />
+                                <path d="M14 2.2V10h7.8A10 10 0 0 0 14 2.2z" />
+                            </x-slot:icon>
                             Dashboard
                         </x-admin.nav-link>
                     </div>
@@ -215,8 +219,16 @@
                             Management</p>
                         <div class="space-y-0.5">
                             @if (auth()->user()->hasPermission('users.view') || auth()->user()->hasPermission('residents.view'))
-                                <x-admin.nav-link :href="auth()->user()->hasPermission('users.view') ? '/admin/users' : '/admin/residents'" :match="['admin/users*', 'admin/residents*']">
-                                    <x-slot:icon><circle cx="9" cy="8" r="4"/><path d="M2 20a7 7 0 0 1 14 0z"/><circle cx="17" cy="9" r="3"/><path d="M17.5 14a4.5 4.5 0 0 1 4.5 4.5V20h-4.2a8.6 8.6 0 0 0-2-5 4.6 4.6 0 0 1 1.7-1z"/></x-slot:icon>
+                                <x-admin.nav-link :href="auth()->user()->hasPermission('users.view')
+                                    ? '/admin/users'
+                                    : '/admin/residents'" :match="['admin/users*', 'admin/residents*']">
+                                    <x-slot:icon>
+                                        <circle cx="9" cy="8" r="4" />
+                                        <path d="M2 20a7 7 0 0 1 14 0z" />
+                                        <circle cx="17" cy="9" r="3" />
+                                        <path
+                                            d="M17.5 14a4.5 4.5 0 0 1 4.5 4.5V20h-4.2a8.6 8.6 0 0 0-2-5 4.6 4.6 0 0 1 1.7-1z" />
+                                    </x-slot:icon>
                                     Citizen & Roles
                                 </x-admin.nav-link>
                             @endif
@@ -224,14 +236,23 @@
                             @if (auth()->user()->hasPermission('identity.review'))
                                 <x-admin.nav-link href="/admin/identity-verification"
                                     match="admin/identity-verification*">
-                                    <x-slot:icon><rect x="2" y="5" width="20" height="14" rx="3"/><circle class="cut" cx="8.5" cy="11" r="2"/><path class="cut" d="M5.5 16.5a3 3 0 0 1 6 0z"/><path class="cutl" d="M14.5 10h4M14.5 14h4"/></x-slot:icon>
+                                    <x-slot:icon>
+                                        <rect x="2" y="5" width="20" height="14" rx="3" />
+                                        <circle class="cut" cx="8.5" cy="11" r="2" />
+                                        <path class="cut" d="M5.5 16.5a3 3 0 0 1 6 0z" />
+                                        <path class="cutl" d="M14.5 10h4M14.5 14h4" />
+                                    </x-slot:icon>
                                     Identity Verification
                                 </x-admin.nav-link>
                             @endif
 
                             @if (auth()->user()->hasPermission('permits.review'))
                                 <x-admin.nav-link href="/admin/permits" match="admin/permits*">
-                                    <x-slot:icon><rect x="4" y="4" width="16" height="18" rx="3"/><rect x="8" y="2" width="8" height="4" rx="1.5"/><path class="cutl" d="m9 14 2 2 4-4"/></x-slot:icon>
+                                    <x-slot:icon>
+                                        <rect x="4" y="4" width="16" height="18" rx="3" />
+                                        <rect x="8" y="2" width="8" height="4" rx="1.5" />
+                                        <path class="cutl" d="m9 14 2 2 4-4" />
+                                    </x-slot:icon>
                                     Permit Management
                                 </x-admin.nav-link>
                             @endif
@@ -248,7 +269,10 @@
                         <div class="space-y-0.5">
                             <x-admin.nav-link href="/admin/document-authentication"
                                 match="admin/document-authentication*">
-                                <x-slot:icon><path d="M12 2 4 5v6c0 5 3.4 9.3 8 11 4.6-1.7 8-6 8-11V5z"/><path class="cutl" d="m8.5 12 2.5 2.5 4.5-4.5"/></x-slot:icon>
+                                <x-slot:icon>
+                                    <path d="M12 2 4 5v6c0 5 3.4 9.3 8 11 4.6-1.7 8-6 8-11V5z" />
+                                    <path class="cutl" d="m8.5 12 2.5 2.5 4.5-4.5" />
+                                </x-slot:icon>
                                 Document Records
                             </x-admin.nav-link>
                         </div>
@@ -264,14 +288,20 @@
                         <div class="space-y-0.5">
                             @if (auth()->user()->hasPermission('blockchain.view'))
                                 <x-admin.nav-link href="/admin/blockchain-ledger" match="admin/blockchain-ledger*">
-                                    <x-slot:icon><path d="M12 2 3 7v10l9 5 9-5V7z"/><path class="cutl" d="m3 7 9 5 9-5M12 12v10"/></x-slot:icon>
+                                    <x-slot:icon>
+                                        <path d="M12 2 3 7v10l9 5 9-5V7z" />
+                                        <path class="cutl" d="m3 7 9 5 9-5M12 12v10" />
+                                    </x-slot:icon>
                                     Blockchain Ledger
                                 </x-admin.nav-link>
                             @endif
 
                             @if (auth()->user()->hasPermission('contracts.view'))
                                 <x-admin.nav-link href="/admin/smart-contracts" match="admin/smart-contracts*">
-                                    <x-slot:icon><path d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><path class="cutl" d="m10 12-2 2.5 2 2.5M14 12l2 2.5-2 2.5"/></x-slot:icon>
+                                    <x-slot:icon>
+                                        <path d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" />
+                                        <path class="cutl" d="m10 12-2 2.5 2 2.5M14 12l2 2.5-2 2.5" />
+                                    </x-slot:icon>
                                     Smart Contract Management
                                 </x-admin.nav-link>
                             @endif
@@ -287,7 +317,11 @@
                             Communication</p>
                         <div class="space-y-0.5">
                             <x-admin.nav-link :href="route('admin.tickets.index')" :match="['admin/tickets*', 'admin/contact-messages*']">
-                                <x-slot:icon><path d="M5 3h14a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H10l-5 4v-4a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3z"/><path d="M8 8h8M8 12h5"/></x-slot:icon>
+                                <x-slot:icon>
+                                    <path
+                                        d="M5 3h14a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H10l-5 4v-4a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3z" />
+                                    <path d="M8 8h8M8 12h5" />
+                                </x-slot:icon>
                                 Communications Management
                             </x-admin.nav-link>
                         </div>
@@ -303,14 +337,20 @@
                         <div class="space-y-0.5">
                             @if (auth()->user()->hasPermission('reports.view'))
                                 <x-admin.nav-link href="/admin/reports" match="admin/reports*">
-                                    <x-slot:icon><rect x="3" y="3" width="18" height="18" rx="3"/><path class="cutl" d="M8 17v-4M12 17V8M16 17v-6"/></x-slot:icon>
+                                    <x-slot:icon>
+                                        <rect x="3" y="3" width="18" height="18" rx="3" />
+                                        <path class="cutl" d="M8 17v-4M12 17V8M16 17v-6" />
+                                    </x-slot:icon>
                                     Reports & Analytics
                                 </x-admin.nav-link>
                             @endif
 
                             @if (auth()->user()->hasPermission('audit.view'))
                                 <x-admin.nav-link href="/admin/audit-logs" match="admin/audit-logs*">
-                                    <x-slot:icon><circle cx="12" cy="12" r="10"/><path class="cutl" d="M12 7v5l3.5 2"/></x-slot:icon>
+                                    <x-slot:icon>
+                                        <circle cx="12" cy="12" r="10" />
+                                        <path class="cutl" d="M12 7v5l3.5 2" />
+                                    </x-slot:icon>
                                     Audit Logs
                                 </x-admin.nav-link>
                             @endif
@@ -329,15 +369,23 @@
 
                 <div class="flex min-w-0 flex-1 items-center gap-3">
                     <button type="button" id="admin-mobile-sidebar-toggle" popovertarget="admin-sidebar"
-                        aria-label="Open sidebar" aria-controls="admin-sidebar" aria-expanded="false"
+                        aria-label="Open sidebar" aria-controls="admin-sidebar"
                         class="grid size-11 shrink-0 place-items-center rounded-lg bg-[#070b24] text-[#a4accd] focus-visible:outline-2 focus-visible:outline-indigo-500 lg:hidden">
-                        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                             stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <rect x="3" y="3" width="18" height="18" rx="2" />
                             <path d="M9 3v18" />
                         </svg>
                     </button>
-                    <x-partials.live-date class="hidden min-w-0 md:flex" timezone="Asia/Manila" />
+
+                    <nav aria-label="Breadcrumb" class="hidden min-w-0 sm:block">
+                        <ol
+                            class="text-(--blue-850) dark:text-(--celadon-500) flex min-w-0 items-center gap-2 text-sm">
+                            <li class="shrink-0">WORKSPACE</li>
+                            <li class="shrink-0" aria-hidden="true">|</li>
+                            <li class="truncate uppercase" aria-current="page">@yield('title', 'Dashboard')</li>
+                        </ol>
+                    </nav>
                 </div>
 
                 <div class="flex shrink-0 items-center gap-1 sm:gap-2">
@@ -348,9 +396,10 @@
                     @php($unreadNotificationCount = auth()->user()->unreadNotifications()->count())
                     <details id="admin-notification-menu" class="md:relative">
                         <summary aria-label="Notifications"
-                            class="list-none cursor-pointer rounded-lg outline-none transition-colors duration-200 focus-visible:bg-(--gray-100) dark:focus-visible:bg-white/10 [&::-webkit-details-marker]:hidden hover:bg-(--gray-100) hover:text-(--gray-900) dark:hover:bg-white/10 dark:hover:text-(--white) text-(--gray-500) dark:text-(--gray-400) relative flex p-2.5">
+                            class="focus-visible:bg-(--gray-100) hover:bg-(--gray-100) hover:text-(--gray-900) dark:hover:text-(--white) text-(--gray-500) dark:text-(--gray-400) relative flex cursor-pointer list-none rounded-lg p-2.5 outline-none transition-colors duration-200 dark:hover:bg-white/10 dark:focus-visible:bg-white/10 [&::-webkit-details-marker]:hidden">
                             <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"
+                                aria-hidden="true">
                                 <path d="M10.268 21a2 2 0 0 0 3.464 0" />
                                 <path
                                     d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />
@@ -365,7 +414,7 @@
 
                         {{-- Full width on phones, dropdown from 768px. Scrolls on short screens. --}}
                         <div
-                            class="absolute inset-x-2 top-full z-50 mt-1 flex max-h-[calc(100dvh-5.5rem)] flex-col overflow-y-auto overscroll-contain rounded-xl border border-(--gray-200) bg-(--gray-50) p-3 shadow-xl shadow-black/10 sm:inset-x-3 md:inset-x-auto md:right-0 md:mt-3 md:w-104 dark:border-white/10 dark:bg-(--gray-900)">
+                            class="border-(--gray-200) bg-(--gray-50) md:w-104 dark:bg-(--gray-900) absolute inset-x-2 top-full z-50 mt-1 flex max-h-[calc(100dvh-5.5rem)] flex-col overflow-y-auto overscroll-contain rounded-xl border p-3 shadow-xl shadow-black/10 sm:inset-x-3 md:inset-x-auto md:right-0 md:mt-3 dark:border-white/10">
 
                             {{-- Header --}}
                             <div class="flex shrink-0 flex-wrap items-start justify-between gap-2">
@@ -388,7 +437,7 @@
                                         action="{{ route('admin.notifications.read-all') }}">
                                         @csrf
                                         <button type="submit"
-                                            class="text-(--gray-500) dark:text-(--gray-300) flex shrink-0 items-center gap-1.5 rounded-lg border border-(--gray-200) bg-(--white) px-3 py-1.5 text-xs font-medium transition-colors hover:bg-(--gray-100) dark:border-white/10 dark:bg-(--gray-800) dark:hover:bg-white/10">
+                                            class="text-(--gray-500) dark:text-(--gray-300) border-(--gray-200) bg-(--white) hover:bg-(--gray-100) dark:bg-(--gray-800) flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors dark:border-white/10 dark:hover:bg-white/10">
                                             <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none"
                                                 stroke="currentColor" stroke-width="2" stroke-linecap="round"
                                                 stroke-linejoin="round" aria-hidden="true">
@@ -415,15 +464,17 @@
                             {{-- List --}}
                             <div class="mt-2.5 max-h-80 min-h-32 space-y-1 overflow-y-auto">
                                 @forelse (auth()->user()->notifications()->latest()->limit(10)->get() as $notification)
-                                    <form method="POST" action="{{ route('admin.notifications.read', $notification->id) }}" data-notif-item data-unread="{{ $notification->read_at ? '0' : '1' }}"
-                                        class="relative flex gap-2 rounded-lg border border-(--gray-200) bg-(--white) p-2.5 dark:border-white/10 dark:bg-(--gray-800)">
+                                    <form method="POST"
+                                        action="{{ route('admin.notifications.read', $notification->id) }}"
+                                        data-notif-item data-unread="{{ $notification->read_at ? '0' : '1' }}"
+                                        class="border-(--gray-200) bg-(--white) dark:bg-(--gray-800) relative flex gap-2 rounded-lg border p-2.5 dark:border-white/10">
                                         @csrf
                                         <input type="hidden" name="open" value="1">
 
                                         @switch($notification->data['status'] ?? 'info')
                                             @case('verified')
                                                 <span
-                                                    class="bg-[color-mix(in_srgb,var(--green-500)_16%,transparent)] text-(--green-600) dark:text-(--green-300) relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full sm:h-10 sm:w-10">
+                                                    class="text-(--green-600) dark:text-(--green-300) relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--green-500)_16%,transparent)] sm:h-10 sm:w-10">
                                                     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none"
                                                         stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
                                                         stroke-linejoin="round" aria-hidden="true">
@@ -434,11 +485,12 @@
 
                                             @case('rejected')
                                                 <span
-                                                    class="bg-[color-mix(in_srgb,var(--red-500)_14%,transparent)] text-(--red-600) dark:text-(--red-500) relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full sm:h-10 sm:w-10">
+                                                    class="text-(--red-600) dark:text-(--red-500) relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--red-500)_14%,transparent)] sm:h-10 sm:w-10">
                                                     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none"
                                                         stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
                                                         stroke-linejoin="round" aria-hidden="true">
-                                                        <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+                                                        <path
+                                                            d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
                                                         <path d="M12 9v4M12 17h.01" />
                                                     </svg>
                                                 </span>
@@ -446,7 +498,7 @@
 
                                             @default
                                                 <span
-                                                    class="bg-[color-mix(in_srgb,var(--amber-500)_16%,transparent)] text-(--amber-500) relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full sm:h-10 sm:w-10">
+                                                    class="text-(--amber-500) relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--amber-500)_16%,transparent)] sm:h-10 sm:w-10">
                                                     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none"
                                                         stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
                                                         stroke-linejoin="round" aria-hidden="true">
@@ -455,10 +507,11 @@
                                                 </span>
                                         @endswitch
 
-                                        <div class="min-w-0 flex-1 wrap-break-word">
+                                        <div class="wrap-break-word min-w-0 flex-1">
                                             <div class="flex flex-wrap items-start justify-between gap-x-2">
                                                 <div class="flex min-w-0 items-center gap-1">
-                                                    <button type="submit" class="min-w-0 cursor-pointer wrap-break-word text-left after:absolute after:inset-0 text-(--blue-900) dark:text-(--gray-50) text-sm font-bold hover:underline">
+                                                    <button type="submit"
+                                                        class="wrap-break-word text-(--blue-900) dark:text-(--gray-50) min-w-0 cursor-pointer text-left text-sm font-bold after:absolute after:inset-0 hover:underline">
                                                         {{ $notification->data['title'] ?? 'Notification' }}
                                                         @unless ($notification->read_at)
                                                             <span data-admin-unread-dot
@@ -478,301 +531,313 @@
                                             </span>
                                         </div>
                                     </form>
-                                @empty
-                                    <p class="text-(--gray-500) dark:text-(--gray-400) px-2 py-8 text-center text-sm">
-                                        No notifications yet.</p>
-                                @endforelse
+                                    @empty
+                                        <p class="text-(--gray-500) dark:text-(--gray-400) px-2 py-8 text-center text-sm">
+                                            No notifications yet.</p>
+                                    @endforelse
 
-                                <p data-notif-unread-empty hidden
-                                    class="text-(--gray-500) dark:text-(--gray-400) px-2 py-8 text-center text-sm">
-                                    No unread notifications.</p>
+                                    <p data-notif-unread-empty hidden
+                                        class="text-(--gray-500) dark:text-(--gray-400) px-2 py-8 text-center text-sm">
+                                        No unread notifications.</p>
+                                </div>
+
+                                {{-- Footer --}}
+                                <div class="mt-3 shrink-0 text-center">
+                                    <a href="{{ route('admin.notifications.index') }}"
+                                        class="text-(--blue-900) dark:text-(--blue-300) text-xs font-bold hover:underline">View
+                                        All</a>
+                                </div>
                             </div>
+                        </details>
 
-                            {{-- Footer --}}
-                            <div class="mt-3 shrink-0 text-center">
-                                <a href="{{ route('admin.notifications.index') }}"
-                                    class="text-xs font-bold text-(--blue-900) hover:underline dark:text-(--blue-300)">View
-                                    All</a>
-                            </div>
-                        </div>
-                    </details>
+                        <div class="border-(--gray-200) h-8 border-l dark:border-white/10"></div>
 
-                    <div class="border-(--gray-200) h-8 border-l dark:border-white/10"></div>
+                        {{-- Profile menu --}}
+                        <details id="admin-user-menu" class="group/user relative">
+                            <summary aria-label="Account menu"
+                                class="focus-visible:bg-(--gray-100) hover:bg-(--gray-100) hover:text-(--gray-900) dark:hover:text-(--white) flex cursor-pointer list-none items-center gap-3 rounded-lg p-1.5 outline-none transition-colors duration-200 sm:pr-4 dark:hover:bg-white/10 dark:focus-visible:bg-white/10 [&::-webkit-details-marker]:hidden">
+                                @if (auth()->user()->employeeProfile?->photo_path)
+                                    <img src="{{ route('admin.profile.photo.show') }}?v={{ auth()->user()->updated_at?->timestamp }}"
+                                        alt=""
+                                        class="ring-(--gray-200) h-9 w-9 shrink-0 rounded-full object-cover ring-2 dark:ring-white/10">
+                                @else
+                                    <span
+                                        class="text-(--white) bg-(--gray-800) flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold">
+                                        {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
+                                    </span>
+                                @endif
 
-                    {{-- Profile menu --}}
-                    <details id="admin-user-menu" class="group/user relative">
-                        <summary aria-label="Account menu"
-                            class="list-none cursor-pointer rounded-lg outline-none transition-colors duration-200 focus-visible:bg-(--gray-100) dark:focus-visible:bg-white/10 [&::-webkit-details-marker]:hidden hover:bg-(--gray-100) hover:text-(--gray-900) dark:hover:bg-white/10 dark:hover:text-(--white) flex items-center gap-3 p-1.5 sm:pr-4">
-                            @if (auth()->user()->employeeProfile?->photo_path)
-                                <img src="{{ route('admin.profile.photo.show') }}?v={{ auth()->user()->updated_at?->timestamp }}"
-                                    alt=""
-                                    class="ring-(--gray-200) h-9 w-9 shrink-0 rounded-full object-cover ring-2 dark:ring-white/10">
-                            @else
-                                <span
-                                    class="text-(--white) bg-(--gray-800) flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold">
-                                    {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
+                                <span class="hidden text-left sm:block">
+                                    <span
+                                        class="text-(--gray-900) dark:text-(--gray-50) block max-w-32 truncate text-sm font-semibold leading-tight md:max-w-40 xl:max-w-64">{{ auth()->user()->name }}</span>
+                                    <span
+                                        class="text-(--gray-500) dark:text-(--gray-400) block font-mono text-[10px] font-semibold uppercase tracking-wide">{{ ucfirst(auth()->user()->role) }}</span>
                                 </span>
-                            @endif
 
-                            <span class="hidden text-left sm:block">
-                                <span
-                                    class="text-(--gray-900) dark:text-(--gray-50) block max-w-32 truncate text-sm font-semibold leading-tight md:max-w-40 xl:max-w-64">{{ auth()->user()->name }}</span>
-                                <span
-                                    class="text-(--gray-500) dark:text-(--gray-400) block font-mono text-[10px] font-semibold uppercase tracking-wide">{{ ucfirst(auth()->user()->role) }}</span>
-                            </span>
-
-                            <svg class="text-(--gray-500) dark:text-(--gray-400) hidden h-4 w-4 transition-transform group-open/user:rotate-180 sm:block"
-                                viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
-                                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="m6 9 6 6 6-6" />
-                            </svg>
-                        </summary>
-
-                        <div
-                            class="absolute right-0 z-50 mt-3 max-h-[calc(100dvh-5.5rem)] w-72 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-xl border border-(--gray-200) bg-(--white) p-2 shadow-xl shadow-black/10 dark:border-white/10 dark:bg-(--gray-800)">
-                            <div class="border-(--gray-200) mb-2 border-b px-3 pb-3 pt-2 dark:border-white/10">
-                                <p class="text-(--gray-900) dark:text-(--gray-50) truncate font-semibold">
-                                    {{ auth()->user()->name }}</p>
-                                <p class="text-(--gray-500) dark:text-(--gray-400) truncate font-mono text-xs">
-                                    {{ auth()->user()->email }}</p>
-                            </div>
-
-                            <a href="{{ route('admin.profile') }}"
-                                class="hover:bg-(--gray-100) hover:text-(--gray-900) dark:hover:bg-white/10 dark:hover:text-(--white) text-(--gray-700) dark:text-(--gray-200) flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-200">
-                                <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none"
-                                    stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
-                                    stroke-linejoin="round" aria-hidden="true">
-                                    <circle cx="12" cy="8" r="5" />
-                                    <path d="M20 21a8 8 0 0 0-16 0" />
+                                <svg class="text-(--gray-500) dark:text-(--gray-400) hidden h-4 w-4 transition-transform group-open/user:rotate-180 sm:block"
+                                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
+                                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="m6 9 6 6 6-6" />
                                 </svg>
-                                <span>Account & Security</span>
-                            </a>
+                            </summary>
 
-                            <form method="POST" action="{{ route('logout') }}"
-                                class="border-(--gray-200) mt-2 border-t pt-2 dark:border-white/10">
-                                @csrf
-                                <button type="submit"
-                                    class="text-(--red-600) hover:bg-(--red-500)/10 dark:text-(--red-500) flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-semibold transition-colors duration-200">
+                            <div
+                                class="border-(--gray-200) bg-(--white) dark:bg-(--gray-800) absolute right-0 z-50 mt-3 max-h-[calc(100dvh-5.5rem)] w-72 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-xl border p-2 shadow-xl shadow-black/10 dark:border-white/10">
+                                <div class="border-(--gray-200) mb-2 border-b px-3 pb-3 pt-2 dark:border-white/10">
+                                    <p class="text-(--gray-900) dark:text-(--gray-50) truncate font-semibold">
+                                        {{ auth()->user()->name }}</p>
+                                    <p class="text-(--gray-500) dark:text-(--gray-400) truncate font-mono text-xs">
+                                        {{ auth()->user()->email }}</p>
+                                </div>
+
+                                <a href="{{ route('admin.profile') }}"
+                                    class="hover:bg-(--gray-100) hover:text-(--gray-900) dark:hover:text-(--white) text-(--gray-700) dark:text-(--gray-200) flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-200 dark:hover:bg-white/10">
                                     <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none"
                                         stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
                                         stroke-linejoin="round" aria-hidden="true">
-                                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                                        <path d="m16 17 5-5-5-5" />
-                                        <path d="M21 12H9" />
+                                        <circle cx="12" cy="8" r="5" />
+                                        <path d="M20 21a8 8 0 0 0-16 0" />
                                     </svg>
-                                    <span>Sign out</span>
-                                </button>
-                            </form>
-                        </div>
-                    </details>
-                </div>
-            </header>
+                                    <span>Account & Security</span>
+                                </a>
 
-            {{-- Page content (width is capped on very large monitors) --}}
-            <main id="admin-page-content"
-                class="min-h-0 min-w-0 flex-1 overflow-y-auto px-3 pb-12 pt-4 sm:px-6 sm:pb-16 sm:pt-6 xl:px-8">
-                <div class="mx-auto w-full min-w-0 max-w-[120rem]">
-                    @yield('content')
-                </div>
-            </main>
+                                <form method="POST" action="{{ route('logout') }}"
+                                    class="border-(--gray-200) mt-2 border-t pt-2 dark:border-white/10">
+                                    @csrf
+                                    <button type="submit"
+                                        class="text-(--red-600) hover:bg-(--red-500)/10 dark:text-(--red-500) flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-semibold transition-colors duration-200">
+                                        <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                                            stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                                            <path d="m16 17 5-5-5-5" />
+                                            <path d="M21 12H9" />
+                                        </svg>
+                                        <span>Sign out</span>
+                                    </button>
+                                </form>
+                            </div>
+                        </details>
+                    </div>
+                </header>
+
+                {{-- Page content (width is capped on very large monitors) --}}
+                <main id="admin-page-content"
+                    class="min-h-0 min-w-0 flex-1 overflow-y-auto px-3 pb-12 pt-4 sm:px-6 sm:pb-16 sm:pt-6 xl:px-8">
+                    <div class="mx-auto w-full min-w-0 max-w-[120rem]">
+                        @yield('content')
+                    </div>
+                </main>
+            </div>
         </div>
-    </div>
 
-    <x-feedbacks.toast />
+        <x-feedbacks.toast />
 
-    {{-- Reload when the browser restores this page from the back/forward cache --}}
-    <script>
-        window.addEventListener('pageshow', function(event) {
-            if (event.persisted) {
-                window.location.reload();
-            }
-        });
-    </script>
+        {{-- Reload when the browser restores this page from the back/forward cache --}}
+        <script>
+            window.addEventListener('pageshow', function(event) {
+                if (event.persisted) {
+                    window.location.reload();
+                }
+            });
+        </script>
 
-    {{-- Shared live-sync poller --}}
-    @include('components.partials.live-sync')
+        {{-- Shared live-sync poller --}}
+        @include('components.partials.live-sync')
 
-    <script>
-        const root = document.documentElement;
-        const $ = (id) => document.getElementById(id);
-        const notificationMenu = $('admin-notification-menu');
-        const userMenu = $('admin-user-menu');
-        const sidebarToggle = $('admin-sidebar-toggle');
+        <script>
+            const root = document.documentElement;
+            const $ = (id) => document.getElementById(id);
+            const notificationMenu = $('admin-notification-menu');
+            const userMenu = $('admin-user-menu');
+            const sidebarToggle = $('admin-sidebar-toggle');
 
-        const sidebar = $('admin-sidebar');
-        const mobileOpener = $('admin-mobile-sidebar-toggle');
-        // Must match the 64rem breakpoint in the styles above (Tailwind "lg")
-        const mobileViewport = window.matchMedia('(width < 64rem)');
+            const sidebar = $('admin-sidebar');
+            const mobileOpener = $('admin-mobile-sidebar-toggle');
+            // Must match the 64rem breakpoint in the styles above (Tailwind "lg")
+            const mobileViewport = window.matchMedia('(width < 64rem)');
 
-        function syncSidebarMode() {
-            if (mobileViewport.matches) {
-                sidebar.setAttribute('popover', 'auto');
-                sidebarToggle.setAttribute('aria-label', 'Close sidebar');
-                sidebarToggle.setAttribute('title', 'Close sidebar');
-                sidebarToggle.removeAttribute('aria-expanded');
-                mobileOpener.setAttribute('aria-expanded', 'false');
-            } else {
-                if (sidebar.matches(':popover-open')) sidebar.hidePopover();
-                sidebar.removeAttribute('popover');
-                sidebarToggle.setAttribute('aria-label', 'Toggle sidebar');
-                sidebarToggle.setAttribute('title', 'Toggle sidebar');
-                sidebarToggle.setAttribute('aria-expanded', String(root.dataset.sidebar !== 'collapsed'));
-            }
-        }
-
-        sidebar.addEventListener('toggle', () => {
-            const open = sidebar.matches(':popover-open');
-            mobileOpener.setAttribute('aria-expanded', String(open));
-            if (open) sidebarToggle.focus();
-        });
-
-        // ---------- Sidebar (collapsed state is remembered) ----------
-        function setSidebar(collapsed) {
-            if (collapsed) {
-                root.setAttribute('data-sidebar', 'collapsed');
-            } else {
-                root.removeAttribute('data-sidebar');
-            }
-
-            sidebarToggle?.setAttribute('aria-expanded', String(!collapsed));
-
-            // Show the label as a tooltip when only the icon is visible
-            document.querySelectorAll('.sb-link').forEach((link) => {
-                if (collapsed) {
-                    link.title = link.textContent.trim();
+            function syncSidebarMode() {
+                if (mobileViewport.matches) {
+                    sidebar.setAttribute('popover', 'auto');
+                    sidebarToggle.setAttribute('aria-label', 'Close sidebar');
+                    sidebarToggle.setAttribute('title', 'Close sidebar');
+                    sidebarToggle.removeAttribute('aria-expanded');
+                    mobileOpener.setAttribute('aria-expanded', 'false');
                 } else {
-                    link.removeAttribute('title');
-                }
-            });
-        }
-
-        setSidebar(root.dataset.sidebar === 'collapsed');
-
-        syncSidebarMode();
-        mobileViewport.addEventListener('change', syncSidebarMode);
-        sidebarToggle?.addEventListener('click', () => {
-            if (mobileViewport.matches) {
-                sidebar.hidePopover();
-                mobileOpener.focus();
-                return;
-            }
-            const collapsed = root.dataset.sidebar !== 'collapsed';
-            setSidebar(collapsed);
-            try {
-                localStorage.setItem('admin-sidebar', collapsed ? 'collapsed' : 'expanded');
-            } catch (e) {}
-        });
-
-        // ---------- Live refresh: only when the server reports a change ----------
-        // Comparable HTML of an element (chart canvases ignore their runtime size attributes)
-        function signature(element) {
-            const clone = element.cloneNode(true);
-            clone.querySelectorAll('canvas').forEach((canvas) => {
-                canvas.removeAttribute('style');
-                canvas.removeAttribute('width');
-                canvas.removeAttribute('height');
-            });
-            return clone.innerHTML;
-        }
-
-        // Replace the current element's content when the fresh copy differs
-        function swap(fresh, current) {
-            if (!fresh || !current || current.open) return;
-            if (current.id === 'admin-page-content' &&
-                current.querySelector('dialog[open], [role="dialog"]:not(.hidden), [data-modal]:not(.hidden)')) return;
-            if (signature(fresh) !== signature(current)) {
-                current.innerHTML = fresh.innerHTML;
-
-                if (current.id === 'admin-page-content') {
-                    document.dispatchEvent(new CustomEvent('admin:content-swapped'));
+                    if (sidebar.matches(':popover-open')) sidebar.hidePopover();
+                    sidebar.removeAttribute('popover');
+                    sidebarToggle.setAttribute('aria-label', 'Toggle sidebar');
+                    sidebarToggle.setAttribute('title', 'Toggle sidebar');
+                    sidebarToggle.setAttribute('aria-expanded', String(root.dataset.sidebar !== 'collapsed'));
                 }
             }
-        }
 
-        function hasUnsavedInput() {
-            const addressFields = document.querySelectorAll('#admin-page-content select[data-address]');
-            if ([...addressFields].some((field) => field.getClientRects().length > 0 && field.value !==
-                    ([...field.options].find((option) => option.defaultSelected)?.value ?? ''))) return true;
-
-            const fields = document.querySelectorAll(
-                '#admin-page-content input:not([type=hidden]), #admin-page-content textarea');
-            return [...fields].some((field) =>
-                field.type === 'file' ? field.files.length > 0 : field.value !== field.defaultValue);
-        }
-
-        async function refreshContent() {
-            const response = await fetch(location.href, {
-                cache: 'no-store',
-                headers: {
-                    'Accept': 'text/html'
-                },
-                credentials: 'same-origin',
+            sidebar.addEventListener('toggle', () => {
+                const open = sidebar.matches(':popover-open');
+                mobileOpener.setAttribute('aria-expanded', String(open));
+                if (open) sidebarToggle.focus();
             });
 
-            // Session ended (e.g. signed out in another tab): go to the login page
-            if (response.redirected) {
-                location.reload();
-                return;
+            // ---------- Sidebar (collapsed state is remembered) ----------
+            function setSidebar(collapsed) {
+                if (collapsed) {
+                    root.setAttribute('data-sidebar', 'collapsed');
+                } else {
+                    root.removeAttribute('data-sidebar');
+                }
+
+                sidebarToggle?.setAttribute('aria-expanded', String(!collapsed));
+
+                // Show the label as a tooltip when only the icon is visible
+                document.querySelectorAll('.sb-link').forEach((link) => {
+                    if (collapsed) {
+                        link.title = link.textContent.trim();
+                    } else {
+                        link.removeAttribute('title');
+                    }
+                });
             }
-            if (!response.ok) throw new Error('Could not refresh the page.');
 
-            const fresh = new DOMParser().parseFromString(await response.text(), 'text/html');
-            ['admin-page-content', 'admin-notification-menu', 'admin-user-menu']
-            .forEach((id) => swap(fresh.getElementById(id), $(id)));
-        }
+            setSidebar(root.dataset.sidebar === 'collapsed');
 
-        startLiveSync({
-            url: "{{ route('sync.version', ['scope' => 'admin']) }}",
-            version: @json(\App\Support\SyncVersion::current(auth()->id(), 'admin')),
-            refresh: refreshContent,
-            hasUnsavedInput,
-        });
-
-        // ---------- Notification tabs (delegated, so it survives live-refresh swaps) ----------
-        function applyNotifTab(filter) {
-            if (!notificationMenu) return;
-
-            const items = notificationMenu.querySelectorAll('[data-notif-item]');
-            const emptyMsg = notificationMenu.querySelector('[data-notif-unread-empty]');
-            let visible = 0;
-
-            items.forEach((item) => {
-                const show = filter === 'all' || item.dataset.unread === '1';
-                item.style.display = show ? '' : 'none';
-                if (show) visible++;
+            syncSidebarMode();
+            mobileViewport.addEventListener('change', syncSidebarMode);
+            sidebarToggle?.addEventListener('click', () => {
+                if (mobileViewport.matches) {
+                    sidebar.hidePopover();
+                    mobileOpener.focus();
+                    return;
+                }
+                const collapsed = root.dataset.sidebar !== 'collapsed';
+                setSidebar(collapsed);
+                try {
+                    localStorage.setItem('admin-sidebar', collapsed ? 'collapsed' : 'expanded');
+                } catch (e) {}
             });
 
-            if (emptyMsg) emptyMsg.hidden = !(filter === 'unread' && visible === 0 && items.length > 0);
+            // ---------- Live refresh: only when the server reports a change ----------
+            // Comparable HTML of an element (chart canvases ignore their runtime size attributes)
+            function signature(element) {
+                const clone = element.cloneNode(true);
+                clone.querySelectorAll('canvas').forEach((canvas) => {
+                    canvas.removeAttribute('style');
+                    canvas.removeAttribute('width');
+                    canvas.removeAttribute('height');
+                });
+                return clone.innerHTML;
+            }
 
-            notificationMenu.querySelectorAll('[data-notif-tab]').forEach((tab) => {
-                tab.setAttribute('aria-pressed', String(tab.dataset.notifTab === filter));
+            // Replace the current element's content when the fresh copy differs
+            function swap(fresh, current) {
+                if (!fresh || !current || current.open) return;
+                if (current.id === 'admin-page-content' &&
+                    current.querySelector('dialog[open], [role="dialog"]:not(.hidden), [data-modal]:not(.hidden)')) return;
+                if (signature(fresh) !== signature(current)) {
+                    current.innerHTML = fresh.innerHTML;
+
+                    if (current.id === 'admin-page-content') {
+                        document.dispatchEvent(new CustomEvent('admin:content-swapped'));
+                    }
+                }
+            }
+
+            // True if any visible or editable field differs from what the server sent
+            function hasUnsavedInput() {
+                const fields = document.querySelectorAll(
+                    '#admin-page-content :is(input:not([type=hidden]), textarea, select)');
+
+                return [...fields].some((field) => {
+                    if (field.type === 'checkbox' || field.type === 'radio') {
+                        return field.checked !== field.defaultChecked;
+                    }
+                    if (field.type === 'file') return field.files.length > 0;
+                    if (!field.matches('select')) return field.value !== field.defaultValue;
+
+                    const isAddress = field.matches('[data-address]');
+                    if (isAddress && !field.getClientRects().length) return false;
+
+                    const options = [...field.options];
+                    if (field.multiple) return options.some((o) => o.selected !== o.defaultSelected);
+
+                    const initial = options.find((o) => o.defaultSelected) ?? (isAddress ? null : options[0]);
+                    return field.value !== (initial?.value ?? '');
+                });
+            }
+
+            async function refreshContent() {
+                const response = await fetch(location.href, {
+                    cache: 'no-store',
+                    headers: {
+                        'Accept': 'text/html'
+                    },
+                    credentials: 'same-origin',
+                });
+
+                // Session ended (e.g. signed out in another tab): go to the login page
+                if (response.redirected) {
+                    location.reload();
+                    return;
+                }
+                if (!response.ok) throw new Error('Could not refresh the page.');
+
+                const fresh = new DOMParser().parseFromString(await response.text(), 'text/html');
+                ['admin-page-content', 'admin-notification-menu', 'admin-user-menu']
+                .forEach((id) => swap(fresh.getElementById(id), $(id)));
+            }
+
+            startLiveSync({
+                url: "{{ route('sync.version', ['scope' => 'admin']) }}",
+                version: {{ \Illuminate\Support\Js::from(\App\Support\SyncVersion::current(auth()->id(), 'admin')) }},
+                refresh: refreshContent,
+                hasUnsavedInput,
             });
-        }
 
-        notificationMenu?.addEventListener('click', (event) => {
-            const tab = event.target.closest('[data-notif-tab]');
-            if (tab) applyNotifTab(tab.dataset.notifTab);
-        });
+            // ---------- Notification tabs (delegated, so it survives live-refresh swaps) ----------
+            function applyNotifTab(filter) {
+                if (!notificationMenu) return;
 
-        // ---------- Close menus on outside click or Escape ----------
-        const menus = [notificationMenu, userMenu];
+                const items = notificationMenu.querySelectorAll('[data-notif-item]');
+                const emptyMsg = notificationMenu.querySelector('[data-notif-unread-empty]');
+                let visible = 0;
 
-        document.addEventListener('click', (event) => {
-            menus.forEach((menu) => {
-                if (menu && !menu.contains(event.target)) menu.removeAttribute('open');
+                items.forEach((item) => {
+                    const show = filter === 'all' || item.dataset.unread === '1';
+                    item.style.display = show ? '' : 'none';
+                    if (show) visible++;
+                });
+
+                if (emptyMsg) emptyMsg.hidden = !(filter === 'unread' && visible === 0 && items.length > 0);
+
+                notificationMenu.querySelectorAll('[data-notif-tab]').forEach((tab) => {
+                    tab.setAttribute('aria-pressed', String(tab.dataset.notifTab === filter));
+                });
+            }
+
+            notificationMenu?.addEventListener('click', (event) => {
+                const tab = event.target.closest('[data-notif-tab]');
+                if (tab) applyNotifTab(tab.dataset.notifTab);
             });
-        });
 
-        document.addEventListener('keydown', (event) => {
-            if (event.key !== 'Escape') return;
-            menus.forEach((menu) => {
-                if (!menu?.open) return;
-                menu.removeAttribute('open');
-                menu.querySelector('summary')?.focus();
+            // ---------- Close menus on outside click or Escape ----------
+            const menus = [notificationMenu, userMenu];
+
+            document.addEventListener('click', (event) => {
+                menus.forEach((menu) => {
+                    if (menu && !menu.contains(event.target)) menu.removeAttribute('open');
+                });
             });
-        });
-    </script>
 
-</body>
+            document.addEventListener('keydown', (event) => {
+                if (event.key !== 'Escape') return;
+                menus.forEach((menu) => {
+                    if (!menu?.open) return;
+                    menu.removeAttribute('open');
+                    menu.querySelector('summary')?.focus();
+                });
+            });
+        </script>
 
-</html>
+    </body>
+
+    </html>

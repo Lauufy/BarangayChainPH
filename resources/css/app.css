@@ -19,6 +19,14 @@
     @variant dark { background-color: var(--blue-850); }
 }
 
+#admin-page-content:has(> div > [data-admin-dashboard]) {
+    @apply px-3 pt-3 pb-8 sm:px-4 sm:pt-4 2xl:px-5;
+}
+
+#admin-page-content > div:has(> [data-admin-dashboard]) {
+    max-width: none;
+}
+
 .admin-module h1 {
     color: var(--blue-800);
     @variant dark { color: var(--white); }
@@ -40,6 +48,18 @@
         width: 100%;
         grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5rem), 1fr));
         align-items: stretch;
+    }
+
+    .admin-module nav[aria-label="Report categories"] {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .admin-module nav[aria-label="Report categories"] a {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
     }
 
     nav[aria-label="Table views"] {

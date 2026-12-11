@@ -1,3 +1,4 @@
+import { startLoading } from "./global/data-loading";
 import { Chart, registerables } from "chart.js";
 
 Chart.register(...registerables);
@@ -25,6 +26,7 @@ const labelColors = {
     "in progress": "#f59e0b",
     pending: "#f59e0b",
     processing: "#2563eb",
+    "corrections required": "#8b5cf6",
     rejected: "#ef4444",
     failed: "#ef4444",
     invalid: "#ef4444",
@@ -267,7 +269,7 @@ const centerText = {
 
         const { ctx, chartArea } = chart;
         const x = (chartArea.left + chartArea.right) / 2;
-        const y = (chartArea.top + chartArea.bottom) / 2;
+        const y = chartArea.top + (chartArea.bottom - chartArea.top) * (options.verticalPosition ?? 0.5);
 
         ctx.save();
         ctx.textAlign = "center";
@@ -464,6 +466,7 @@ function createDoughnut(canvas, theme) {
     );
     const total = values.reduce((sum, value) => sum + value, 0);
     const centerLabel = canvas.dataset.centerLabel ?? "Total";
+    const semicircle = canvas.hasAttribute("data-semicircle");
 
     return new Chart(canvas, {
         type: "doughnut",
@@ -485,6 +488,7 @@ function createDoughnut(canvas, theme) {
             responsive: true,
             maintainAspectRatio: false,
             cutout: "70%",
+            ...(semicircle ? { rotation: -90, circumference: 180 } : {}),
             layout: { padding: 4 },
             plugins: {
                 legend: {
@@ -530,6 +534,7 @@ function createDoughnut(canvas, theme) {
                     enabled: true,
                     value: numberFormat.format(total),
                     label: centerLabel,
+                    verticalPosition: semicircle ? 0.72 : 0.5,
                     strong: theme.strong,
                     muted: theme.text,
                 },
@@ -643,9 +648,8 @@ new MutationObserver(() => {
             "[data-report-panel]:not([hidden])",
         );
 
-        if (activePanel) {
-            refreshCharts(activePanel);
-        }
+        const chartContainer = activePanel || page;
+        if (chartContainer) refreshCharts(chartContainer);
     }, 50);
 }).observe(document.documentElement, {
     attributes: true,
@@ -674,6 +678,16 @@ document.addEventListener("lazy:loaded", (event) => {
 
     if (container instanceof Element) {
         initializeReportContent(container);
+    }
+});
+
+document.addEventListener("click", (event) => {
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!(event.target instanceof Element) || event.target.closest("a, button")) return;
+
+    const link = event.target.closest("[data-permit-request-row]")?.querySelector("[data-permit-request-link]");
+    if (link instanceof HTMLAnchorElement && !window.getSelection()?.toString()) {
+        link.click();
     }
 });
 
@@ -721,26 +735,36 @@ function presetRange(preset, now) {
     return [start, now];
 }
 
-// Delegated, so the preset buttons still work after the page content is refreshed
-document.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-report-preset]");
+function initializeReportFilters(page) {
+    const form = page.querySelector("[data-report-filter-form]");
+    if (!form) return;
 
-    if (!button) {
-        return;
+    const { from, to } = form.elements;
+    const applyButton = page.querySelector('[form="reportFilterForm"]');
+    const presets = [...form.querySelectorAll("[data-report-preset]")];
+
+    for (const button of presets) {
+        button.addEventListener("click", () => {
+            const [year, month, day] = form.dataset.reportToday.split("-").map(Number);
+            const [start, end] = presetRange(button.dataset.reportPreset, new Date(year, month - 1, day));
+            from.value = formatDate(start);
+            to.value = formatDate(end);
+            presets.forEach((preset) => preset.setAttribute("aria-pressed", String(preset === button)));
+        });
     }
-
-    const fromInput = document.getElementById("report-from");
-    const toInput = document.getElementById("report-to");
-
-    if (!fromInput || !toInput) {
-        return;
-    }
-
-    const [from, to] = presetRange(button.dataset.reportPreset, new Date());
-    fromInput.value = formatDate(from);
-    toInput.value = formatDate(to);
-    fromInput.form.requestSubmit();
-});
+    form.addEventListener("change", (event) => {
+        if (event.target === from || event.target === to) {
+            presets.forEach((preset) => preset.setAttribute("aria-pressed", "false"));
+        }
+    });
+    form.addEventListener("submit", (event) => {
+        if (applyButton.disabled) {
+            event.preventDefault();
+            return;
+        }
+        startLoading(applyButton);
+    });
+}
 
 /* ───────────── sortable tables ───────────── */
 
@@ -877,7 +901,7 @@ function initializeStaffSearch(container) {
 
 /* ───────────── lazy report tabs ───────────── */
 
-function initializeReportTabs(page) {
+function initializeReportTabs(page, signal) {
     const tabList = page.querySelector('[role="tablist"]');
 
     if (!tabList || page.dataset.reportTabsInitialized === "true") {
@@ -896,17 +920,6 @@ function initializeReportTabs(page) {
         return page.querySelector(`[data-report-panel="${tab}"]`);
     }
 
-    function tabUrl(button) {
-        const url = new URL(button.dataset.reportUrl, window.location.href);
-        const filterForm = page.querySelector("[data-report-filter-form]");
-
-        if (filterForm) {
-            url.search = new URLSearchParams(new FormData(filterForm)).toString();
-        }
-
-        return url.toString();
-    }
-
     function fetchTab(button) {
         const tab = button.dataset.reportTab;
         const panel = tabPanel(tab);
@@ -921,7 +934,7 @@ function initializeReportTabs(page) {
             return pendingRequests.get(tab);
         }
 
-        const request = fetch(tabUrl(button), {
+        const request = fetch(button.dataset.reportUrl, {
             credentials: "same-origin",
             headers: {
                 Accept: "application/json",
@@ -965,12 +978,13 @@ function initializeReportTabs(page) {
         const content = panel.querySelector("[data-report-content]");
         panel.dataset.loading = "true";
         loading.hidden = false;
+        panel.setAttribute("aria-busy", "true");
         error.hidden = true;
 
         try {
             const html = await fetchTab(button);
 
-            if (html !== null) {
+            if (html !== null && panel.isConnected) {
                 content.innerHTML = html;
                 panel.dataset.loaded = "true";
                 prefetchedHtml.delete(tab);
@@ -985,6 +999,7 @@ function initializeReportTabs(page) {
             error.hidden = false;
         } finally {
             delete panel.dataset.loading;
+            panel.removeAttribute("aria-busy");
             loading.hidden = true;
         }
     }
@@ -997,7 +1012,7 @@ function initializeReportTabs(page) {
         fetchTab(button).catch(() => {});
     }
 
-    function activateTab(tab, updateHash = true) {
+    function activateTab(tab, updateUrl = true) {
         const activeButton = tabButton(tab);
 
         if (!activeButton) {
@@ -1021,40 +1036,38 @@ function initializeReportTabs(page) {
             panel.hidden = panel.dataset.reportPanel !== tab;
         });
         const activePanel = tabPanel(tab);
+        page.querySelector('#reportFilterForm [name="tab"]').value = tab;
+        const reset = page.querySelector("[data-report-reset]");
+        const resetUrl = new URL(reset.href);
+        resetUrl.searchParams.set("tab", tab);
+        reset.href = resetUrl.toString();
 
         if (activePanel?.dataset.loaded === "true") {
             refreshCharts(activePanel);
         }
 
-        if (updateHash && window.location.hash !== `#${tab}`) {
-            window.history.pushState(
-                { reportTab: tab },
-                "",
-                `${window.location.pathname}${window.location.search}#${tab}`,
-            );
+        if (updateUrl) {
+            const url = new URL(window.location.href);
+            url.hash = "";
+            url.searchParams.set("tab", tab);
+            if (url.href !== window.location.href) window.history.pushState(null, "", url);
         }
 
         loadTab(tab);
     }
 
-    function activateHashTab() {
-        const requestedTab = window.location.hash.slice(1);
-        const tab = tabButton(requestedTab) ? requestedTab : "requests";
-        activateTab(tab, false);
-
-        if (window.location.hash !== `#${tab}`) {
-            window.history.replaceState(
-                { reportTab: tab },
-                "",
-                `${window.location.pathname}${window.location.search}#${tab}`,
-            );
-        }
+    function activateLocationTab() {
+        const url = new URL(window.location.href);
+        const requestedTab = url.hash.slice(1) || url.searchParams.get("tab");
+        activateTab(tabButton(requestedTab) ? requestedTab : "requests", false);
     }
 
     page.querySelectorAll("[data-report-tab]").forEach((button) => {
-        button.addEventListener("click", () =>
-            activateTab(button.dataset.reportTab),
-        );
+        button.addEventListener("click", (event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            activateTab(button.dataset.reportTab);
+        });
         button.addEventListener("pointerenter", () => prefetch(button));
         button.addEventListener("focus", () => prefetch(button));
         button.addEventListener("keydown", (event) => {
@@ -1084,44 +1097,39 @@ function initializeReportTabs(page) {
             return;
         }
 
-        const pulseLink = event.target.closest("[data-report-open-tab]");
         const retryButton = event.target.closest("[data-report-retry]");
-        const resetLink = event.target.closest("[data-report-reset]");
-
-        if (pulseLink) {
-            event.preventDefault();
-            activateTab(pulseLink.dataset.reportOpenTab);
-        } else if (resetLink) {
-            event.preventDefault();
-            const url = new URL(resetLink.href, window.location.href);
-            url.hash = page.querySelector('[data-report-tab][aria-selected="true"]')?.dataset.reportTab ?? "requests";
-            window.location.assign(url.toString());
-        } else if (retryButton) {
-            loadTab(retryButton.closest("[data-report-panel]")?.dataset.reportPanel);
-        }
+        if (retryButton) loadTab(retryButton.closest("[data-report-panel]")?.dataset.reportPanel);
     });
 
-    page.querySelector("[data-report-filter-form]")?.addEventListener("submit", (event) => {
-        const form = event.currentTarget;
-        const activeTab = page.querySelector(
-            '[data-report-tab][aria-selected="true"]',
-        )?.dataset.reportTab;
+    window.addEventListener("hashchange", activateLocationTab, { signal });
+    window.addEventListener("popstate", activateLocationTab, { signal });
+    activateLocationTab();
+}
 
-        if (form instanceof HTMLFormElement && activeTab) {
-            const action = new URL(form.action, window.location.href);
-            action.hash = activeTab;
-            form.action = action.toString();
-        }
+let activeReportsPage;
+let reportLocationListeners;
+
+function initializeReportsPage() {
+    const page = document.querySelector("[data-reports-page]");
+    if (!page || page === activeReportsPage) return;
+    activeReportsPage = page;
+    reportLocationListeners?.abort();
+    reportLocationListeners = new AbortController();
+
+    refreshCharts(page);
+    initializeReportFilters(page);
+    initializeReportTabs(page, reportLocationListeners.signal);
+
+    const datasetInputs = [...page.querySelectorAll("[data-report-export-group]")];
+    let customized = false;
+    for (const input of datasetInputs) {
+        input.addEventListener("change", () => { customized = true; });
+    }
+    page.querySelector('[data-modal-open="reportExport"]')?.addEventListener("click", () => {
+        if (customized) return;
+        const activeTab = page.querySelector('#reportFilterForm [name="tab"]').value;
+        datasetInputs.forEach((input) => { input.checked = input.dataset.reportExportGroup === activeTab; });
     });
-
-    window.addEventListener("hashchange", activateHashTab);
-    window.addEventListener("popstate", activateHashTab);
-    activateHashTab();
 }
 
-const reportsPage = document.querySelector("[data-reports-page]");
-
-if (reportsPage) {
-    initializeReportContent(reportsPage);
-    initializeReportTabs(reportsPage);
-}
+initializeReportsPage();

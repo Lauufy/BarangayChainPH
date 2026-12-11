@@ -19,6 +19,11 @@ class DashboardDataService
 
     private const CHARTS_TTL = 60;
 
+    public function __construct(
+        private ReportService $reports,
+        private ReportFilters $reportFilters,
+    ) {}
+
     public function stats(): array
     {
         return CacheVersion::remember('admin.dashboard', 'admin.dashboard.stats', self::STATS_TTL, function (): array {
@@ -74,6 +79,43 @@ class DashboardDataService
         });
     }
 
+    public function permitAnalytics(User $user): ?array
+    {
+        // The Service Requests report is available only to administrators.
+        if (! $user->isAdmin()) {
+            return null;
+        }
+
+        $filters = $this->reportFilters->toFilters($this->reportFilters->prepare([]));
+        $from = $filters['from']->toDateString();
+        $to = $filters['to']->toDateString();
+
+        return CacheVersion::remember(
+            'admin.dashboard',
+            "admin.dashboard.permit-analytics-with-shares.{$from}.{$to}",
+            self::CHARTS_TTL,
+            function () use ($filters, $from, $to): array {
+                $summary = $this->reports->summary($filters);
+                $services = collect($this->reports->byPermitType($filters))->where('value', '>', 0);
+                $total = $services->sum('value');
+                $topServices = $services
+                    ->sortBy([['value', 'desc'], ['label', 'asc']])
+                    ->take(5)
+                    ->values()
+                    ->map(fn (array $service): array => $service + ['share' => round(100 * $service['value'] / $total, 1)])
+                    ->all();
+
+                return [
+                    'approval_rate' => $summary['decisions'] > 0 ? $summary['approval_rate'] : null,
+                    'average_processing_hours' => $summary['average_processing_hours'],
+                    'top_services' => $topServices,
+                    'from' => $from,
+                    'to' => $to,
+                ];
+            }
+        );
+    }
+
     public function recentPermits(User $user): ?Collection
     {
         if (! $user->hasPermission('permits.review')) {
@@ -81,12 +123,7 @@ class DashboardDataService
         }
 
         return ServiceRequest::query()
-            ->with([
-                'user:id,name',
-                'user.employeeProfile:user_id,photo_path',
-                'user.citizenProfile:user_id,photo_path',
-            ])
-            ->select(['id', 'user_id', 'reference_number', 'purpose', 'service_type', 'status', 'created_at'])
+            ->select(['id', 'reference_number', 'service_type', 'status', 'created_at'])
             ->whereIn('status', [ServiceRequest::PENDING, ServiceRequest::PROCESSING, ServiceRequest::RESUBMISSION_REQUIRED])
             ->latest()
             ->limit(5)

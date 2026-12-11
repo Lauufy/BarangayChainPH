@@ -1,40 +1,68 @@
-<div class="mt-2 space-y-4 rounded-lg bg-white px-3 py-5 sm:px-6 dark:bg-slate-900">
-    <h3 class="{{ $heading }}">Document Verification</h3>
-    <div class="{{ $statBox }} lg:grid-cols-5">
-        <x-admin.stat-card label="Documents Issued" subtitle="Issued in the selected period" :value="$documents['documents_issued']" />
-        <x-admin.stat-card label="Verification attempts" subtitle="Logged submissions in the period" :value="$documents['verification_attempts']" />
-        <x-admin.stat-card label="Valid rate" :subtitle="$documents['verification_attempts'] ? 'Share of attempts that passed' : 'No attempts'" :value="$documents['verification_attempts'] ? number_format($documents['valid_rate'], 1) . '%' : '—'" />
-        <x-admin.stat-card label="Documents Revoked" subtitle="Revoked in the selected period" :value="$documents['documents_revoked']" />
-        <x-admin.stat-card label="Never verified" subtitle="Issued, no logged attempt" :value="$documents['without_verification']" />
-    </div>
-    <div class="flex justify-between">
-        <h3 class="{{ $heading }}">Blockchain Transactions</h3>
-        <a href="{{ route('admin.blockchain-ledger.index') }}"
-            class="{{ $focus }} text-sm px-4 py-2 rounded-sm font-semibold bg-(--blue-860) text-white hover:bg-blue-900 dark:bg-(--celadon-500)/70 dark:text-(--blue-850) dark:hover:bg-blue-700">Open ledger</a>
-    </div>
-    @if ($blockchain['total'] === 0)
-        <p class="{{ $muted }}">No transactions in this period.</p>
-    @endif
-    <div class="{{ $statBox }} lg:grid-cols-5">
-        <x-admin.stat-card label="Total" subtitle="All transaction statuses" :value="$blockchain['total']" />
-        @foreach ([['Successful', $blockchain['successful'], 'bg-emerald-600'], ['Failed', $blockchain['failed'], 'bg-rose-600'], ['Pending', $blockchain['pending'], 'bg-amber-500'], ['Revoked', $blockchain['revoked'], 'bg-slate-500']] as [$stateLabel, $stateCount, $stateColor])
-            <x-admin.stat-card :label="$stateLabel" :value="$stateCount" subtitle="Ledger transactions">
-                <x-slot:icon><span class="{{ $stateColor }} size-2 rounded-full"></span></x-slot:icon>
-            </x-admin.stat-card>
-        @endforeach
-    </div>
-
-    <div class="grid grid-cols-1 gap-3 lg:grid-cols-12">
-        <article class="{{ $card }} min-w-0 lg:col-span-4">
-            <h3 class="{{ $heading }}">Verification Attempts by Result</h3>
-            <x-partials.chart type="documents" center="attempts" :empty="$documents['valid'] + $documents['invalid'] + $documents['revoked'] + $documents['other'] === 0" :labels="['Valid', 'Invalid', 'Revoked', 'Other']" :values="[$documents['valid'], $documents['invalid'], $documents['revoked'], $documents['other']]"
+<div class="min-w-0 space-y-5">
+    <div class="grid grid-cols-1 gap-4 xl:grid-cols-12">
+        <article class="{{ $card }} min-w-0 xl:col-span-8">
+            <h2 class="{{ $heading }}">Transaction Activity</h2>
+            <p class="{{ $muted }}">Blockchain transactions by status over time</p>
+            <x-partials.chart type="activity" stacked unit="transactions" height="h-64 sm:h-72"
+                :empty="$blockchain['total'] === 0" :labels="$blockchain['activity']['labels']"
+                :datasets="$blockchain['activity']['datasets']" aria="Ledger transaction activity over time" />
+        </article>
+        <article class="{{ $card }} min-w-0 xl:col-span-4">
+            <h2 class="{{ $heading }}">Verification Attempts by Result</h2>
+            <p class="{{ $muted }}">Document checks logged in the selected period</p>
+            <x-partials.chart type="documents" center="attempts" height="h-64 sm:h-72" :empty="$documents['verification_attempts'] === 0"
+                :labels="['Valid', 'Invalid', 'Revoked', 'Other']"
+                :values="[$documents['valid'], $documents['invalid'], $documents['revoked'], $documents['other']]"
                 aria="Verification attempts by result" />
         </article>
-        <article class="{{ $card }} min-w-0 lg:col-span-8">
-            <h3 class="{{ $heading }}">Transaction Activity</h3>
-            <p class="{{ $muted }}">Transactions by status over time</p>
-            <x-partials.chart type="activity" stacked unit="transactions" :empty="$blockchain['total'] === 0" :labels="$blockchain['activity']['labels']"
-                :datasets="$blockchain['activity']['datasets']" aria="Blockchain transaction activity over time" />
-        </article>
     </div>
+
+    <x-tables.card title="Blockchain Transactions" :description="'Showing ' . count($blockchain['recent']) . ' of ' . number_format($blockchain['total']) . ' transactions in the selected period.'"
+        :searchable="false" :per-page-options="[]" class="w-full min-w-0">
+        <x-slot:toolbar>
+            <a href="{{ route('admin.blockchain-ledger.index') }}" class="{{ $focus }} rounded-md px-2 py-2 text-sm font-semibold text-blue-700 underline underline-offset-4 dark:text-blue-300">Open ledger</a>
+        </x-slot:toolbar>
+        <x-tables.table :heads="['Reference', 'Document type', 'Status', 'Transaction hash', 'Date (PHT)']"
+            :empty="$blockchain['recent'] === []" message="No transactions in this period.">
+            @foreach ($blockchain['recent'] as $transaction)
+                <x-tables.row>
+                    <td data-title>{{ $transaction['reference_number'] }}</td>
+                    <td data-label="Document type">{{ $transaction['document_type'] }}</td>
+                    <td data-label="Status">
+                        <x-tables.badge status :variant="match ($transaction['status']) {
+                            'Successful' => 'success', 'Failed' => 'danger', 'Pending' => 'warning', default => 'neutral',
+                        }">{{ $transaction['status'] }}</x-tables.badge>
+                    </td>
+                    <td data-label="Transaction hash">
+                        @if ($transaction['explorer_url'])
+                            <a href="{{ $transaction['explorer_url'] }}" target="_blank" rel="noopener noreferrer" class="{{ $focus }} text-blue-700 underline dark:text-blue-300">{{ $transaction['transaction_hash'] }}</a>
+                        @else
+                            {{ $transaction['transaction_hash'] ?? '—' }}
+                        @endif
+                    </td>
+                    <td data-label="Date (PHT)" class="tabular-nums">{{ $transaction['date']?->copy()->setTimezone('Asia/Manila')->format('M j, Y g:i A') ?? '—' }}</td>
+                </x-tables.row>
+            @endforeach
+        </x-tables.table>
+    </x-tables.card>
+
+    <article class="{{ $card }} min-w-0">
+        <h2 class="{{ $heading }}">Latest Document Check by Request</h2>
+        <p class="{{ $muted }}">Latest logged result for each issued request</p>
+        <x-partials.chart type="verification-status" unit="requests" height="h-52"
+            :empty="array_sum($documents['latest_results']) === 0"
+            :labels="array_map(\Illuminate\Support\Str::headline(...), array_keys($documents['latest_results']))"
+            :values="array_values($documents['latest_results'])" aria="Most recent verification result by issued request" />
+    </article>
+
+    <x-tables.card title="Document Verification" :searchable="false" :per-page-options="[]" class="w-full min-w-0">
+        <x-tables.table :heads="['Metric', 'Value']">
+            @foreach (['Documents issued' => $documents['documents_issued'], 'Verification attempts' => $documents['verification_attempts'], 'Valid rate' => $documents['verification_attempts'] ? number_format($documents['valid_rate'], 1) . '%' : 'No attempts', 'Documents revoked' => $documents['documents_revoked'], 'Never verified' => $documents['without_verification']] as $metric => $value)
+                <x-tables.row>
+                    <td data-title>{{ $metric }}</td>
+                    <td data-label="Value" class="tabular-nums">{{ is_int($value) ? number_format($value) : $value }}</td>
+                </x-tables.row>
+            @endforeach
+        </x-tables.table>
+    </x-tables.card>
 </div>

@@ -299,6 +299,10 @@ class UserControllerTest extends TestCase
             ->assertSee('Account')
             ->assertSee('full=1')
             ->assertSee('all_page=2')
+            ->assertSee('tbl-stacked tbl-cards', false)
+            ->assertSee('data-record-open', false)
+            ->assertSee('data-card-reference', false)
+            ->assertSee('View Details')
             ->assertDontSee('data-lazy-section', false);
 
         $this->get(route('admin.users.index', ['full' => 1, 'per_page' => 5, 'all_page' => 2]))

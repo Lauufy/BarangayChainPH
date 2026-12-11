@@ -1,7 +1,7 @@
 import './global/table-details';
 import './global/form-validation';
 import './global/data-loading';
-import './global/citizen-export';
+import './global/admin-download';
 import './global/citizen-document-preview';
 import './global/resident-photo';
 import './global/resident-edit';

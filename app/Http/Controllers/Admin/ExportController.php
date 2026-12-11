@@ -93,6 +93,31 @@ class ExportController extends Controller
             return $response;
         }
 
+        if ($export instanceof AdminReportExport) {
+            try {
+                $response = Cache::lock('report-export:'.$actor->getKey(), 300)->get($download);
+            } catch (ValidationException $exception) {
+                throw $exception;
+            } catch (Throwable $exception) {
+                report($exception);
+                rescue(fn () => $auditLogger->log(
+                    'report_export_failed',
+                    $actor,
+                    newValues: ['module' => $module, 'format' => $format],
+                    actor: $actor,
+                ));
+                $message = 'The report could not be prepared. Please try again.';
+
+                return $request->expectsJson()
+                    ? response()->json(['message' => $message], 500)
+                    : response($message, 500);
+            }
+
+            abort_if($response === false, 409, 'A report is already being prepared. Please wait and try again.');
+
+            return $response;
+        }
+
         return $download();
     }
 }

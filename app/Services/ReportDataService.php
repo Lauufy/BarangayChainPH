@@ -6,17 +6,7 @@ class ReportDataService
 {
     public function __construct(
         private ReportService $reports,
-        private InsightService $insights,
     ) {}
-
-    /**
-     * @param  array<string, mixed>  $filters
-     * @return array<string, mixed>
-     */
-    public function pulse(array $filters): array
-    {
-        return $this->reports->pulse($filters);
-    }
 
     /**
      * @param  array<string, mixed>  $filters
@@ -55,9 +45,9 @@ class ReportDataService
      * @param  array<string, mixed>  $filters
      * @return array<string, mixed>
      */
-    public function verificationTab(array $filters): array
+    public function verificationTab(array $filters, bool $allRows = false): array
     {
-        $blockchain = $this->reports->blockchainTransactions($filters);
+        $blockchain = $this->reports->blockchainTransactions($filters, $allRows);
         $blockchain['activity'] = $this->reports->blockchainActivityTrend($filters);
 
         return [
@@ -70,33 +60,10 @@ class ReportDataService
      * @param  array<string, mixed>  $filters
      * @return array<string, mixed>
      */
-    public function staffTab(array $filters): array
+    public function staffTab(array $filters, bool $allRows = false): array
     {
         return [
-            'staff_performance' => $this->reports->staffPerformance($filters),
-        ];
-    }
-
-    /**
-     * @param  array<string, mixed>  $filters
-     * @return array<string, mixed>
-     */
-    public function forFilters(array $filters): array
-    {
-        $summary = $this->reports->summary($filters);
-        $previousSummary = $this->reports->summary($this->reports->previousPeriodFilters($filters));
-
-        return [
-            'summary' => $summary,
-            'previous_summary' => $previousSummary,
-            'comparisons' => $this->comparisons($summary, $previousSummary),
-            'trends' => $this->reports->trends($filters),
-            'by_permit_type' => $this->reports->byPermitType($filters),
-            'citizens' => $this->reports->citizenVerification($filters),
-            'staff_performance' => $this->reports->staffPerformance($filters),
-            'blockchain' => $this->reports->blockchainTransactions($filters),
-            'documents' => $this->reports->documentVerification($filters),
-            'insights' => $this->insights->insights($filters),
+            'staff_performance' => $this->reports->staffPerformance($filters, $allRows),
         ];
     }
 

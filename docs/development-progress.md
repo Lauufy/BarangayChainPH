@@ -401,3 +401,54 @@ The migration files show that the catch-all RLS migration only covers tables pre
 - `ServiceRequestController::previewDocument()` supplies issuance proof from the selected document version after the existing citizen visibility check. `resources/views/citizen/documents/partials/preview.blade.php` reuses the shared badge and shows the recording status, network, shortened issuance hash, and public explorer link. A confirmed record without a link shows the unavailable message. The existing PDF and download checks still govern document access.
 - `tests/Feature/Citizen/DocumentPreviewTest.php` compares the citizen and admin issuance URLs for a replacement permit and checks pending confirmation, missing hashes, unavailable explorer configuration, separate revocation hashes, and access by another citizen.
 - The citizen preview and admin ledger suites passed 9 tests with 124 assertions on in-memory SQLite. Pint and the Vite production build passed. No migration, live data change, or contract deployment was required.
+
+## Reports & Analytics redesign and exports
+
+- Kept Service Requests, Citizens & KYC, Verification & Ledger, and Staff Performance in separate tabs. Removed the top statistics strip and retained report alerts. Each category uses the existing Chart.js renderer and full-width shared Blade tables. Staff with report access see a workload table governed by their existing permissions.
+- Report Filters uses the shared admin modal and form controls. Date presets use the Asia/Manila calendar and take effect on Apply. Tab changes use the applied filters, and Apply and Reset preserve the current category. The report URL carries the category for refreshes and direct links.
+- Customize Export selects individual datasets across categories. Export All includes the report datasets and insights within the selected scope, including ledger and staff rows beyond the dashboard previews. CSV, Excel, and PDF share dataset definitions and use the existing export endpoint, confirmation, loading, authorization, and audit services. PDF ledger exports accept up to 1,500 transactions per file. Larger selections are available in CSV or Excel.
+- Main changes are in the report index, tabs, filter and export partials, and PDF view, plus `reports.js`, `ReportController`, `ReportDataService`, `ReportService`, `ReportsExport`, and the shared export service. Reused the existing modal, form controls, responsive table, chart, workbook writer, and download feedback. No database migration, new dependency, or hosted data changes were needed.
+- The reports and shared-export feature suites passed 53 tests with 408 assertions on isolated in-memory SQLite. The tests cover scoped exports, full ledger and staff exports beyond dashboard limits, Excel workbook content, PDF downloads, validation, authorization, and audit metadata. Pint, the Vite production build, and `git diff --check` passed.
+- Headless Chrome on an isolated SQLite fixture verified the dashboard at 1440, 390, and 320 px. Apply and Reset preserved the active tab, draft filters stayed isolated, empty custom selection showed feedback, and Export All downloaded a CSV containing all four categories.
+
+## Admin dashboard layout and recent permit navigation
+
+- Removed Shortcuts. The dashboard pairs the original monthly permit line chart with a compact request-status semicircle and shows Recent Permit Requests below at full width. The charts stack on narrow screens.
+- Updated the dashboard Blade views, `DashboardController::index()`, `DashboardDataService::recentPermits()`, and the shared Chart.js renderer. The recent table reuses the responsive table, status badges, lazy loading, and the permission-protected permit details route. Each row opens its own permit, with a standard link on the reference for keyboard navigation. Removed the Citizen column and the associated user and photo lookups.
+- The dashboard, reports, and permit-list feature suites passed 26 tests on in-memory SQLite. Headless Chrome verified the layout at 1440, 390, and 320 px with synthetic permits, including a pointer click on a lazy-loaded row and keyboard activation of the reference link on the full-page view. The Vite production build, JavaScript syntax check, Pint, and `git diff --check` passed. No database migration or live data change was required.
+
+## Dashboard permit analytics
+
+- Added the administrator-only Permit Analytics panel to the dashboard chart section and its full-page fallback. `DashboardDataService` reuses the report's default 30-day submission window and aggregates for approval rate, decision time, and the five most requested services. The panel links to the Service Requests report for the same dates. Missing decision timestamps are excluded from the average.
+- Updated the dashboard Blade views and dashboard-specific styles to use the available width and adapt the panels to the content area. Reused the original smooth line chart, status semicircle, and full-width recent requests table with its existing keyboard and pointer navigation. No migration, new dependency, or live data changes were required.
+- The dashboard, reports, and permit-list suites passed 28 tests and 275 assertions on in-memory SQLite, plus 8 checks for the synthetic browser fixture. Chrome verified the panels at 2560, 1440, 1280, 390, and 320 px and opened the selected permit by pointer and keyboard. The Vite build, Pint, and `git diff --check` passed.
+
+## Dashboard three-card chart layout
+
+- Moved Permit Analytics between the monthly line chart and the Request Status semicircle. It reuses the shared Blade chart and Chart.js bar renderer for rounded bars. A numbered list gives each bar's full service name and request count, and the chart component supplies a no-script data table.
+- Updated the dashboard chart and analytics partials, `reports.js`, and the dashboard feature tests. The cards reflow from three columns to two rows and then stack as the content area narrows. The full-width recent requests table retains pointer and keyboard links. No data, permissions, dependencies, or migrations changed.
+- The dashboard, reports, and permit-list suites passed 28 tests with 277 assertions on in-memory SQLite. Chrome verified the cards from 320 to 2560 px, checked long service names, and opened the selected permit with pointer and keyboard. The Vite build, Pint, JavaScript syntax check, and `git diff --check` passed.
+
+## Recent requests and permit analytics layout
+
+- Added a permit overview partial that places Permit Analytics to the right of Recent Permit Requests when there is room and below it when space is limited. The smooth line chart and status semicircle remain above. Both dashboard render paths reuse the permit overview, with the existing permit-review and administrator access checks.
+- Each request row has a **View Request** action using the shared table action component and the existing permit details route. The action is a navigation link styled as a button and is described by the permit reference for screen readers. The row click opens the same permit.
+- The dashboard, reports, and permit-list suites passed 28 tests and 282 assertions on in-memory SQLite. Chrome verified the layout from 320 to 2560 px, a row click, a View Request click, and keyboard activation. Pint, the Vite build, JavaScript syntax, and `git diff --check` passed. No migration or live data change was needed.
+
+- The recent requests and analytics cards now match heights when side by side. **View Reports** reuses the shared text button style and links to the same report dates. The Request Status half-circle uses more of the card and leaves only the standard bottom padding beneath the legend. Chrome verified these changes from 320 to 2560 px. The 28 targeted tests passed, and the dashboard suite passed again after the status chart adjustment.
+
+## Dashboard reference styling
+
+- Updated the dashboard chart and analytics partials with a compact 12-month total, rounded status arcs, status proportion bars, and separate approval and decision-time tiles. The smooth line and shared Chart.js lifecycle remain in use.
+- The new shared admin share bar renders the ranked services with counts and percentages. `DashboardDataService::permitAnalytics()` calculates each share from all reported service requests in the 30-day window before limiting the list to five. The horizontal bars are rendered in Blade. The equal-height cards, clickable rows, and existing View Request and View Reports actions remain in place.
+- The dashboard, reports, and permit-list suites passed 28 tests and 285 assertions on in-memory SQLite. Chrome verified the layout, proportional widths, and navigation from 320 to 2560 px. Pint, the Vite build, JavaScript syntax, and `git diff --check` passed. No database migration or live data change was required.
+
+- Restored the Request Status semicircle's earlier flatter segment ends in `reports.js`. The 11 dashboard tests, Vite build, JavaScript syntax check, and desktop and mobile Chrome checks passed.
+
+- Restored the shared table action's text-only option so **View Reports** displays its label without an icon. The 11 dashboard tests include a check of the rendered link text and report date range. Desktop and mobile Chrome checks and the Vite build passed.
+
+## Mobile permit and citizen directory cards
+
+- Recent Permit Requests uses the shared mobile card layout. The title and status share the top row, the submission time uses Asia/Manila, and the reference sits beside **View Request** in the footer. The existing row click and keyboard navigation open the selected permit.
+- Citizen & Roles and the resident registry use the same card pattern. **View Details** opens the shared details sheet, which retains the permitted record actions. The desktop column layouts are preserved. Changes are limited to the Blade table views, shared table component and mobile styles, and feature assertions. No migration or live data change was needed.
+- Chrome verified the phone layouts at 320 and 390 px, the desktop table beginning at 640 px, mobile permit-card navigation, and the Citizen & Roles details flow. Vite and `git diff --check` passed. Of 48 targeted tests, 45 passed. The same three UserController assertions also failed with the prior templates, covering the full resident profile label, Citizen text, and search markup.

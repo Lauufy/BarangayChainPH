@@ -1,13 +1,13 @@
 {{--
     Responsive table: table on sm+, stacked cards below 640px.
-    Props: heads, empty, selectable, cards (false = scroll on mobile), message, hint.
+    Props: heads, empty, selectable, cards (override the mobile layout), message, hint.
     Mobile <td> attributes: data-title | data-side="right|full" | data-label | data-hide-mobile | data-detail
 --}}
 @props([
     'heads' => [],
     'empty' => false,
     'selectable' => false,
-    'cards' => true,
+    'cards' => null,
     'stacked' => false,
     'fixed' => false,
     'columnWidths' => [],
@@ -16,9 +16,10 @@
 ])
 
 @php
+    $showCards = $cards ?? !$stacked;
     $aligns = ['left' => 'text-left', 'right' => 'text-right', 'center' => 'text-center'];
     $th =
-        ($cards ? '' : 'whitespace-nowrap ') .
+        ($cards === false ? 'whitespace-nowrap ' : '') .
         'bg-slate-50 px-3 py-2 text-xs font-medium uppercase tracking-wide text-slate-500 dark:bg-slate-800/60 dark:text-slate-400 sm:px-4 sm:py-3';
 @endphp
 
@@ -97,46 +98,43 @@
          * wrap/min-width:0 collapses them to ~1 character per line.
          */
         @container table-region (min-width: 40rem) and (max-width: 63.99rem) {
-            .tbl-cards table {
+            .tbl-cards:where(:not(.tbl-stacked)) table {
                 zoom: .9;
             }
 
-            .tbl-cards th,
-            .tbl-cards td {
+            .tbl-cards:where(:not(.tbl-stacked)) :is(th, td) {
                 white-space: normal !important;
                 overflow-wrap: break-word;
                 padding-inline: .625rem !important;
             }
 
-            .tbl-cards td *:not(.tbl-tooltip, .absolute) {
+            .tbl-cards:where(:not(.tbl-stacked)) td *:not(.tbl-tooltip, .absolute) {
                 min-width: 0;
                 white-space: normal;
             }
 
-            .tbl-cards td .truncate {
+            .tbl-cards:where(:not(.tbl-stacked)) td .truncate {
                 overflow: visible;
                 text-overflow: clip;
             }
 
-            .tbl-cards td p {
+            .tbl-cards:where(:not(.tbl-stacked)) td p {
                 overflow-wrap: anywhere;
             }
 
             /* Never wrap: headers, links, buttons, and floating tooltips */
-            .tbl-cards th,
-            .tbl-cards td :where(a, button, .tbl-tooltip) {
+            .tbl-cards:where(:not(.tbl-stacked)) :is(th, td :where(a, button, .tbl-tooltip)) {
                 white-space: nowrap !important;
                 overflow-wrap: normal;
             }
         }
 
         @container table-region (min-width: 40rem) and (max-width: 51.99rem) {
-            .tbl-cards table {
+            .tbl-cards:where(:not(.tbl-stacked)) table {
                 zoom: .8;
             }
 
-            .tbl-cards th,
-            .tbl-cards td {
+            .tbl-cards:where(:not(.tbl-stacked)) :is(th, td) {
                 padding-inline: .375rem !important;
             }
         }
@@ -145,12 +143,12 @@
 @endonce
 
 <div class="tbl-container">
-    <div @class(['tbl overflow-x-auto', 'tbl-stacked' => $stacked, 'tbl-cards' => $cards && !$stacked])>
+    <div @class(['tbl overflow-x-auto', 'tbl-stacked' => $stacked, 'tbl-cards' => $showCards])>
         <table @class([
             'w-full text-left text-xs sm:text-sm',
             'sm:min-w-[60rem] sm:table-fixed' => $stacked,
             'tbl-fixed min-w-[72rem] table-fixed' => $fixed,
-            'min-w-max' => !$cards && !$stacked && !$fixed,
+            'min-w-max' => !$showCards && !$stacked && !$fixed,
         ])>
             @if ($fixed || ($stacked && $columnWidths))
                 @php
@@ -210,7 +208,7 @@
             </tbody>
         </table>
     </div>
-    @if ($cards && !$stacked)
+    @if ($showCards)
         <x-tables.record-dialog />
     @endif
 </div>

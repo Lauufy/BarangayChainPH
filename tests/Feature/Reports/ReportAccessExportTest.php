@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Reports;
 
+use App\Exports\CitizenWorkbook;
 use App\Models\AuditLog;
 use App\Models\BlockchainRecord;
 use App\Models\IssuedDocument;
@@ -142,6 +143,9 @@ class ReportAccessExportTest extends TestCase
             ->assertSee('Staff Performance')
             ->assertSee('Reports &amp; Analytics', false)
             ->assertSee('Filters')
+            ->assertSee('Customize Export')
+            ->assertSee('Export All')
+            ->assertDontSee('aria-label="Report pulse"', false)
             ->assertSee('CSV (opens in Excel)')
             ->assertSee('PDF')
             ->assertSee('value="2026-10-15"', false)
@@ -154,8 +158,8 @@ class ReportAccessExportTest extends TestCase
 
         $pulse = $this->actingAs($admin)->get(route('admin.reports.sections.pulse'));
         $pulse->assertOk()
-            ->assertViewHas('pulse', fn (array $pulse) => $pulse['requests']['total'] === 2)
-            ->assertSee('Service Requests');
+            ->assertViewHas('insights')
+            ->assertDontSee('aria-label="Report pulse"', false);
 
         $requests = $this->actingAs($admin)
             ->get(route('admin.reports.tabs', ['tab' => 'requests']));
@@ -172,7 +176,7 @@ class ReportAccessExportTest extends TestCase
         $citizens->assertOk()
             ->assertSee('Registered citizens')
             ->assertSee('Identity Status')
-            ->assertSee('Identity Review Rates')
+            ->assertSee('Identity Review Decisions')
             ->assertSee('Verification completion');
 
         $verification = $this->actingAs($admin)
@@ -182,7 +186,7 @@ class ReportAccessExportTest extends TestCase
             ->assertSee('Document Verification')
             ->assertDontSee('Staff Performance')
             ->assertSee('Open ledger')
-            ->assertSee('Successful')
+            ->assertSee('Transaction Activity')
             ->assertSee('Verification attempts');
 
         $staff = $this->actingAs($admin)
@@ -451,6 +455,103 @@ class ReportAccessExportTest extends TestCase
         $this->assertStringNotContainsString('Private Citizen Name', $csv);
         $this->assertStringNotContainsString('private-citizen@example.test', $csv);
         $this->assertStringNotContainsString('Private Citizen Address', $csv);
+    }
+
+    public function test_filter_controls_preserve_the_category_and_reopen_for_reversed_dates(): void
+    {
+        $page = route('admin.reports.index', ['tab' => 'staff', 'from' => '2026-11-01', 'to' => '2026-11-13']);
+        $this->actingAs(User::factory()->create(['role' => 'admin']))
+            ->get($page)
+            ->assertOk()
+            ->assertSee('name="tab" value="staff"', false)
+            ->assertSee('data-report-tab="staff"', false);
+
+        $this->from($page)->get(route('admin.reports.index', [
+            'tab' => 'staff', 'from' => '2026-11-10', 'to' => '2026-11-09',
+        ]))->assertRedirect($page)->assertSessionHasErrors('to');
+
+        $this->get($page)->assertOk()
+            ->assertSee('name="tab" value="staff"', false)
+            ->assertSee('value="2026-11-10"', false)
+            ->assertSee('value="2026-11-09"', false);
+    }
+
+    public function test_custom_export_includes_only_selected_datasets(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $dataset = ['requests-trends', 'citizen-registrations'];
+        $response = $this->actingAs($admin)->get(route('admin.exports.show', [
+            'module' => 'reports', 'format' => 'csv', 'scope' => 'custom', 'datasets' => $dataset,
+        ]))->assertOk();
+        $csv = $response->streamedContent();
+
+        $this->assertStringContainsString('Application trends', $csv);
+        $this->assertStringContainsString('Citizen registrations', $csv);
+        $this->assertStringNotContainsString('Request summary', $csv);
+        $this->assertStringNotContainsString('Citizen Verification', $csv);
+        $this->assertStringNotContainsString('Staff Performance', $csv);
+        $this->assertSame($dataset, AuditLog::query()->where('action', 'report_csv_exported')->sole()->new_values['filters']['datasets']);
+
+        $this->getJson(route('admin.exports.show', ['module' => 'reports', 'scope' => 'custom']))
+            ->assertUnprocessable()->assertJsonValidationErrors('datasets');
+        $this->getJson(route('admin.exports.show', ['module' => 'reports', 'scope' => 'custom', 'datasets' => ['private-identities']]))
+            ->assertUnprocessable()->assertJsonValidationErrors('datasets.0');
+    }
+
+    public function test_export_all_includes_ledger_and_staff_outside_the_dashboard_preview(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        for ($index = 0; $index < 11; $index++) {
+            $staff = User::factory()->create(['role' => 'staff', 'name' => "Report Staff {$index}"]);
+            $request = ServiceRequest::factory()->create([
+                'reference_number' => "REPORT-REFERENCE-{$index}",
+                'status' => ServiceRequest::APPROVED,
+                'created_at' => now()->subDays(2),
+                'processed_by' => $staff->id,
+                'processed_at' => now()->subDay(),
+            ]);
+            $issuedDocument = IssuedDocument::factory()->for($request, 'serviceRequest')->create();
+            BlockchainRecord::factory()->for($issuedDocument)->create([
+                'created_at' => now()->subMinutes(11 - $index),
+            ]);
+        }
+
+        $this->actingAs($admin)->get(route('admin.reports.tabs', ['tab' => 'verification']))
+            ->assertOk()->assertSee('Showing 5 of 11')->assertDontSee('REPORT-REFERENCE-0');
+        $this->get(route('admin.reports.tabs', ['tab' => 'staff']))
+            ->assertOk()->assertDontSee('Report Staff 10');
+
+        $response = $this->get(route('admin.exports.show', [
+            'module' => 'reports', 'format' => 'csv', 'scope' => 'all',
+        ]))->assertOk();
+        $csv = $response->streamedContent();
+        $this->assertStringContainsString('REPORT-REFERENCE-0', $csv);
+        $this->assertStringContainsString('Report Staff 10', $csv);
+        $this->assertStringContainsString('Citizen registrations', $csv);
+        $this->assertStringContainsString('Transaction activity', $csv);
+    }
+
+    public function test_custom_excel_export_is_a_workbook_with_the_selected_data(): void
+    {
+        $response = $this->actingAs(User::factory()->create(['role' => 'admin']))
+            ->get(route('admin.exports.show', [
+                'module' => 'reports', 'format' => 'xlsx', 'scope' => 'custom', 'datasets' => ['requests-summary'],
+            ]))
+            ->assertOk()
+            ->assertHeader('content-type', CitizenWorkbook::CONTENT_TYPE);
+        $path = tempnam(sys_get_temp_dir(), 'report-workbook-');
+        $archive = new \ZipArchive;
+
+        try {
+            file_put_contents($path, $response->streamedContent());
+            $this->assertTrue($archive->open($path));
+            $worksheet = $archive->getFromName('xl/worksheets/sheet1.xml');
+            $archive->close();
+            $this->assertStringContainsString('Request summary', $worksheet);
+            $this->assertStringNotContainsString('Application trends', $worksheet);
+        } finally {
+            unlink($path);
+        }
     }
 
     public function test_csv_export_route_is_throttled(): void

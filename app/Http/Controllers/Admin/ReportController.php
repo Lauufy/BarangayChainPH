@@ -31,7 +31,13 @@ class ReportController extends Controller
             ]);
         }
 
+        $tab = $request->query('tab');
+        $activeTab = is_string($tab) && array_key_exists($tab, config('reports.categories')) && $tab !== 'insights'
+            ? $tab
+            : 'requests';
+
         $viewData = [
+            'activeTab' => $activeTab,
             ...$this->reportPageStyles(),
             'filters' => $filters,
             'exportQuery' => $this->exportQuery($filters),
@@ -42,30 +48,22 @@ class ReportController extends Controller
             return view('admin.reports.index', $viewData + ['fullPage' => false]);
         }
 
-        $tab = $request->query('tab');
-        $activeTab = is_string($tab) && in_array($tab, ['requests', 'citizens', 'verification', 'staff'], true)
-            ? $tab
-            : 'requests';
-
         return view('admin.reports.index', $viewData + [
             'fullPage' => true,
-            'activeTab' => $activeTab,
-            'pulseData' => $this->pulseData($filters, $user->role, $reportData, $insights) + ['fullPage' => true],
+            'pulseData' => $this->insightData($filters, $user->role, $insights),
             'activeTabData' => $this->tabData($activeTab, $filters, $user, $reportData),
         ]);
     }
 
     public function section(
         ReportFilterRequest $request,
-        ReportDataService $reportData,
         InsightService $insights
     ): View {
         abort_unless($request->user()?->isAdmin(), 403);
 
-        return view('admin.reports.partials.pulse', $this->pulseData(
+        return view('admin.reports.partials.pulse', $this->insightData(
             $request->filters(),
             $request->user()->role,
-            $reportData,
             $insights
         ));
     }
@@ -85,19 +83,13 @@ class ReportController extends Controller
      * @param  array<string, mixed>  $filters
      * @return array<string, mixed>
      */
-    private function pulseData(
+    private function insightData(
         array $filters,
         string $role,
-        ReportDataService $reportData,
         InsightService $insights
     ): array {
         return [
             ...$this->reportPageStyles(),
-            'pulse' => Cache::remember(
-                $this->reportCacheKey('pulse', $filters, $role),
-                now()->addSeconds(60),
-                fn (): array => $reportData->pulse($filters)
-            ),
             'insights' => Cache::remember(
                 $this->reportCacheKey('insights', $filters, $role),
                 now()->addSeconds(60),
@@ -130,7 +122,7 @@ class ReportController extends Controller
         return [
             ...$this->reportPageStyles(),
             ...$data,
-            ...($tab === 'requests' ? $this->reportPagePresentation($data, $filters) : []),
+            ...($tab === 'requests' ? $this->reportPagePresentation($data) : []),
             'filters' => $filters,
         ];
     }
@@ -143,12 +135,8 @@ class ReportController extends Controller
         return [
             'heading' => 'font-semibold text-slate-900 dark:text-slate-100',
             'muted' => 'text-sm text-slate-500 dark:text-slate-400',
-            'card' => 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900',
-            'label' => 'block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400',
+            'card' => 'rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-700 dark:bg-slate-900',
             'focus' => 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300',
-            'metricCard' => 'flex min-h-44 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-blue-300 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-blue-700',
-            'statBox' => 'grid grid-cols-1 min-[420px]:grid-cols-2 overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900',
-            'ledgerBtn' => 'inline-flex h-10 items-center whitespace-nowrap rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700',
             'scopeAll' => 'rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300',
             'scopePeriod' => 'rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 dark:bg-blue-950/50 dark:text-blue-300',
             'days' => fn (int $count): string => $count.($count === 1 ? ' day' : ' days'),
@@ -157,45 +145,11 @@ class ReportController extends Controller
 
     /**
      * @param  array<string, mixed>  $data
-     * @param  array<string, mixed>  $filters
      * @return array<string, mixed>
      */
-    private function reportPagePresentation(array $data, array $filters): array
+    private function reportPagePresentation(array $data): array
     {
-        $summary = $data['summary'];
-        $comparisons = $data['comparisons'];
-        $trends = $data['trends'];
-        $averageHours = $summary['average_processing_hours'];
-        $averageLabel = $averageHours === null ? '—' : number_format($averageHours, 2).' hrs';
-
-        $metricCards = [
-            ['Total Requests', $summary['total'], 'total', $comparisons['total']],
-            ['In Progress', $summary['in_progress'], 'in_progress', $comparisons['in_progress']],
-            ['Approved', $summary['approved'], 'approved', $comparisons['approved']],
-            ['Average Processing Time', $averageLabel, 'processing_time', $comparisons['average_processing_hours']],
-        ];
-
-        $metricCards = array_map(function (array $metric) use ($trends): array {
-            [$label, $value, $chartKey, $change] = $metric;
-            $sparklineValues = match ($chartKey) {
-                'processing_time' => $trends['average_processing_hours'],
-                'in_progress' => $trends['in_progress'],
-                'approved' => $trends['approved'],
-                default => $trends['total'],
-            };
-
-            return [
-                $label,
-                $value,
-                $this->comparisonText($change),
-                $this->comparisonClass($change),
-                $sparklineValues,
-            ];
-        }, $metricCards);
-
-        return [
-            'metricCards' => $metricCards,
-        ];
+        return ['trendComparison' => $this->comparisonText($data['comparisons']['total'])];
     }
 
     /**
@@ -232,12 +186,5 @@ class ReportController extends Controller
         return $change === null
             ? 'No prior data'
             : ($change === 0.0 ? 'No change vs prior' : number_format($change, 1).'% vs prior');
-    }
-
-    private function comparisonClass(?float $change): string
-    {
-        return $change !== null && $change > 0
-            ? 'text-emerald-700 dark:text-emerald-300'
-            : ($change !== null && $change < 0 ? 'text-rose-700 dark:text-rose-300' : 'text-slate-500 dark:text-slate-400');
     }
 }

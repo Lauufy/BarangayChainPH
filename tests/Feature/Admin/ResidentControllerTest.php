@@ -414,6 +414,8 @@ class ResidentControllerTest extends TestCase
             ->assertSee('ID')
             ->assertSee('Account / Name')
             ->assertSee('Registry Only Resident')
+            ->assertSee('data-card-reference', false)
+            ->assertSee('View Details')
             ->assertSee($resident->resident_number);
     }
 
