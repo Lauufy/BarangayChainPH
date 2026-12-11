@@ -5,7 +5,6 @@
         @foreach ($fields as $f)
             @php
                 $label = $f['label'] . ($f['required'] ? ' (required)' : ' (optional)');
-                $options = $f['type'] === 'select' ? array_combine($f['options'], $f['options']) : [];
             @endphp
 
             <div
@@ -34,12 +33,16 @@
                         'textarea' => 1000,
                         default => null,
                     }"
-                    :required="$f['required']" :options="$options" :data-other="!empty($f['other']) ? $f['key'] : null" light />
+                    :required="$f['required']" :options="$f['options']" :data-other="!empty($f['other']) ? $f['key'] : null" light />
 
                 @if (!empty($f['other']))
                     <div id="other-{{ $f['key'] }}" @class(['mt-3', 'hidden' => ($f['value'] ?? null) !== 'Others'])>
-                        <x-form.input :id="'f-' . $f['key'] . '_other'" :name="$f['key'] . '_other'" label="Please describe (required)" :value="$f['otherValue'] ?? null"
-                            error-message="Describe your answer in 3 to 200 characters." minlength="3" maxlength="200"
+                        <x-form.input :id="'f-' . $f['key'] . '_other'" :name="$f['key'] . '_other'"
+                            :label="($f['otherInput']['label'] ?? 'Please describe') . ' (required)'"
+                            :type="$f['otherInput']['type'] ?? 'text'" :value="$f['otherValue'] ?? null"
+                            :error-message="$f['otherInput']['error'] ?? 'Describe your answer in 3 to 200 characters.'"
+                            :min="$f['otherInput']['min'] ?? null" :step="$f['otherInput']['step'] ?? null"
+                            :minlength="empty($f['otherInput']) ? 3 : null" :maxlength="empty($f['otherInput']) ? 200 : null"
                             light raised />
                     </div>
                 @endif

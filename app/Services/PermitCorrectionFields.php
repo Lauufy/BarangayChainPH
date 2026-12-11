@@ -20,6 +20,7 @@ class PermitCorrectionFields
         $config = $application->serviceConfig();
         foreach ($config['fields'] ?? [] as $field) {
             $key = $field['key'];
+            $field = array_replace($field, $field['correction'] ?? []);
             $fields[$key] = [
                 ...$field,
                 'value' => $application->details[$key] ?? match ($key) {

@@ -403,9 +403,10 @@ class ServiceApplicationController extends Controller
                 'key' => $key,
                 'label' => $field['label'],
                 'type' => $field['type'],
-                'options' => array_merge($field['options'] ?? [], $other ? ['Others'] : []),
+                'options' => $this->fieldOptions($field),
                 'required' => $field['required'] ?? true,
                 'other' => $other,
+                'otherInput' => $field['other_input'] ?? [],
                 'when' => $field['when'] ?? null,
                 'step' => $field['step'] ?? null,
                 'wide' => $field['wide'] ?? false,
@@ -413,6 +414,15 @@ class ServiceApplicationController extends Controller
                 'otherValue' => old("{$key}_other"),
             ];
         }, $service['fields']);
+    }
+
+    /** Select options keyed by the submitted value. */
+    private function fieldOptions(array $field): array
+    {
+        $options = $field['options'] ?? [];
+        $options = array_is_list($options) ? array_combine($options, $options) : $options;
+
+        return ($field['other'] ?? false) ? $options + ['Others' => 'Others'] : $options;
     }
 
     // Validation
@@ -445,11 +455,7 @@ class ServiceApplicationController extends Controller
                     array_push($rule, 'string', 'max:1000');
                     break;
                 case 'select':
-                    $options = $field['options'];
-                    if ($hasOther) {
-                        $options[] = 'Others';
-                    }
-                    $rule[] = Rule::in($options);
+                    $rule[] = Rule::in(array_keys($this->fieldOptions($field)));
                     break;
                 default:
                     array_push($rule, 'string', 'max:255');
@@ -464,9 +470,12 @@ class ServiceApplicationController extends Controller
 
             $rules[$key] = $rule;
 
-            // "Others" needs a short description
             if ($hasOther) {
-                $rules["{$key}_other"] = ["required_if:{$key},Others", 'nullable', 'string', 'min:3', 'max:200'];
+                $rules["{$key}_other"] = [
+                    "required_if:{$key},Others",
+                    'nullable',
+                    ...($field['other_input']['rules'] ?? ['string', 'min:3', 'max:200']),
+                ];
             }
         }
 
@@ -483,7 +492,7 @@ class ServiceApplicationController extends Controller
 
         foreach ($service['fields'] as $field) {
             $attributes[$field['key']] = strtolower($field['label']);
-            $attributes["{$field['key']}_other"] = 'description';
+            $attributes["{$field['key']}_other"] = isset($field['other_input']) ? strtolower($field['other_input']['label']) : 'description';
         }
 
         return $attributes;
@@ -494,14 +503,17 @@ class ServiceApplicationController extends Controller
         $mb = self::MAX_FILE_KB / 1024;
         $messages = [
             'agree_truth.accepted' => 'Please confirm the information and acknowledge the privacy notice.',
-            '*_other.required_if' => 'Please describe your answer.',
         ];
 
         foreach ($service['fields'] as $field) {
             if ($field['type'] === 'tel') {
                 $messages[$field['key'].'.regex'] = 'Enter a Philippine mobile number such as 09171234567 or +639171234567.';
             }
+            if (isset($field['other_input']['error'])) {
+                $messages[$field['key'].'_other.*'] = $field['other_input']['error'];
+            }
         }
+        $messages['*_other.required_if'] = 'Please describe your answer.';
 
         foreach ($service['requirements'] as $key => $label) {
             $messages["requirements.{$key}.required"] = "Please upload: {$label}.";

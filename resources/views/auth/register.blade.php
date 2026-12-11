@@ -30,7 +30,7 @@
             <x-form.contact-tabs email-name="email" email-label="Email Address" email-placeholder="juan@gmail.com" />
 
             {{-- Full name --}}
-            <x-form.input light name="name" label="Full Name" required autofocus autocomplete="name"
+            <x-form.input light name="name" label="User Name" required autofocus autocomplete="name"
                 placeholder="Ex: Juan Dela Cruz" />
 
             {{-- Password + Confirm Password --}}

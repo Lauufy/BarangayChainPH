@@ -13,7 +13,9 @@
 |  fields           Application form fields. Types: text, number, tel, select, textarea.
 |                   'required' => false makes a field optional.
 |                   'wide' => true makes it full width.
-|                   'other' => true (select only) adds an "Others" option with a text box.
+|                   Select options can be a list or a map of submitted values to labels.
+|                   'other' => true adds an "Others" option with a customizable 'other_input'.
+|                   'correction' overrides the field configuration for resubmission.
 |                   'prefill' => 'name' prefills from the citizen's name.
 |                   'rules' => extra Laravel validation rules for the field.
 |                   'when' => [field_key, value] shows the field only when that field has that value.
@@ -93,8 +95,23 @@ return [
                 ['key' => 'occupation', 'label' => 'Occupation', 'type' => 'text', 'prefill' => 'citizenProfile.occupation'],
                 ['key' => 'tin', 'label' => 'TIN', 'type' => 'text', 'required' => false],
                 ['key' => 'contact_number', 'label' => 'Contact number', 'type' => 'tel', 'prefill' => 'phone'],
-                ['key' => 'annual_income', 'label' => 'Gross annual income (PHP)', 'type' => 'number',
-                    'required' => false, 'step' => '0.01', 'rules' => ['numeric', 'min:0', 'decimal:0,2']],
+                [
+                    'key' => 'annual_income',
+                    'label' => 'Gross annual income (PHP)',
+                    'type' => 'select',
+                    'required' => false,
+                    'options' => [10000 => '₱10,000', 20000 => '₱20,000', 30000 => '₱30,000', 40000 => '₱40,000', 50000 => '₱50,000'],
+                    'other' => true,
+                    'other_input' => [
+                        'label' => 'Gross annual income over ₱50,000',
+                        'type' => 'number',
+                        'min' => '50000.01',
+                        'step' => '0.01',
+                        'error' => 'Enter an amount over ₱50,000 with up to two decimal places.',
+                        'rules' => ['numeric', 'min:50000.01', 'decimal:0,2'],
+                    ],
+                    'correction' => ['type' => 'number', 'step' => '0.01', 'rules' => ['numeric', 'min:0', 'decimal:0,2']],
+                ],
             ],
             'requirements' => [
                 'valid_id' => 'Valid government ID',

@@ -13,10 +13,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 
-/**
- * Shared code entry for registration, sign-in, password reset, and account reactivation.
- * The flow is stored in session('otp'). This replaces EmailVerificationController.
- */
 class OtpController extends Controller
 {
     private const MAX_VERIFY_ATTEMPTS = 5;      // wrong codes per target, per 10 minutes
@@ -42,8 +38,13 @@ class OtpController extends Controller
             $this->reactivation->otpUser($request, $otp);
         }
 
+        $cooldownKey = 'otp-resend:'.sha1($otp['to']);
+
         return view('auth.verify-otp', [
             'target' => $this->otps->mask($otp['channel'], $otp['to']),
+            'resendCooldown' => RateLimiter::tooManyAttempts($cooldownKey, 1)
+                ? RateLimiter::availableIn($cooldownKey)
+                : 0,
         ]);
     }
 

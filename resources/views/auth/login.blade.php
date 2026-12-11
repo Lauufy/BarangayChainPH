@@ -22,11 +22,10 @@
             </p>
         </header>
 
-        {{-- Errors --}}
-        <x-feedbacks.form-errors />
-        @error('login')
-            <p class="{{ $muted }} mb-4 text-sm">Need help signing in? Please contact barangay staff.</p>
-        @enderror
+        {{-- Errors (the wrapper lets the script hide them for a different account) --}}
+        <div data-lockout-error>
+            <x-feedbacks.form-errors />
+        </div>
 
         {{-- Login form (data-validate = check fields after the user stops typing) --}}
         <form action="{{ route('login.store') }}" method="POST" class="space-y-4" data-validate data-login-form>
@@ -91,53 +90,75 @@
 
     </div>
 
-    {{-- Lockout countdown: disables the login button for 5 minutes after 3 wrong attempts --}}
+    {{-- Lockout countdown: only for the email, ID or phone that was locked --}}
     <script>
-        (function() {
+        document.addEventListener('DOMContentLoaded', () => {
             const form = document.querySelector('[data-login-form]');
             const btn = form?.querySelector('button[type="submit"]');
             if (!btn) return;
 
-            const KEY = 'login_lockout_until';
+            const KEY = 'login_locks';
             const original = btn.innerHTML;
+            const errorBox = document.querySelector('[data-lockout-error]');
+            let showingLock = false;
 
-            @if (session('lockout_seconds'))
-                try {
-                    localStorage.setItem(KEY, Date.now() + {{ (int) session('lockout_seconds') }} * 1000);
-                } catch (e) {}
-            @endif
+            // Phones: compare the last 10 digits (0917..., +63917..., 917... are the same)
+            const keyFor = (value) => {
+                value = (value || '').trim().toLowerCase();
+                return /^\+?[\d\s()-]+$/.test(value) ? value.replace(/\D/g, '').slice(-10) : value;
+            };
 
-            let until = 0;
+            // Read whichever field is visible (Email/ID tab or Phone tab)
+            const currentValue = () => {
+                const input = [...form.querySelectorAll('[name="identifier"], [name="phone"]')]
+                    .find((el) => !el.disabled && el.getClientRects().length > 0);
+                return keyFor(input?.value);
+            };
+
+            let locks = {};
             try {
-                until = parseInt(localStorage.getItem(KEY) || '0', 10);
+                locks = JSON.parse(sessionStorage.getItem(KEY)) || {};
             } catch (e) {}
-            if (until <= Date.now()) return;
 
-            btn.disabled = true;
-            btn.classList.add('opacity-60', 'cursor-not-allowed');
+            const lockedId = keyFor({{ \Illuminate\Support\Js::from(session('lockout_identifier', '')) }});
+            const lockedSeconds = {{ (int) session('lockout_seconds', 0) }};
+
+            if (lockedId && lockedSeconds > 0) {
+                locks[lockedId] = Date.now() + lockedSeconds * 1000;
+                try {
+                    sessionStorage.setItem(KEY, JSON.stringify(locks));
+                } catch (e) {}
+            }
 
             const tick = () => {
-                const left = Math.ceil((until - Date.now()) / 1000);
+                const value = currentValue();
+                const left = Math.ceil(((locks[value] || 0) - Date.now()) / 1000);
 
-                if (left <= 0) {
-                    clearInterval(timer);
-                    try {
-                        localStorage.removeItem(KEY);
-                    } catch (e) {}
+                // Hide the "too many attempts" error when a different account is typed
+                if (errorBox && lockedId) {
+                    errorBox.hidden = value !== '' && value !== lockedId;
+                }
+
+                if (left > 0) {
+                    showingLock = true;
+                    btn.disabled = true;
+                    btn.classList.add('opacity-60', 'cursor-not-allowed');
+                    const m = String(Math.floor(left / 60)).padStart(2, '0');
+                    const s = String(left % 60).padStart(2, '0');
+                    btn.textContent = `Try again in ${m}:${s}`;
+                } else if (showingLock) {
+                    showingLock = false;
                     btn.disabled = false;
                     btn.classList.remove('opacity-60', 'cursor-not-allowed');
                     btn.innerHTML = original;
-                    return;
                 }
-
-                const m = String(Math.floor(left / 60)).padStart(2, '0');
-                const s = String(left % 60).padStart(2, '0');
-                btn.textContent = `Try again in ${m}:${s}`;
             };
 
+            form.addEventListener('input', tick);
+            document.addEventListener('click', () => setTimeout(tick, 0)); // tab switching
+            setInterval(tick, 500);
             tick();
-            const timer = setInterval(tick, 1000);
-        })();
+        });
     </script>
 @endsection
 

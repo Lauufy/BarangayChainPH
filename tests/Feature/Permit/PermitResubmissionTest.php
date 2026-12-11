@@ -77,6 +77,32 @@ class PermitResubmissionTest extends TestCase
         $this->assertSame(ServiceRequest::RESUBMISSION_REQUIRED, $application->fresh()->status);
     }
 
+    public function test_cedula_income_corrections_keep_the_exact_amount(): void
+    {
+        Notification::fake();
+        $application = ServiceRequest::factory()->create([
+            'service_type' => ServiceRequest::COMMUNITY_TAX_CERTIFICATE,
+            'status' => ServiceRequest::PROCESSING,
+            'details' => ['annual_income' => '7850.25'],
+        ]);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin)->post(route('admin.permits.resubmission', $application), [
+            'flags' => ['annual_income'],
+            'notes' => ['annual_income' => 'Correct the annual amount.'],
+        ])->assertSessionHasNoErrors();
+
+        $revision = $application->revisions()->sole();
+        $this->actingAs($application->user)
+            ->get(route('citizen.resubmissions.edit', [$application, 'revision' => $revision->id]))
+            ->assertOk()->assertSee('type="number" value="7850.25"', false);
+        $this->post(route('citizen.resubmissions.submit', $application), [
+            'revision' => $revision->id,
+            'corrections' => ['annual_income' => '8750.50'],
+        ])->assertSessionHasNoErrors()->assertRedirect(route('citizen.applications.show', $application));
+
+        $this->assertSame('8750.50', $application->fresh()->details['annual_income']);
+    }
+
     public function test_correction_mail_is_queued_and_queue_failure_preserves_the_decision(): void
     {
         Queue::fake();

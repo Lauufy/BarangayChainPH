@@ -4,10 +4,12 @@ namespace Tests\Feature;
 
 use App\Models\CitizenProfile;
 use App\Models\IdentityVerification;
+use App\Models\ServiceRequest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class ServiceSubmissionRateLimitTest extends TestCase
@@ -117,7 +119,8 @@ class ServiceSubmissionRateLimitTest extends TestCase
         $url = route('citizen.cedula.store');
         $fields = [
             'occupation' => 'Teacher',
-            'annual_income' => '350000.50',
+            'annual_income' => 'Others',
+            'annual_income_other' => '350000.50',
             'agree_truth' => '1',
             'requirements' => ['valid_id' => UploadedFile::fake()->create('id.pdf', 10, 'application/pdf')],
         ];
@@ -125,7 +128,12 @@ class ServiceSubmissionRateLimitTest extends TestCase
         $this->post($url, $fields + ['contact_number' => 'invalid'])
             ->assertSessionHasErrors('contact_number');
 
-        $this->get(route('citizen.cedula'))->assertOk()->assertSee('autocomplete="tel-national"', false);
+        $this->get(route('citizen.cedula'))->assertOk()
+            ->assertSee('autocomplete="tel-national"', false)
+            ->assertSee('name="annual_income"', false)
+            ->assertSeeInOrder(['₱10,000', '₱20,000', '₱30,000', '₱40,000', '₱50,000', 'Others'])
+            ->assertSee('value="Others" selected', false)
+            ->assertSee('value="350000.50"', false);
 
         $this->post($url, $fields + ['contact_number' => '9171234567'])
             ->assertRedirect(route('citizen.applications'))
@@ -135,6 +143,48 @@ class ServiceSubmissionRateLimitTest extends TestCase
             'purpose' => 'Community tax certificate for Teacher',
             'contact_number' => '+639171234567',
         ]);
+        $this->assertSame('350000.50', ServiceRequest::sole()->details['annual_income']);
+    }
+
+    #[DataProvider('validCedulaIncomeSelections')]
+    public function test_cedula_accepts_a_preset_or_blank_income(?string $income): void
+    {
+        Storage::fake('supabase');
+        $this->actingAs($this->verifiedCitizen('cedula-income'))
+            ->post(route('citizen.cedula.store'), [
+                'occupation' => 'Teacher',
+                'contact_number' => '9171234567',
+                'annual_income' => $income,
+                'agree_truth' => '1',
+                'requirements' => ['valid_id' => UploadedFile::fake()->create('id.pdf', 10, 'application/pdf')],
+            ])->assertSessionHasNoErrors()->assertRedirect(route('citizen.applications'));
+
+        $this->assertSame($income, ServiceRequest::sole()->details['annual_income']);
+    }
+
+    public static function validCedulaIncomeSelections(): array
+    {
+        return ['preset' => ['50000'], 'blank' => [null]];
+    }
+
+    public function test_cedula_validates_the_income_selection_and_custom_amount(): void
+    {
+        $this->actingAs($this->verifiedCitizen('cedula-income-validation'));
+        $url = route('citizen.cedula.store');
+        $fields = [
+            'occupation' => 'Teacher',
+            'contact_number' => '9171234567',
+            'agree_truth' => '1',
+            'requirements' => ['valid_id' => UploadedFile::fake()->create('id.pdf', 10, 'application/pdf')],
+        ];
+
+        $this->post($url, $fields + ['annual_income' => '75000'])->assertSessionHasErrors('annual_income');
+        foreach ([null, '50000', '60000.001', 'unknown'] as $other) {
+            $this->post($url, $fields + ['annual_income' => 'Others', 'annual_income_other' => $other])
+                ->assertSessionHasErrors(['annual_income_other' => 'Enter an amount over ₱50,000 with up to two decimal places.']);
+        }
+
+        $this->assertDatabaseCount('service_requests', 0);
     }
 
     private function verifiedCitizen(string $suffix): User

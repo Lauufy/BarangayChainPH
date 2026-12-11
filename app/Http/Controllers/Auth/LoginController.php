@@ -26,7 +26,7 @@ use Throwable;
 
 class LoginController extends Controller
 {
-    private const MAX_ATTEMPTS = 3;          // wrong attempts before a lock starts (per account + IP)
+    private const MAX_ATTEMPTS = 3;          // wrong attempts (any mistake) before a lock starts, per account + IP
 
     private const MAX_IP_ATTEMPTS = 20;      // wrong attempts per IP, any account
 
@@ -75,7 +75,26 @@ class LoginController extends Controller
         $ip = $request->ip();
         $normalized = Str::lower(trim($data[$field]));
         $byResidentId = ! $byPhone && ! str_contains($normalized, '@') && Str::startsWith($normalized, ['ctz-', 'res-']);
-        $hash = sha1($normalized).'|'.$ip;
+
+        if ($byPhone) {
+            $user = User::where('phone', $data['phone'])->first();
+        } else {
+            $identifier = strtoupper(trim($data['identifier']));
+            $user = EmployeeProfile::with('user')->where('employee_id', $identifier)->first()?->user;
+
+            if ($byResidentId && ! $user) {
+                $resident = CitizenProfile::query()->activeInRegistry()->with('user')
+                    ->where('resident_number', $identifier)->first();
+                $user = $resident?->user?->hasBarangayCredentials() ? $resident->user : null;
+            } else {
+                $byResidentId = false;
+                $user ??= User::whereRaw('LOWER(email) = ?', [$normalized])->first();
+            }
+        }
+
+        // One counter per account: its email, phone and IDs all share the same 3 attempts.
+        // An unknown value gets its own counter.
+        $hash = sha1($user ? 'user:'.$user->id : $normalized).'|'.$ip;
 
         $attemptKey = 'login|'.$hash;          // counts wrong attempts
         $lockKey = 'login-lock|'.$hash;        // holds the lock end time
@@ -93,24 +112,7 @@ class LoginController extends Controller
 
         if ($locked = $this->lockedFor($lockKey, $ipKey)) {
             $this->audit('login.lockout', null, $idLog + ['seconds' => $locked]);
-            $this->lockout($locked);
-        }
-
-        if ($byPhone) {
-            $user = User::where('phone', $data['phone'])->first();
-        } else {
-            $identifier = strtoupper(trim($data['identifier']));
-            $user = EmployeeProfile::with('user')->where('employee_id', $identifier)->first()?->user;
-
-            if ($byResidentId && ! $user) {
-                $resident = CitizenProfile::query()->activeInRegistry()->with('user')
-                    ->where('resident_number', $identifier)->first();
-                $user = $resident?->user?->hasBarangayCredentials() ? $resident->user : null;
-            } else {
-                $byResidentId = false;
-                $idLog['identifier_type'] = 'email_or_employee_id';
-                $user ??= User::whereRaw('LOWER(email) = ?', [$normalized])->first();
-            }
+            $this->lockout($locked, $normalized);
         }
 
         if ($user && filled($user->password)) {
@@ -132,7 +134,7 @@ class LoginController extends Controller
 
             if ($locked = $this->lockedFor($lockKey, $ipKey)) {
                 $this->audit('login.lockout', $user, $idLog + ['seconds' => $locked]);
-                $this->lockout($locked);
+                $this->lockout($locked, $normalized);
             }
 
             $left = max(0, self::MAX_ATTEMPTS - RateLimiter::attempts($attemptKey));
@@ -451,10 +453,11 @@ class LoginController extends Controller
         RateLimiter::clear($attemptKey); // next round starts with 3 fresh attempts
     }
 
-    private function lockout(int $seconds): never
+    private function lockout(int $seconds, string $identifier): never
     {
-        // The login page reads this to disable the button and show the countdown.
+        // The login page uses these to show the countdown for this account only.
         session()->flash('lockout_seconds', $seconds);
+        session()->flash('lockout_identifier', $identifier);
 
         $minutes = (int) ceil($seconds / 60);
 
