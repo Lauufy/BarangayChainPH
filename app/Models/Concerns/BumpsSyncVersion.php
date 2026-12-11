@@ -13,18 +13,28 @@ trait BumpsSyncVersion
 {
     protected static function bootBumpsSyncVersion(): void
     {
-        $bump = function ($model) {
-            SyncVersion::bumpAdmin();
-
-            // Change "user_id" if your citizen-owned tables use another column
+        $bump = function (Model $model): void {
             $owner = $model instanceof User ? $model->getKey() : ($model->user_id ?? null);
+            $previousOwner = $model->getRawOriginal('user_id');
 
-            if ($owner) {
-                SyncVersion::bumpUser($owner);
-            }
+            $model->getConnection()->afterCommit(function () use ($owner, $previousOwner): void {
+                SyncVersion::bumpAdmin();
+
+                if ($owner !== null) {
+                    SyncVersion::bumpUser($owner);
+                }
+                if ($previousOwner !== null && (string) $previousOwner !== (string) $owner) {
+                    SyncVersion::bumpUser($previousOwner);
+                }
+            });
         };
 
-        static::saved($bump);
+        static::created($bump);
+        static::updated(function (Model $model) use ($bump): void {
+            if (array_diff_key($model->getChanges(), [$model->getUpdatedAtColumn() => true]) !== []) {
+                $bump($model);
+            }
+        });
         static::deleted($bump);
     }
 }

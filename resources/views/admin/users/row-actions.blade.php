@@ -1,5 +1,5 @@
 {{-- Edit / Status buttons for one account row; the shared directory adds the View action. --}}
-<div class="flex justify-center gap-1">
+<div class="flex justify-center gap-1" @if ($account->isCitizen()) data-citizen-actions @endif>
     @if (auth()->user()->hasPermission('users.update') && (auth()->user()->isAdmin() || !$account->isAdmin()))
     <x-tables.action label="Edit" icon="pencil" onclick="openEditUserModal({{ $account->id }})" />
 

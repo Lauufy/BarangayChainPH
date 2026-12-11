@@ -349,15 +349,6 @@
         @include('components.partials.section-footer')
     @endif
 
-    {{-- Reload when the browser restores this page from the back/forward cache --}}
-    <script>
-        window.addEventListener('pageshow', function(event) {
-            if (event.persisted) {
-                window.location.reload();
-            }
-        });
-    </script>
-
     {{-- Shared live-sync poller --}}
     @include('components.partials.live-sync')
 
@@ -412,63 +403,22 @@
             if (tab) applyNotifTab(tab.dataset.notifTab);
         });
 
-        // ---------- Live refresh: only when the server reports a change ----------
-        function swap(fresh, current) {
-            if (!fresh || !current) return;
-            // Do not replace the bell panel while the user is reading it
-            if (current.tagName === 'DETAILS' && current.open) return;
-            if (current.id === 'citizen-page-content' &&
-                current.querySelector('dialog[open], [role="dialog"]:not(.hidden), [data-modal]:not(.hidden)')) return;
-
-            if (fresh.innerHTML !== current.innerHTML) {
-                current.innerHTML = fresh.innerHTML;
-
-                if (current.id === 'citizen-page-content') {
-                    document.dispatchEvent(new CustomEvent('citizen:content-swapped'));
-                }
-            }
-        }
-
-        function hasUnsavedInput() {
-            return [...document.querySelectorAll('form input, form textarea, form select')]
-                .some((f) => f.type === 'file' ? f.files.length : f.value !== f.defaultValue);
-        }
-
         @auth
-        async function refreshContent() {
-            const res = await fetch(location.href, {
-                cache: 'no-store',
-                headers: {
-                    Accept: 'text/html'
-                },
-                credentials: 'same-origin'
-            });
-
-            // Session ended (e.g. signed out in another tab): go to the login page
-            if (res.redirected) {
-                location.reload();
-                return;
-            }
-            if (!res.ok) throw new Error('Unable to synchronize the citizen page.');
-
-            const fresh = new DOMParser().parseFromString(await res.text(), 'text/html');
-
-            ['citizen-page-content', 'notification-menu'].forEach((id) => swap(fresh.getElementById(id), $(id)));
-
-            const next = fresh.getElementById('identity-status-badge'),
-                badge = $('identity-status-badge');
-            if (next && badge) {
-                badge.className = next.className;
-                badge.dataset.identityStatus = next.dataset.identityStatus;
-                badge.textContent = next.textContent;
-            }
-        }
-
         startLiveSync({
-            url: "{{ route('sync.version', ['scope' => 'citizen']) }}",
-            version: @json(\App\Support\SyncVersion::current(auth()->id(), 'citizen')),
-            refresh: refreshContent,
-            hasUnsavedInput,
+            url: @js(route('sync.version', ['scope' => 'citizen'])),
+            version: @js(\App\Support\SyncVersion::current(auth()->id(), 'citizen')),
+            contentId: 'citizen-page-content',
+            contentSwappedEvent: 'citizen:content-swapped',
+            menuIds: ['notification-menu'],
+            updateBadge(fresh) {
+                const next = fresh.getElementById('identity-status-badge');
+                const badge = $('identity-status-badge');
+                if (next && badge && next.dataset.identityStatus !== badge.dataset.identityStatus) {
+                    badge.className = next.className;
+                    badge.dataset.identityStatus = next.dataset.identityStatus;
+                    badge.textContent = next.textContent;
+                }
+            },
         });
         @endauth
 

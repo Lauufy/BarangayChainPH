@@ -633,15 +633,6 @@
 
         <x-feedbacks.toast />
 
-        {{-- Reload when the browser restores this page from the back/forward cache --}}
-        <script>
-            window.addEventListener('pageshow', function(event) {
-                if (event.persisted) {
-                    window.location.reload();
-                }
-            });
-        </script>
-
         {{-- Shared live-sync poller --}}
         @include('components.partials.live-sync')
 
@@ -716,81 +707,12 @@
                 } catch (e) {}
             });
 
-            // ---------- Live refresh: only when the server reports a change ----------
-            // Comparable HTML of an element (chart canvases ignore their runtime size attributes)
-            function signature(element) {
-                const clone = element.cloneNode(true);
-                clone.querySelectorAll('canvas').forEach((canvas) => {
-                    canvas.removeAttribute('style');
-                    canvas.removeAttribute('width');
-                    canvas.removeAttribute('height');
-                });
-                return clone.innerHTML;
-            }
-
-            // Replace the current element's content when the fresh copy differs
-            function swap(fresh, current) {
-                if (!fresh || !current || current.open) return;
-                if (current.id === 'admin-page-content' &&
-                    current.querySelector('dialog[open], [role="dialog"]:not(.hidden), [data-modal]:not(.hidden)')) return;
-                if (signature(fresh) !== signature(current)) {
-                    current.innerHTML = fresh.innerHTML;
-
-                    if (current.id === 'admin-page-content') {
-                        document.dispatchEvent(new CustomEvent('admin:content-swapped'));
-                    }
-                }
-            }
-
-            // True if any visible or editable field differs from what the server sent
-            function hasUnsavedInput() {
-                const fields = document.querySelectorAll(
-                    '#admin-page-content :is(input:not([type=hidden]), textarea, select)');
-
-                return [...fields].some((field) => {
-                    if (field.type === 'checkbox' || field.type === 'radio') {
-                        return field.checked !== field.defaultChecked;
-                    }
-                    if (field.type === 'file') return field.files.length > 0;
-                    if (!field.matches('select')) return field.value !== field.defaultValue;
-
-                    const isAddress = field.matches('[data-address]');
-                    if (isAddress && !field.getClientRects().length) return false;
-
-                    const options = [...field.options];
-                    if (field.multiple) return options.some((o) => o.selected !== o.defaultSelected);
-
-                    const initial = options.find((o) => o.defaultSelected) ?? (isAddress ? null : options[0]);
-                    return field.value !== (initial?.value ?? '');
-                });
-            }
-
-            async function refreshContent() {
-                const response = await fetch(location.href, {
-                    cache: 'no-store',
-                    headers: {
-                        'Accept': 'text/html'
-                    },
-                    credentials: 'same-origin',
-                });
-
-                // Session ended (e.g. signed out in another tab): go to the login page
-                if (response.redirected) {
-                    location.reload();
-                    return;
-                }
-                if (!response.ok) throw new Error('Could not refresh the page.');
-
-                const fresh = new DOMParser().parseFromString(await response.text(), 'text/html');
-                ['admin-page-content', 'admin-notification-menu', 'admin-user-menu']
-                .forEach((id) => swap(fresh.getElementById(id), $(id)));
-            }
-
             startLiveSync({
-                url: "{{ route('sync.version', ['scope' => 'admin']) }}",
-                version: {{ \Illuminate\Support\Js::from(\App\Support\SyncVersion::current(auth()->id(), 'admin')) }},
-                refresh: refreshContent,
-                hasUnsavedInput,
+                url: @js(route('sync.version', ['scope' => 'admin'])),
+                version: @js(\App\Support\SyncVersion::current(auth()->id(), 'admin')),
+                contentId: 'admin-page-content',
+                contentSwappedEvent: 'admin:content-swapped',
+                menuIds: ['admin-notification-menu', 'admin-user-menu'],
             });
 
             // ---------- Notification tabs (delegated, so it survives live-refresh swaps) ----------

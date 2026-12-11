@@ -84,11 +84,19 @@ class AppServiceProvider extends ServiceProvider
         // Live page refresh: a new, read, or deleted notification changes the version
         // so the admin and citizen layouts pick it up on their next poll.
         $bumpSync = function (DatabaseNotification $notification): void {
-            SyncVersion::bumpUser($notification->notifiable_id);
-            SyncVersion::bumpAdmin();
+            $owner = $notification->notifiable_id;
+            $notification->getConnection()->afterCommit(function () use ($owner): void {
+                SyncVersion::bumpUser($owner);
+                SyncVersion::bumpAdmin();
+            });
         };
 
-        DatabaseNotification::saved($bumpSync);
+        DatabaseNotification::created($bumpSync);
+        DatabaseNotification::updated(function (DatabaseNotification $notification) use ($bumpSync): void {
+            if (array_diff_key($notification->getChanges(), [$notification->getUpdatedAtColumn() => true]) !== []) {
+                $bumpSync($notification);
+            }
+        });
         DatabaseNotification::deleted($bumpSync);
 
         $bumpDashboard = function (): void {

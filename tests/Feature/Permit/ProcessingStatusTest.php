@@ -6,10 +6,12 @@ use App\Models\AuditLog;
 use App\Models\ServiceRequest;
 use App\Models\User;
 use App\Services\DocumentIssuer;
+use App\Support\SyncVersion;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /** Action-capable reviewers can process pending requests, while view-only reviewers remain read-only. */
@@ -36,6 +38,58 @@ class ProcessingStatusTest extends TestCase
     private function admin(): User
     {
         return User::factory()->create(['role' => 'admin']);
+    }
+
+    public function test_live_sync_versions_track_committed_writes_and_ignore_unchanged_saves(): void
+    {
+        $application = $this->makeRequest();
+        $citizen = User::findOrFail($application->user_id);
+        $otherCitizen = User::factory()->create(['role' => 'citizen']);
+        $admin = $this->admin();
+        $versions = fn () => [
+            SyncVersion::current($admin->id, 'admin'),
+            SyncVersion::current($citizen->id, 'citizen'),
+            SyncVersion::current($otherCitizen->id, 'citizen'),
+        ];
+        $before = $versions();
+
+        $application->save();
+        $this->travel(1)->seconds();
+        $application->touch();
+        $this->travelBack();
+        $this->assertSame($before, $versions());
+
+        $connection = $application->getConnection();
+        $connection->beginTransaction();
+        try {
+            $application->update(['purpose' => 'Rolled-back purpose']);
+            $this->assertSame($before, $versions());
+        } finally {
+            $connection->rollBack();
+        }
+        $this->assertSame($before, $versions());
+
+        $connection->transaction(function () use ($application, $before, $versions): void {
+            $application->update(['purpose' => 'Committed purpose']);
+            $this->assertSame($before, $versions());
+        });
+        $afterApplication = $versions();
+        $this->assertNotSame($before[0], $afterApplication[0]);
+        $this->assertNotSame($before[1], $afterApplication[1]);
+        $this->assertSame($before[2], $afterApplication[2]);
+
+        $connection->transaction(function () use ($citizen, $afterApplication, $versions): void {
+            $citizen->notifications()->create([
+                'id' => (string) Str::uuid(),
+                'type' => 'sync-test',
+                'data' => ['message' => 'New notification'],
+            ]);
+            $this->assertSame($afterApplication, $versions());
+        });
+        $afterNotification = $versions();
+        $this->assertNotSame($afterApplication[0], $afterNotification[0]);
+        $this->assertNotSame($afterApplication[1], $afterNotification[1]);
+        $this->assertSame($afterApplication[2], $afterNotification[2]);
     }
 
     /** Opens the review page as an admin. */

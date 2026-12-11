@@ -25,13 +25,16 @@ class HelpTicketTest extends TestCase
         $this->get(route('citizen.help.index'))->assertOk()
             ->assertSee('Need more help?')
             ->assertSee('How to track your permit request')
+            ->assertSee('How to request a Cedula or Community Tax Certificate')
+            ->assertSee('href="/citizen/cedula"', false)
+            ->assertSee('href="/citizen/identity-verification"', false)
             ->assertSee('data-category="Certificates"', false)
             ->assertSee('data-category="Verification &amp; QR"', false)
             ->assertSee('data-category="Account &amp; Identity"', false)
             ->assertDontSee($article);
 
         // Category pages
-        foreach (['permits-clearances' => 12, 'certificates' => 8, 'verification-qr' => 6, 'account-identity' => 9] as $slug => $count) {
+        foreach (['permits-clearances' => 13, 'certificates' => 9, 'verification-qr' => 6, 'account-identity' => 10] as $slug => $count) {
             $this->get(route('citizen.help.category', $slug))->assertOk()
                 ->assertViewIs('citizen.help.category')
                 ->assertViewHas('articles', fn ($articles) => $articles->count() === $count

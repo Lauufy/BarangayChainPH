@@ -1,53 +1,86 @@
 <script>
-    /**
-     * Polls a small version endpoint and calls refresh() only when the version changed.
-     *
-     * url               version endpoint (already scoped to admin or citizen)
-     * version           version the server rendered this page with
-     * refresh           async function that fetches and swaps the page content
-     * hasUnsavedInput   function returning true while the user has unsent input
-     */
-    function startLiveSync({
-        url,
-        version,
-        refresh,
-        hasUnsavedInput,
-        interval = 5000
-    }) {
+    function startLiveSync({ url, version, contentId, contentSwappedEvent, menuIds, updateBadge, interval = 5000 }) {
+        const content = document.getElementById(contentId);
+        if (!content) return;
+
+        // Compare with the last server markup so browser-side changes don't trigger a swap.
+        const sections = [content, ...menuIds.map((id) => document.getElementById(id)).filter(Boolean)]
+            .map((element) => ({ element, markup: element.innerHTML }));
+        const editable = 'input:not([type="hidden"]), textarea, select, [contenteditable="true"]';
+        const requestOptions = { cache: 'no-store', credentials: 'same-origin' };
         let lastVersion = version;
         let running = false;
 
-        const isEditing = () =>
-            document.activeElement?.matches('input, textarea, select, [contenteditable="true"]');
+        function hasUnsavedInput() {
+            return [...content.querySelectorAll('input:not([type="hidden"]), textarea, select')].some((field) => {
+                if (field.type === 'checkbox' || field.type === 'radio') {
+                    return field.checked !== field.defaultChecked;
+                }
+                if (field.type === 'file') return field.files.length > 0;
+                if (!field.matches('select')) return field.value !== field.defaultValue;
+
+                const options = [...field.options];
+                const isAddress = field.matches('[data-address]');
+                if (isAddress && !field.getClientRects().length) return false;
+                if (field.multiple) return options.some((option) => option.selected !== option.defaultSelected);
+
+                const initial = options.findLast((option) => option.defaultSelected) ??
+                    (isAddress || field.size > 1 ? null : options.find((option) => !option.matches(':disabled')));
+                return field.value !== (initial?.value ?? '');
+            });
+        }
+
+        function canRefresh() {
+            return !document.hidden && !document.activeElement?.matches(editable) &&
+                !sections.some(({ element }) => element.open) &&
+                !content.querySelector('dialog[open], [role="dialog"]:not(.hidden), [data-modal]:not(.hidden)') &&
+                !hasUnsavedInput();
+        }
+
+        async function refresh() {
+            const response = await fetch(location.href, {
+                ...requestOptions,
+                headers: { Accept: 'text/html' },
+            });
+            if (!response.ok || response.redirected || !canRefresh()) return false;
+
+            const fresh = new DOMParser().parseFromString(await response.text(), 'text/html');
+            // The user may have started editing while the response body was loading.
+            if (!fresh.getElementById(contentId) || !canRefresh()) return false;
+
+            for (const section of sections) {
+                const next = fresh.getElementById(section.element.id);
+                if (!next || next.innerHTML === section.markup) continue;
+
+                section.markup = next.innerHTML;
+                section.element.innerHTML = section.markup;
+                if (section.element === content) {
+                    document.dispatchEvent(new CustomEvent(contentSwappedEvent));
+                }
+            }
+            updateBadge?.(fresh);
+            return true;
+        }
 
         async function check() {
             if (document.hidden || running) return;
             running = true;
 
             try {
-                const res = await fetch(url, {
-                    cache: 'no-store',
-                    headers: {
-                        'Accept': 'application/json'
-                    },
-                    credentials: 'same-origin',
+                const response = await fetch(url, {
+                    ...requestOptions,
+                    headers: { Accept: 'application/json' },
                 });
-
-                // Session ended (e.g. signed out in another tab): go to the login page
-                if (res.status === 401 || res.redirected) {
-                    location.reload();
+                if (response.status === 401) {
+                    location.assign(@js(route('login')));
                     return;
                 }
-                if (!res.ok) return;
+                if (!response.ok || response.redirected) return;
 
-                const {
-                    version: currentVersion
-                } = await res.json();
-                if (currentVersion === lastVersion) return; // nothing changed, skip the page fetch
-                if (isEditing() || hasUnsavedInput()) return; // retry on the next tick
+                const { version: currentVersion } = await response.json();
+                if (typeof currentVersion !== 'string' || currentVersion === lastVersion || !canRefresh()) return;
 
-                await refresh();
-                lastVersion = currentVersion;
+                if (await refresh()) lastVersion = currentVersion;
             } catch (error) {
                 console.error(error);
             } finally {
@@ -56,8 +89,9 @@
         }
 
         setInterval(check, interval);
-
-        // Catch up right away when the user returns to the tab
+        window.addEventListener('pageshow', (event) => {
+            if (event.persisted) check();
+        });
         document.addEventListener('visibilitychange', () => {
             if (!document.hidden) check();
         });

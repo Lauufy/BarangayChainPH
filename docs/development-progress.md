@@ -489,3 +489,20 @@ The migration files show that the catch-all RLS migration only covers tables pre
 - The shared San Luis template now renders Certificate of Residency and Community Tax Certificate previews and newly issued PDFs. `DocumentIssuer::usesSanLuisTemplate()` selects the same layout for both paths. The new certificate bodies reuse the Barangay Clearance header, watermark, signature areas, and verification QR. Residency displays the declared purpose, and Cedula displays the declared occupation when available.
 - The Cedula service configuration requires Gross annual income on citizen and walk-in submissions. The existing presets, custom amount validation, and `annual_income` detail field are reused. No migration, hosted data change, or regeneration of issued documents was required.
 - The service submission, permit workflow, walk-in, and permit resubmission suites passed 36 tests with 424 assertions on in-memory SQLite. Both new PDF outputs were rendered with Poppler and visually checked against Barangay Clearance. Pint and `git diff --check` passed.
+
+## Citizen Help Center guides
+
+- Updated `resources/help.php` with 38 guides across the existing four categories. The guides cover all five online services, identity verification, application status and resubmission, cancellation, document downloads, public verification, and support tickets. Added direct links to the existing forms and pages. Staff confirm fees, processing estimates, and services outside the online catalog.
+- Updated `resources/js/help-search.js` so the existing search can match full questions, ignore punctuation and common question words, and treat apply and request as related terms. Reused the article controller, Markdown renderer, category cards, and ticket flows. No database changes were needed.
+- Updated the existing `HelpTicketTest`. The suite passed 8 tests with 133 assertions on in-memory SQLite. All 17 distinct article links matched Laravel GET routes. Search interaction checks, PHP and JavaScript syntax checks, Pint, the Vite production build, and `git diff --check` passed.
+
+## Change-only live sync
+
+- The admin and citizen layouts reuse the authenticated sync version endpoint. The shared `live-sync.blade.php` poller checks every five seconds in a visible tab and updates only sections with changed server markup. Back and Forward cache restores trigger a version check. Updates wait for an open dialog or tracked menu to close and for form edits to be resolved.
+- Updated `BumpsSyncVersion::bootBumpsSyncVersion()` and the notification listeners in `AppServiceProvider::boot()` to publish versions after commit. Unchanged saves and rolled-back writes leave the version alone. Direct Supabase writes bypass these listeners. No migration, dependency, or hosted data change was needed.
+- `ProcessingStatusTest` verifies commit timing, rollback behavior, unchanged saves, and per-citizen scoping. The focused suites passed 33 tests with 372 assertions on in-memory SQLite. JavaScript behavior checks, the Vite production build, Pint, and `git diff --check` passed.
+
+## Citizen account actions on phones
+
+- The Citizen & Roles details sheet shows View, Edit, and Change Status as full-width rows below 640 px. `admin/users/row-actions.blade.php` identifies citizen account actions, and `mobile-tables.css` stacks them using the existing buttons and details sheet. Desktop actions retain their inline layout. No database changes were needed.
+- Chrome verified the button order and widths at 320 and 390 px and the horizontal desktop layout at 780 px using a synthetic citizen rendered by Laravel. The account actions and resident feature suites passed 18 tests with 260 assertions. The Vite build and `git diff --check` passed.

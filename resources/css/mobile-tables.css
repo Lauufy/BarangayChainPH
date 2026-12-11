@@ -124,3 +124,13 @@
 [data-sheet-actions] .tbl-row-action { display: block; }
 [data-sheet-actions] .tbl-action-label { display: inline; }
 [data-sheet-actions] .tbl-row-action :is(svg, [aria-hidden="true"]) { display: none; }
+
+@media (width < 40rem) {
+    [data-sheet-actions] [data-citizen-actions] {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: .5rem;
+    }
+
+    [data-sheet-actions] [data-citizen-actions]:not(:has(> *)) { display: none; }
+}
