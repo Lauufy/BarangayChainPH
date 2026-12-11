@@ -114,14 +114,15 @@ class PermitController extends Controller
     {
         $application = $serviceRequest->load([
             'user', 'citizenProfile', 'processor', 'submitter', 'identityChecker',
-            'issuedDocuments.blockchainRecord', 'issuedDocuments.releaser', 'documents',
+            'issuedDocuments.blockchainRecord', 'documents',
             'revisions' => fn ($query) => $query->latest('id'),
         ]);
         $status = $application->status;
         $isApproved = $status === ServiceRequest::APPROVED;
         $isOpen = in_array($status, [ServiceRequest::PENDING, ServiceRequest::PROCESSING], true);
         $activeDocuments = $application->issuedDocuments->whereNull('revoked_at');
-        $currentRecord = $activeDocuments->sortByDesc('version')->first()?->blockchainRecord;
+        $activeDocument = $activeDocuments->sortByDesc('version')->first();
+        $currentRecord = $activeDocument?->blockchainRecord;
         [$statusLabel, $statusVariant] = [
             'pending' => ['Pending review', 'warning'],
             ServiceRequest::RESUBMISSION_REQUIRED => ['Resubmission Required', 'warning'],
@@ -162,6 +163,7 @@ class PermitController extends Controller
             'isApproved' => $isApproved,
             'isOpen' => $isOpen,
             'activeDocuments' => $activeDocuments,
+            'activeDocument' => $activeDocument,
             'currentRecord' => $currentRecord,
             'correctionFields' => PermitCorrectionFields::for($application),
             'statusLabel' => $statusLabel,
@@ -177,10 +179,12 @@ class PermitController extends Controller
     public function recordRelease(Request $request, ServiceRequest $serviceRequest): RedirectResponse
     {
         $data = $request->validate([
-            'release_method' => ['required', 'string', Rule::in(['resident_pickup', 'authorized_representative'])],
+            'document_id' => ['required', 'integer'],
+            'release_method' => ['required', 'string', Rule::in(array_keys(IssuedDocument::RELEASE_METHODS))],
         ]);
+        $selectedDocument = $serviceRequest->issuedDocuments()->findOrFail($data['document_id']);
 
-        $recorded = DB::transaction(function () use ($request, $serviceRequest, $data): bool {
+        $recorded = DB::transaction(function () use ($request, $serviceRequest, $selectedDocument, $data): bool {
             $application = ServiceRequest::query()->whereKey($serviceRequest->id)->lockForUpdate()->firstOrFail();
             if ($application->status !== ServiceRequest::APPROVED) {
                 return false;
@@ -192,7 +196,8 @@ class PermitController extends Controller
                 ->orderByDesc('version')
                 ->lockForUpdate()
                 ->first();
-            if (! $document || $document->release_method || $document->blockchainRecord?->issuanceState() !== 'confirmed') {
+            if (! $document?->is($selectedDocument) || $document->release_method
+                || $document->blockchainRecord?->issuanceState() !== 'confirmed') {
                 return false;
             }
 
@@ -205,11 +210,12 @@ class PermitController extends Controller
             return true;
         });
 
-        if (! $recorded) {
-            return $this->back($serviceRequest, 'error', 'Release was not recorded. Confirm the permit is approved, its active document is on the blockchain, and it has not already been released.');
-        }
-
-        return $this->back($serviceRequest, 'success', 'Physical document release was recorded.');
+        return redirect()->route('admin.document-authentication.index', ['document' => $selectedDocument->id])->with(
+            $recorded ? 'success' : 'error',
+            $recorded
+                ? 'Physical document release was recorded.'
+                : 'Release could not be recorded. Open the active, blockchain-confirmed permit version and check its release record.'
+        );
     }
 
     /** Explicit Pending -> Processing transition; opening the detail page stays read-only. */

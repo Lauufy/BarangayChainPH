@@ -161,7 +161,7 @@ class ServiceRequestController extends Controller
     {
         $staffPrint = $request->routeIs('admin.permits.print');
         abort_unless($staffPrint || $request->user(), 403);
-        $documentUuid = $staffPrint ? null : ($request->validate(['document_uuid' => 'nullable|uuid'])['document_uuid'] ?? null);
+        $documentUuid = $request->validate(['document_uuid' => 'nullable|uuid'])['document_uuid'] ?? null;
 
         try {
             $printData = $this->recordPrint($serviceRequest, $staffPrint ? null : $request->user(), $documentUuid);
@@ -284,7 +284,7 @@ class ServiceRequestController extends Controller
             }
 
             abort_if($documentUuid !== null && $printData['document']->document_uuid !== $documentUuid,
-                412, 'This document has changed. Reopen the preview before downloading.');
+                412, 'This document has changed. Reopen the preview and try again.');
 
             if (! $staffPrint) {
                 $locked->increment('print_count');

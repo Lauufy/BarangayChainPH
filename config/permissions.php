@@ -40,7 +40,6 @@ return [
         ],
         'identity.review' => [
             'identity.approve' => 'Approve',
-            'identity.reject' => 'Reject',
             'identity.resubmission' => 'Request resubmission',
         ],
     ],

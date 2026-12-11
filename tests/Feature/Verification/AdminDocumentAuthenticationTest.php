@@ -5,6 +5,7 @@ namespace Tests\Feature\Verification;
 use App\Models\IssuedDocument;
 use App\Models\ServiceRequest;
 use App\Models\User;
+use App\Services\IssuedPdfPreview;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -57,6 +58,7 @@ class AdminDocumentAuthenticationTest extends TestCase
         $this->actingAs($this->staff())
             ->get(route('admin.document-authentication.sections.table'))
             ->assertOk()
+            ->assertSee(route('admin.document-authentication.index', ['document' => $document->id]))
             ->assertSee(route('admin.document-authentication.show', $document))
             ->assertSee('PERMIT-AUTH-1')
             ->assertSee('Maria Santos')
@@ -93,6 +95,129 @@ class AdminDocumentAuthenticationTest extends TestCase
 
         $this->actingAs($staff)->get(route('admin.document-authentication.show', $document))
             ->assertForbidden();
+
+        $this->get(route('admin.document-authentication.record', $document))->assertForbidden();
+        $this->get(route('admin.document-authentication.index', ['document' => $document->id]))->assertForbidden();
+    }
+
+    public function test_permit_shortcut_opens_its_document_record_and_preserves_release_staff_access(): void
+    {
+        $document = $this->issuePermit('PERMIT-AUTH-1', 'Maria Santos');
+        $this->issuePermit('PERMIT-AUTH-2', 'Pedro Reyes');
+        $this->confirmDocument($document, 'a');
+        $permit = $document->serviceRequest;
+        $recordUrl = route('admin.document-authentication.index', ['document' => $document->id]);
+        $releaseUrl = route('admin.permits.release', $permit);
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => ['permits.review', 'permits.release'],
+        ]);
+
+        $this->actingAs($staff)->get(route('admin.permits.show', $permit))
+            ->assertOk()
+            ->assertSeeInOrder(['Certificate', 'Management', $recordUrl, 'Release Document'])
+            ->assertDontSee('Physical document release')
+            ->assertDontSee('action="'.route('admin.permits.print', $permit).'"', false)
+            ->assertDontSee($releaseUrl);
+
+        $this->get(route('admin.document-authentication.index'))->assertForbidden();
+        $this->get(route('admin.document-authentication.show', $document))->assertForbidden();
+        $this->get($recordUrl)
+            ->assertOk()
+            ->assertSeeInOrder(['Submitted By', 'View Document', $permit->reference_number, 'Physical document release', 'Release record'])
+            ->assertSee('name="document_id" value="'.$document->id.'"', false)
+            ->assertSee($releaseUrl)
+            ->assertDontSee('Pedro Reyes')
+            ->assertDontSee('alt="PERMIT-AUTH-1, page', false);
+
+        $this->from($recordUrl)->post($releaseUrl, [
+            'document_id' => $document->id,
+            'release_method' => 'unavailable',
+        ])->assertRedirect($recordUrl)->assertSessionHasErrors('release_method');
+
+        $this->post($releaseUrl, [
+            'document_id' => $document->id,
+            'release_method' => 'authorized_representative',
+        ])->assertRedirect($recordUrl)->assertSessionHas('success');
+
+        $this->get($recordUrl)
+            ->assertOk()
+            ->assertSeeInOrder(['Release record', 'Authorized representative', 'Recorded by', $staff->name, 'Released at (Manila time)'])
+            ->assertDontSee($releaseUrl);
+
+        $reader = $this->staff();
+        $this->actingAs($reader)->get($recordUrl.'&full=1')
+            ->assertOk()
+            ->assertSee('Pedro Reyes')
+            ->assertSeeInOrder(['Pedro Reyes', 'View Document', 'Physical document release', 'Release record'])
+            ->assertDontSee('data-record-print>', false)
+            ->assertDontSee($releaseUrl);
+        $this->get(route('admin.document-authentication.record', $document))->assertRedirect($recordUrl);
+
+        $this->post($releaseUrl, [
+            'document_id' => $document->id,
+            'release_method' => 'resident_pickup',
+        ])->assertForbidden();
+    }
+
+    public function test_a_stale_or_mismatched_document_cannot_release_a_replacement_permit(): void
+    {
+        $document = $this->issuePermit('PERMIT-AUTH-1', 'Maria Santos');
+        $permit = $document->serviceRequest;
+        $recordUrl = route('admin.document-authentication.index', ['document' => $document->id]);
+        $releaseUrl = route('admin.permits.release', $permit);
+        $next = $document->replicate()->fill(['version' => 2, 'document_uuid' => (string) Str::uuid()]);
+        $document->update(['revoked_at' => now()]);
+        $next->save();
+        $this->confirmDocument($next, 'b');
+        $other = $this->issuePermit('PERMIT-AUTH-2', 'Pedro Reyes');
+
+        $this->actingAs(User::factory()->create(['role' => 'admin']))->get($recordUrl)
+            ->assertOk()
+            ->assertSee('No release was recorded for this replaced version.')
+            ->assertDontSee($releaseUrl);
+
+        $this->post($releaseUrl, ['document_id' => $document->id, 'release_method' => 'resident_pickup'])
+            ->assertRedirect($recordUrl)
+            ->assertSessionHas('error');
+        $this->post($releaseUrl, ['document_id' => $other->id, 'release_method' => 'resident_pickup'])
+            ->assertNotFound();
+
+        $this->assertNull($document->fresh()->released_at);
+        $this->assertNull($next->fresh()->released_at);
+        $this->assertNull($other->fresh()->released_at);
+    }
+
+    public function test_selected_record_shows_print_in_its_footer_and_checks_the_previewed_version(): void
+    {
+        $document = $this->issuePermit('PERMIT-AUTH-1', 'Maria Santos');
+        $pdf = '%PDF-1.4 test permit';
+        Storage::fake('local')->put($document->file_path, $pdf);
+        $document->update(['qr_code_generated_at' => now(), 'file_hash' => hash('sha256', $pdf)]);
+        $this->confirmDocument($document, 'a');
+        $this->mock(IssuedPdfPreview::class)->shouldReceive('render')->once()->with($pdf)->andReturn(['aW1hZ2U=']);
+        $permit = $document->serviceRequest;
+        $printUrl = route('admin.permits.print', $permit);
+
+        $this->actingAs(User::factory()->create(['role' => 'admin']))
+            ->get(route('admin.document-authentication.index', ['document' => $document->id, 'full' => 1]))
+            ->assertOk()
+            ->assertSeeInOrder(['Submitted By', 'Request ID', 'data:image/png;base64,aW1hZ2U=', 'Physical document release', 'Release record', 'data-record-print>'], false)
+            ->assertSee('action="'.$printUrl.'"', false);
+
+        $this->post($printUrl, ['document_uuid' => $document->document_uuid])
+            ->assertOk()->assertContent($pdf);
+        $this->post($printUrl, ['document_uuid' => (string) Str::uuid()])->assertStatus(412);
+        $this->assertSame(0, $permit->fresh()->print_count);
+    }
+
+    private function confirmDocument(IssuedDocument $document, string $hashCharacter): void
+    {
+        $document->blockchainRecord()->create([
+            'network' => 'sepolia',
+            'tx_hash' => '0x'.str_repeat($hashCharacter, 64),
+            'recorded_at' => now(),
+        ]);
     }
 
     public function test_search_query_is_ignored_and_client_search_toolbar_is_rendered(): void

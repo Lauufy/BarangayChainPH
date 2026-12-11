@@ -33,6 +33,11 @@ class IssuedDocument extends Model
 {
     use Auditable, HasFactory;
 
+    public const RELEASE_METHODS = [
+        'resident_pickup' => 'Resident pickup',
+        'authorized_representative' => 'Authorized representative',
+    ];
+
     protected function casts(): array
     {
         return [

@@ -57,7 +57,7 @@
 </div>
 
 @once
-    <script>
+    <script nonce="{{ app('csp-nonce') }}">
         (() => {
             const modals = () => [...document.querySelectorAll('[data-modal]')];
             const openModals = () => modals().filter(modal => !modal.classList.contains('hidden'));
@@ -71,7 +71,7 @@
             }
 
             function focusable(modal) {
-                return modal.querySelector(
+                return modal.querySelector('[data-modal-autofocus]') || modal.querySelector(
                     '[data-modal-body] input:not([type="hidden"]):not([type="file"]):not([type="checkbox"]):not([disabled]), ' +
                     '[data-modal-body] select:not([disabled]), ' +
                     '[data-modal-body] textarea:not([disabled]), ' +
@@ -86,7 +86,7 @@
                     focusReturn.set(modal, document.activeElement);
 
                     const first = focusable(modal);
-                    if (first) first.focus();
+                    if (first) first.focus({ preventScroll: first.hasAttribute('data-modal-autofocus') });
                 }
 
                 if (!isOpen && focusReturn.has(modal)) {

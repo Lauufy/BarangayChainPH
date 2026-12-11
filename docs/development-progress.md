@@ -458,3 +458,23 @@ The migration files show that the catch-all RLS migration only covers tables pre
 - The online and walk-in forms use the shared service-request select and conditional input. Gross annual income is optional, with five presets from ₱10,000 to ₱50,000. Others requires an exact amount above ₱50,000, with up to two decimal places.
 - Updated the Cedula configuration in `config/barangay_services.php`, the shared `ServiceApplicationController` field setup and validation, and `citizen/service-requests/app-details.blade.php`. `PermitCorrectionFields::for()` keeps the exact numeric field for corrections, including older amounts. The existing `annual_income` detail key stores the amount. No migration or hosted data change was required.
 - The service submission, walk-in, and permit resubmission suites passed 22 tests with 297 assertions on in-memory SQLite. Pint and the Vite production build passed. The income form markup was checked by the feature tests.
+
+## Identity verification review actions
+
+- Pending reviews offer Approve and Request Resubmission, subject to the existing staff permissions. Removed the rejection form, dialog, permission option, and POST route. Historical rejection status and reasons remain visible. The existing approval transaction, notification, evidence cleanup, and resubmission form are reused.
+- Updated `IdentityReviewController`, the admin review Blade view, `routes/web/admin.php`, and `config/permissions.php`. No migration or live data change was required.
+- The identity and targeted staff permission tests passed 40 tests with 415 assertions on in-memory SQLite. Coverage includes the retired URL, the two available actions, and historical rejection details. Pint and the Vite build passed. A broader staff suite also reported dashboard recent-request and user role validation failures outside this change.
+
+## Physical permit release in Document Records
+
+- Certificate Management links to the active permit version in the Document Records modal. The modal identifies the applicant and permit and displays a per-version release form and history below the PDF area. Releases show the handover method, responsible staff account, and Manila time.
+- Updated the permit review and Document Records Blade views, `DocumentAuthenticationController::record()`, `PermitController::recordRelease()`, and the admin route and PDF preview security header. The modal reuses the existing form controls, confirmation and loading button. Staff with release access can open the selected record. The full list and PDF retain their Document Records permission.
+- The existing locked release transaction verifies that the selected document still belongs to the permit, is the active blockchain-confirmed version, and has no saved release. The release remains on the existing issued document. No migration or live data change was required.
+- The Document Records, walk-in, permit workflow, and security header suites passed 32 tests with 296 assertions on in-memory SQLite. The Vite build and Pint passed. The in-app browser verified the shortcut, cancellation, confirmed release, and the resulting history at desktop and phone widths. The browser loaded the PDF blob but did not draw its pages inline. The PDF response passed its integrity and permission tests, and the modal offers Open PDF.
+
+## Document Records preview and staff printing
+
+- Certificate Management uses Release Document to open the selected version on the regular Document Records page. The existing modal displays the request header, rendered certificate pages, release form and history, and a pinned Cancel and Print footer. Closing restores the records list. Removed Download from Permit Review and redirected older record links to the regular page.
+- Reused the existing PDF page renderer, shared modal and confirmation, and audited staff print endpoint. The print request supplies the previewed UUID so a replaced permit cannot be printed from a stale modal. Staff printing preserves citizen download counts. No new modal file or database migration was required.
+- Updated the ignored local `PDFTOPPM_PATH` setting to the installed Poppler executable. On the synthetic browser fixture, the permit rendered at desktop and phone widths, Cancel returned to the document list, and release details persisted. The print confirmation sent a successful audited print request. The operating-system print dialog was outside the in-app browser inspection surface.
+- The focused suites passed 33 tests with 309 assertions. Pint, Vite, and `git diff --check` passed. The broader run reported one unrelated mismatch between the citizen preview's shortened blockchain hash and its test expectation.

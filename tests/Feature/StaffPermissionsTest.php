@@ -186,7 +186,7 @@ class StaffPermissionsTest extends TestCase
         foreach (['approve', 'reject', 'reissue', 'resubmission', 'print'] as $action) {
             $this->postJson(route('admin.permits.'.$action, $permit))->assertForbidden();
         }
-        foreach (['approve', 'reject', 'resubmission'] as $action) {
+        foreach (['approve', 'resubmission'] as $action) {
             $this->postJson(route('admin.identity-verification.'.$action, $identity))->assertForbidden();
         }
         $this->patchJson(route('admin.permits.print-limit.update', $permit), ['print_limit' => 3])->assertForbidden();

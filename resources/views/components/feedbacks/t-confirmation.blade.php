@@ -59,7 +59,7 @@
         [data-theme="dark"] #tConfirmation .tc-ok[data-variant="danger"] { background: var(--red-500); }
     </style>
 
-    <script>
+    <script nonce="{{ app('csp-nonce') }}">
         window.tConfirmation = function (o = {}) {
             var box = document.getElementById('tConfirmation');
             var ok = box.querySelector('[data-confirm]');

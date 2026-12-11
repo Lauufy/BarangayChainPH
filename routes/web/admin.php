@@ -201,7 +201,6 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
 
         // Document authentication page (needs the documents.authenticate permission).
         Route::get('/document-authentication', [DocumentAuthenticationController::class, 'index'])
-            ->middleware('permission:documents.authenticate')
             ->name('document-authentication.index');
         Route::get('/document-authentication/sections/stats', [DocumentAuthenticationController::class, 'sectionStats'])
             ->middleware('permission:documents.authenticate')
@@ -209,6 +208,8 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
         Route::get('/document-authentication/sections/table', [DocumentAuthenticationController::class, 'sectionTable'])
             ->middleware('permission:documents.authenticate')
             ->name('document-authentication.sections.table');
+        Route::get('/document-authentication/{document}/record', [DocumentAuthenticationController::class, 'record'])
+            ->name('document-authentication.record');
         Route::get('/document-authentication/{document}', [DocumentAuthenticationController::class, 'show'])
             ->middleware('permission:documents.authenticate')
             ->name('document-authentication.show');
@@ -304,8 +305,6 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff', 'permission:identity.r
         Route::post('/{verification}/resubmission', 'requestResubmission')->middleware('permission:identity.resubmission')->name('resubmission');
         // Approve the submission.
         Route::post('/{verification}/approve', 'approve')->middleware('permission:identity.approve')->name('approve');
-        // Reject the submission.
-        Route::post('/{verification}/reject', 'reject')->middleware('permission:identity.reject')->name('reject');
     });
 
 // ===== Logout =====

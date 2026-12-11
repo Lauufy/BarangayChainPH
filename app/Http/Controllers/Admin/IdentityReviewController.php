@@ -129,7 +129,6 @@ class IdentityReviewController extends Controller
             'hasBackDocument' => filled($verification->document_back_key),
             'isBackImage' => filled($verification->document_back_key)
                 && ! str_ends_with($verification->document_back_key, '.pdf'),
-            'rejectedBefore' => $user ? $user->identityVerifications()->where('status', IdentityVerification::REJECTED)->count() : 0,
             'processingHistory' => AuditLog::query()->forSubject($verification)->latest('created_at')->limit(25)->get()
                 ->map(fn (AuditLog $log): array => $auditExport->tableRow($log)),
         ]);
@@ -201,26 +200,11 @@ class IdentityReviewController extends Controller
 
     public function approve(Request $request, IdentityVerification $verification)
     {
-        return $this->review($request, $verification, IdentityVerification::VERIFIED);
-    }
-
-    public function reject(Request $request, IdentityVerification $verification)
-    {
-        $request->validate([
-            'rejection_reason' => 'required|string|min:5|max:500',
-        ]);
-
-        return $this->review($request, $verification, IdentityVerification::REJECTED, $request->rejection_reason);
-    }
-
-    // Save the decision (only pending applications can be reviewed)
-    private function review(Request $request, IdentityVerification $verification, string $status, ?string $reason = null)
-    {
         abort_if($verification->isInPerson(), 409);
 
         $route = 'admin.identity-verification.index';
 
-        $updated = DB::transaction(function () use ($verification, $status, $reason, $request): bool {
+        $updated = DB::transaction(function () use ($verification, $request): bool {
             $account = User::query()->lockForUpdate()->findOrFail($verification->user_id);
             $locked = IdentityVerification::query()->lockForUpdate()->find($verification->getKey());
 
@@ -228,22 +212,20 @@ class IdentityReviewController extends Controller
                 return false;
             }
 
-            $locked->status = $status;
+            $locked->status = IdentityVerification::VERIFIED;
             $locked->reviewed_by = $request->user()->id;
             $locked->reviewed_at = now();
-            $locked->rejection_reason = $reason;
-            if ($status === IdentityVerification::VERIFIED) {
-                $profile = $locked->citizenProfile()->lockForUpdate()->first()
-                    ?? $account->citizenProfile()->lockForUpdate()->first();
-                $profileValues = $profile?->getRawOriginal() ?? [];
-                unset($profileValues['updated_at']);
-                ksort($profileValues);
-                $locked->approved_identity = [
-                    'name' => $account->name,
-                    'date_of_birth' => $profile?->date_of_birth?->toDateString(),
-                    'profile_fingerprint' => hash_hmac('sha256', json_encode($profileValues, JSON_THROW_ON_ERROR), config('app.key')),
-                ];
-            }
+            $locked->rejection_reason = null;
+            $profile = $locked->citizenProfile()->lockForUpdate()->first()
+                ?? $account->citizenProfile()->lockForUpdate()->first();
+            $profileValues = $profile?->getRawOriginal() ?? [];
+            unset($profileValues['updated_at']);
+            ksort($profileValues);
+            $locked->approved_identity = [
+                'name' => $account->name,
+                'date_of_birth' => $profile?->date_of_birth?->toDateString(),
+                'profile_fingerprint' => hash_hmac('sha256', json_encode($profileValues, JSON_THROW_ON_ERROR), config('app.key')),
+            ];
 
             return $locked->save();
         });
@@ -251,7 +233,7 @@ class IdentityReviewController extends Controller
         if (! $updated) {
             $verification->refresh();
 
-            if ($status === IdentityVerification::VERIFIED && $verification->isVerified()) {
+            if ($verification->isVerified()) {
                 $cleanupComplete = $this->deleteIdImages($verification);
 
                 return redirect()->route($route)->with(
@@ -275,14 +257,14 @@ class IdentityReviewController extends Controller
         }
 
         // After approval the ID images are no longer needed
-        if ($status === IdentityVerification::VERIFIED && ! $this->deleteIdImages($verification)) {
+        if (! $this->deleteIdImages($verification)) {
             return redirect()->route($route)->with(
                 'error',
                 'The application was verified, but some identity evidence could not be deleted. Retry cleanup from the review page.'
             );
         }
 
-        return redirect()->route($route)->with('success', 'The application was '.$status.'.');
+        return redirect()->route($route)->with('success', 'The application was verified.');
     }
 
     // Delete the front and back of the ID (the selfie stays for the Digital ID card).

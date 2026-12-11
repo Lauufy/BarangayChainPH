@@ -311,25 +311,16 @@
 
                 {{-- Decision buttons --}}
                 @if ($isPending)
-                    <div class="mt-4 grid grid-cols-2 gap-3">
-                        @if (auth()->user()->hasPermission('identity.reject'))
-                            <button type="button" id="open-reject"
-                                class="rounded-md bg-red-100 px-4 py-2.5 text-sm font-bold text-red-700 transition hover:bg-red-200 dark:bg-red-500/15 dark:text-red-300 dark:hover:bg-red-500/25">
-                                Reject
+                    @if (auth()->user()->hasPermission('identity.approve'))
+                        <form id="approve-form" method="POST"
+                            action="{{ route('admin.identity-verification.approve', $verification) }}" class="mt-4">
+                            @csrf
+                            <button type="button" id="approve-btn"
+                                class="w-full rounded-md bg-[#0a1f6b] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#0c2788] disabled:opacity-60 dark:bg-blue-600 dark:hover:bg-blue-500">
+                                Approve
                             </button>
-                        @endif
-
-                        @if (auth()->user()->hasPermission('identity.approve'))
-                            <form id="approve-form" method="POST"
-                                action="{{ route('admin.identity-verification.approve', $verification) }}">
-                                @csrf
-                                <button type="button" id="approve-btn"
-                                    class="w-full rounded-md bg-[#0a1f6b] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#0c2788] disabled:opacity-60 dark:bg-blue-600 dark:hover:bg-blue-500">
-                                    Approve
-                                </button>
-                            </form>
-                        @endif
-                    </div>
+                        </form>
+                    @endif
 
                     @if (auth()->user()->hasPermission('identity.resubmission'))
                         <button type="button" id="open-corrections" aria-haspopup="dialog"
@@ -382,61 +373,6 @@
     {{-- DECISION MODALS (native <dialog>, no Alpine needed)          --}}
     {{-- ============================================================ --}}
     @if ($isPending)
-        @if (auth()->user()->hasPermission('identity.reject'))
-            <dialog id="reject-dialog"
-                class="dark:text-(--celadon-500) m-auto w-[calc(100%-2rem)] max-w-xl overflow-hidden rounded-lg bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 backdrop:backdrop-blur-sm dark:bg-slate-900 dark:ring-1 dark:ring-slate-800">
-                <form id="reject-form" method="POST"
-                    action="{{ route('admin.identity-verification.reject', $verification) }}" class="p-4 sm:p-5"
-                    novalidate>
-                    @csrf
-
-                    <h3 class="dark:text-(--celadon-500) text-base font-semibold text-slate-900">Verification decision</h3>
-                    <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                        Review the information and supporting documents before making a decision.
-                    </p>
-
-                    <div class="mt-3 space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800">
-                        @if ($rejectedBefore > 0)
-                            <div
-                                class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
-                                This citizen has {{ $rejectedBefore }} earlier rejected
-                                {{ Str::plural('application', $rejectedBefore) }}.
-                            </div>
-                        @endif
-
-                        <p class="text-xs text-slate-600 dark:text-slate-400">
-                            The citizen will see this reason and can submit a new application.
-                        </p>
-
-                        <div>
-                            <label for="rejection_reason"
-                                class="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                                Reason for rejection <span class="text-red-500">*</span>
-                            </label>
-                            <textarea id="rejection_reason" name="rejection_reason" rows="4" maxlength="500"
-                                placeholder="Explain why this application is being rejected..."
-                                class="dark:text-(--celadon-500) w-full rounded-md border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-800 dark:placeholder:text-slate-500 dark:hover:border-slate-600 dark:focus:border-blue-500 dark:focus:ring-blue-500/30">{{ old('rejection_reason') }}</textarea>
-                            <p id="reason-error"
-                                class="{{ $errors->has('rejection_reason') ? '' : 'hidden' }} mt-1 text-xs text-red-600 dark:text-red-400">
-                                {{ $errors->first('rejection_reason') ?: 'Please enter a reason for rejection.' }}
-                            </p>
-                        </div>
-                    </div>
-
-                    <div class="mt-4 flex items-center justify-end gap-3">
-                        <button type="button" id="cancel-reject"
-                            class="rounded-md bg-slate-200 px-6 py-2 text-sm font-bold text-red-600 transition hover:bg-slate-300 dark:bg-slate-800 dark:text-red-300 dark:hover:bg-slate-700">
-                            Cancel
-                        </button>
-                        <button type="button" id="confirm-reject"
-                            class="rounded-md bg-red-500 px-6 py-2 text-sm font-bold text-white transition hover:bg-red-600 disabled:opacity-60">
-                            Reject
-                        </button>
-                    </div>
-                </form>
-            </dialog>
-        @endif
-
         {{-- Request resubmission --}}
         @if (auth()->user()->hasPermission('identity.resubmission'))
             <dialog id="correction-dialog" aria-labelledby="correction-title"
@@ -597,42 +533,10 @@
                 var closer = target.closest('[data-close-dialog]');
                 if (closer) {
                     closer.closest('dialog').close();
-                    return;
-                }
-
-                // ---- Reject modal ----
-                var rejectDialog = document.getElementById('reject-dialog');
-                if (!rejectDialog) return;
-
-                if (target.closest('#open-reject')) {
-                    e.preventDefault();
-                    if (!rejectDialog.open) rejectDialog.showModal();
-                    document.getElementById('rejection_reason').focus();
-                } else if (target.closest('#cancel-reject')) {
-                    rejectDialog.close();
-                } else if (target.closest('#confirm-reject')) {
-                    var reason = document.getElementById('rejection_reason');
-                    var error = document.getElementById('reason-error');
-
-                    if (!reason.value.trim()) {
-                        error.textContent = 'Please enter a reason for rejection.';
-                        error.classList.remove('hidden');
-                        reason.focus();
-                        return;
-                    }
-
-                    target.closest('#confirm-reject').disabled = true;
-                    document.getElementById('reject-form').submit();
                 }
             });
 
-            document.addEventListener('input', function(e) {
-                if (e.target.id === 'rejection_reason') {
-                    document.getElementById('reason-error').classList.add('hidden');
-                }
-            });
-
-            // Reopen the right dialog when the server refused the input
+            // Reopen the resubmission dialog after a validation error.
             @if ($errors->hasAny(['items', 'items.*', 'reason']))
                 (function() {
                     var d = document.getElementById('correction-dialog');
@@ -641,8 +545,6 @@
                         d.showModal();
                     }
                 })();
-            @elseif ($errors->has('rejection_reason'))
-                document.getElementById('reject-dialog')?.showModal();
             @endif
         })();
     </script>

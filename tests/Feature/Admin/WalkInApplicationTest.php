@@ -342,8 +342,11 @@ class WalkInApplicationTest extends TestCase
             'issued_at' => now(),
         ]);
         $releaseUrl = route('admin.permits.release', $application);
+        $recordUrl = route('admin.document-authentication.index', ['document' => $document->id]);
+        $release = ['document_id' => $document->id, 'release_method' => 'resident_pickup'];
 
-        $this->actingAs($staff)->post($releaseUrl, ['release_method' => 'resident_pickup'])
+        $this->actingAs($staff)->post($releaseUrl, $release)
+            ->assertRedirect($recordUrl)
             ->assertSessionHas('error');
         $this->assertNull($document->fresh()->released_at);
 
@@ -353,13 +356,15 @@ class WalkInApplicationTest extends TestCase
             'tx_hash' => '0x'.str_repeat('a', 64),
             'recorded_at' => now(),
         ]);
-        $this->actingAs($staff)->post($releaseUrl, ['release_method' => 'resident_pickup'])
+        $this->actingAs($staff)->post($releaseUrl, $release)
+            ->assertRedirect($recordUrl)
             ->assertSessionHas('success');
         $this->assertSame($staff->id, $document->fresh()->released_by);
         $this->assertSame('resident_pickup', $document->fresh()->release_method);
         $this->assertNotNull($document->fresh()->released_at);
 
-        $this->actingAs($staff)->post($releaseUrl, ['release_method' => 'authorized_representative'])
+        $this->actingAs($staff)->post($releaseUrl, [...$release, 'release_method' => 'authorized_representative'])
+            ->assertRedirect($recordUrl)
             ->assertSessionHas('error');
         $this->assertSame('resident_pickup', $document->fresh()->release_method);
     }

@@ -54,9 +54,8 @@ class IdentityReviewControllerTest extends TestCase
             ->assertSee('Pending Review')
             ->assertDontSee('action="'.route('admin.identity-verification.resubmission', $verification).'"', false)
             ->assertDontSee('action="'.route('admin.identity-verification.approve', $verification).'"', false)
-            ->assertDontSee('action="'.route('admin.identity-verification.reject', $verification).'"', false)
             ->assertDontSee('id="approve-btn"', false)
-            ->assertDontSee('id="open-reject"', false);
+            ->assertDontSee('id="open-corrections"', false);
     }
 
     public function test_requested_evidence_is_replaced_on_the_same_application_and_cleaned_after_approval(): void
@@ -261,27 +260,53 @@ class IdentityReviewControllerTest extends TestCase
         $storage->assertExists($selfie);
     }
 
-    public function test_selected_identity_reject_permission_allows_a_reasoned_decision(): void
+    public function test_identity_review_only_offers_approval_and_resubmission(): void
     {
         Notification::fake();
         $staff = User::factory()->create([
             'role' => 'staff',
-            'permissions' => ['identity.review', 'identity.reject'],
+            'permissions' => ['identity.review', 'identity.approve', 'identity.resubmission', 'identity.reject'],
         ]);
         $citizen = User::factory()->create(['role' => 'citizen']);
         $verification = IdentityVerification::factory()->for($citizen)->create();
+        $reviewUrl = route('admin.identity-verification.show', $verification);
 
         $this->actingAs($staff)
-            ->post(route('admin.identity-verification.reject', $verification), [
-                'rejection_reason' => 'The submitted identity document is unreadable.',
-            ])
-            ->assertRedirect(route('admin.identity-verification.index'))
-            ->assertSessionHas('success', 'The application was rejected.');
+            ->get($reviewUrl)
+            ->assertOk()
+            ->assertSee('action="'.route('admin.identity-verification.approve', $verification).'"', false)
+            ->assertSee('action="'.route('admin.identity-verification.resubmission', $verification).'"', false)
+            ->assertDontSee('id="open-reject"', false)
+            ->assertDontSee('id="reject-dialog"', false);
 
-        $rejected = $verification->fresh();
-        $this->assertSame(IdentityVerification::REJECTED, $rejected->status);
-        $this->assertSame($staff->id, $rejected->reviewed_by);
-        $this->assertSame('The submitted identity document is unreadable.', $rejected->rejection_reason);
-        Notification::assertSentTo($citizen, IdentityVerificationReviewed::class);
+        $this->post($reviewUrl.'/reject', [
+            'rejection_reason' => 'The submitted identity document is unreadable.',
+        ])->assertNotFound();
+
+        $this->assertSame(IdentityVerification::PENDING, $verification->fresh()->status);
+        Notification::assertNothingSent();
+    }
+
+    public function test_previous_rejection_reason_remains_visible_to_reviewers(): void
+    {
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => ['identity.review', 'identity.approve', 'identity.resubmission'],
+        ]);
+        $citizen = User::factory()->create(['role' => 'citizen']);
+        $verification = IdentityVerification::factory()->for($citizen)->create([
+            'status' => IdentityVerification::REJECTED,
+            'reviewed_by' => $staff->id,
+            'reviewed_at' => now(),
+            'rejection_reason' => 'The submitted identity document is unreadable.',
+        ]);
+
+        $this->actingAs($staff)
+            ->get(route('admin.identity-verification.show', $verification))
+            ->assertOk()
+            ->assertSee('Application rejected')
+            ->assertSee($verification->rejection_reason)
+            ->assertDontSee('id="approve-btn"', false)
+            ->assertDontSee('id="open-corrections"', false);
     }
 }

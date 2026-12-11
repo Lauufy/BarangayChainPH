@@ -10,6 +10,7 @@ use App\Services\OtpService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
@@ -48,14 +49,26 @@ class GoogleController extends Controller
             return $this->fail('Your Google email address is not verified.');
         }
 
+        $linked = User::where('google_id', $googleId)->first();
+        $existing = $linked ? null : User::whereRaw('LOWER(email) = ?', [$email])->first();
+
+        // The password-login lockout also applies to Google sign-in for this account.
+        $account = $linked ?? $existing;
+
+        if ($locked = $this->loginLockedFor($account, $email, (string) $request->ip())) {
+            if ($account) {
+                $this->audit('login.lockout', $account, ['method' => 'google', 'seconds' => $locked]);
+            }
+
+            return $this->lockedOut($email, $locked);
+        }
+
         // Already linked: normal sign-in.
-        if ($linked = User::where('google_id', $googleId)->first()) {
+        if ($linked) {
             return $this->completeSignIn($request, $linked);
         }
 
         // A local account with this email exists: never link silently.
-        $existing = User::whereRaw('LOWER(email) = ?', [$email])->first();
-
         if ($existing) {
             if (! $existing->isCitizen()) {
                 return $this->fail('Staff and administrator accounts must sign in with email or employee ID and password.');
@@ -332,6 +345,36 @@ class GoogleController extends Controller
 
         return redirect()->route('citizen.dashboard')
             ->with('success', 'You are now logged in with Google.');
+    }
+
+    /** Seconds left on the password-login lock for this account or email, or 0. */
+    private function loginLockedFor(?User $user, string $email, string $ip): int
+    {
+        // These keys must match the ones in LoginController.
+        $names = $user ? ['user:'.$user->id, $email] : [$email];
+        $until = 0;
+
+        foreach ($names as $name) {
+            $until = max($until, (int) Cache::get('login-lock|'.sha1($name).'|'.$ip, 0));
+        }
+
+        return max(0, $until - time());
+    }
+
+    /** Back to the login page with the same countdown the password form shows. */
+    private function lockedOut(string $email, int $seconds): RedirectResponse
+    {
+        $minutes = (int) ceil($seconds / 60);
+
+        return redirect()->route('login')
+            ->with([
+                'lockout_seconds' => $seconds,
+                'lockout_identifier' => $email,
+            ])
+            ->withInput(['identifier' => $email])
+            ->withErrors([
+                'login' => 'Too many failed attempts. Please try again in '.$minutes.' '.Str::plural('minute', $minutes).'.',
+            ]);
     }
 
     private function pendingLink(Request $request): ?array

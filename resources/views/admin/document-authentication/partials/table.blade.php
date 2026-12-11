@@ -20,15 +20,16 @@
                     <td data-date data-label="Date issued">{{ $document->issued_at?->timezone(config('app.timezone'))->format('M j, Y g:i A') ?? 'N/A' }}</td>
                     <td data-side="full">
                         <div class="flex justify-center">
-                            <x-tables.action label="View document" icon="file-search" aria-haspopup="dialog"
-                                aria-controls="document-preview" :data-preview-url="route('admin.document-authentication.show', $document)"
-                                data-document-title="{{ $document->document_number }} · v{{ $document->version }}" />
-                            <noscript>
-                                <a href="{{ route('admin.document-authentication.show', $document) }}" target="_blank" rel="noopener"
-                                    class="rounded-lg px-2 py-1 text-xs font-semibold text-slate-700 underline dark:text-slate-200">
-                                    Open PDF
-                                </a>
-                            </noscript>
+                            <x-tables.action label="View document" icon="file-search"
+                                :href="route('admin.document-authentication.index', array_merge(request()->except('document'), ['document' => $document->id]))" />
+                            @if ($canViewDocumentPdf)
+                                <noscript>
+                                    <a href="{{ route('admin.document-authentication.show', $document) }}" target="_blank" rel="noopener"
+                                        class="rounded-lg px-2 py-1 text-xs font-semibold text-slate-700 underline dark:text-slate-200">
+                                        Open PDF
+                                    </a>
+                                </noscript>
+                            @endif
                         </div>
                     </td>
                 </x-tables.row>

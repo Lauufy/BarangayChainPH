@@ -380,7 +380,7 @@
 
                     <nav aria-label="Breadcrumb" class="hidden min-w-0 sm:block">
                         <ol
-                            class="text-(--blue-850) dark:text-(--celadon-500) flex min-w-0 items-center gap-2 text-sm">
+                            class="text-(--blue-850) dark:text-white flex min-w-0 items-center gap-2 text-sm px-4 py-3 bg-(--gray-100) dark:bg-(--blue-870) rounded-sm">
                             <li class="shrink-0">WORKSPACE</li>
                             <li class="shrink-0" aria-hidden="true">|</li>
                             <li class="truncate uppercase" aria-current="page">@yield('title', 'Dashboard')</li>
