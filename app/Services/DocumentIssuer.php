@@ -21,6 +21,17 @@ class DocumentIssuer
 {
     private const DISK = 'supabase';
 
+    public static function usesSanLuisTemplate(string $type): bool
+    {
+        return in_array($type, [
+            ServiceRequest::BUSINESS_CLEARANCE,
+            ServiceRequest::BARANGAY_CLEARANCE,
+            ServiceRequest::CERTIFICATE_OF_INDIGENCY,
+            ServiceRequest::CERTIFICATE_OF_RESIDENCY,
+            ServiceRequest::COMMUNITY_TAX_CERTIFICATE,
+        ], true);
+    }
+
     /** Approves a Processing request and issues version 1. */
     public function issue(
         ServiceRequest $serviceRequest,
@@ -172,9 +183,7 @@ class DocumentIssuer
         $document->canonical_fields = PermitFields::snapshot($document, $application);
 
         $details = $application->details ?? [];
-        $template = in_array($application->service_type, [
-            ServiceRequest::BUSINESS_CLEARANCE, ServiceRequest::BARANGAY_CLEARANCE, ServiceRequest::CERTIFICATE_OF_INDIGENCY,
-        ], true) ? 'permits.san-luis' : 'permits.pdf';
+        $template = self::usesSanLuisTemplate($application->service_type) ? 'permits.san-luis' : 'permits.pdf';
 
         File::ensureDirectoryExists(config('dompdf.options.temp_dir'));
         $pdfContent = Pdf::loadView($template, [

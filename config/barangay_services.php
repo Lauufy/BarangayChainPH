@@ -99,7 +99,6 @@ return [
                     'key' => 'annual_income',
                     'label' => 'Gross annual income (PHP)',
                     'type' => 'select',
-                    'required' => false,
                     'options' => [10000 => '₱10,000', 20000 => '₱20,000', 30000 => '₱30,000', 40000 => '₱40,000', 50000 => '₱50,000'],
                     'other' => true,
                     'other_input' => [

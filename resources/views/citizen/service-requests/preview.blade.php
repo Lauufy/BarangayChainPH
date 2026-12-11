@@ -1,6 +1,6 @@
 <section class="{{ $card }}">
     <div class="mt-4">
-        @if (in_array($slug, ['barangay-clearance', 'business-clearance', 'certificate-of-indigency'], true))
+        @if (\App\Services\DocumentIssuer::usesSanLuisTemplate($service['type']))
             {{-- Holder is as wide as the screen; the scaler shrinks the full-size page to fit it and centers it --}}
             <div id="preview-holder"
                 class="w-full overflow-hidden rounded-md border border-gray-200 bg-gray-100 dark:border-gray-700 dark:bg-gray-800">

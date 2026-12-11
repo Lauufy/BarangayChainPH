@@ -6,10 +6,11 @@ use App\Models\CitizenProfile;
 use App\Models\IdentityVerification;
 use App\Models\ServiceRequest;
 use App\Models\User;
+use DOMDocument;
+use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
-use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class ServiceSubmissionRateLimitTest extends TestCase
@@ -69,10 +70,52 @@ class ServiceSubmissionRateLimitTest extends TestCase
                 $response->assertSee('Supporting documents')->assertSee('type="file"', false);
             }
 
-            if (in_array($slug, ['business-clearance', 'barangay-clearance', 'certificate-of-indigency'], true)) {
-                $response->assertSee('Draft certificate preview')->assertSee('header_permit_new.png');
+            $response->assertSee('Draft certificate preview')->assertSee('header_permit_new.png');
+
+            if ($slug === 'certificate-of-residency') {
+                $response->assertSee('CERTIFICATE OF RESIDENCY', false)
+                    ->assertSee('[[purpose]]', false)
+                    ->assertDontSee('[[resident_since]]', false);
+            } elseif ($slug === 'cedula') {
+                $response->assertSee('COMMUNITY TAX CERTIFICATE', false)
+                    ->assertSee('[[occupation]]', false)
+                    ->assertDontSee('[[purpose]]', false)
+                    ->assertDontSee('[[resident_since]]', false);
             }
         }
+    }
+
+    public function test_barangay_clearance_offers_year_only_choices_and_preserves_the_selected_year(): void
+    {
+        $this->withoutVite();
+        $this->actingAs($this->verifiedCitizen('residency-year'));
+        $form = route('citizen.barangay-clearance');
+        $store = route('citizen.barangay-clearance.store');
+        $currentYear = (int) date('Y');
+
+        foreach ([(string) ($currentYear + 1), '2015-01-01'] as $invalidYear) {
+            $this->from($form)->post($store, array_replace($this->validSubmission(), ['resident_since' => $invalidYear]))
+                ->assertRedirect($form)
+                ->assertSessionHasErrors('resident_since');
+        }
+
+        $this->from($form)->post($store, array_replace($this->validSubmission(), ['resident_since' => '2015', 'agree_truth' => '0']))
+            ->assertRedirect($form)
+            ->assertSessionHasErrors('agree_truth')
+            ->assertSessionDoesntHaveErrors('resident_since');
+
+        $response = $this->get($form)->assertOk();
+        $document = new DOMDocument;
+        $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new DOMXPath($document);
+        $picker = '//select[@id="f-resident_since" and @name="resident_since" and @required]';
+        $options = [];
+        foreach ($xpath->query($picker.'/option') as $option) {
+            $options[] = $option->getAttribute('value');
+        }
+
+        $this->assertSame(['', ...array_map('strval', range($currentYear, 1000))], $options);
+        $this->assertSame('2015', $xpath->evaluate('string('.$picker.'/option[@selected]/@value)'));
     }
 
     public function test_business_clearance_checks_the_requirements_for_each_application_type(): void
@@ -131,6 +174,7 @@ class ServiceSubmissionRateLimitTest extends TestCase
         $this->get(route('citizen.cedula'))->assertOk()
             ->assertSee('autocomplete="tel-national"', false)
             ->assertSee('name="annual_income"', false)
+            ->assertSee('Gross annual income (PHP) (required)')
             ->assertSeeInOrder(['₱10,000', '₱20,000', '₱30,000', '₱40,000', '₱50,000', 'Others'])
             ->assertSee('value="Others" selected', false)
             ->assertSee('value="350000.50"', false);
@@ -146,25 +190,35 @@ class ServiceSubmissionRateLimitTest extends TestCase
         $this->assertSame('350000.50', ServiceRequest::sole()->details['annual_income']);
     }
 
-    #[DataProvider('validCedulaIncomeSelections')]
-    public function test_cedula_accepts_a_preset_or_blank_income(?string $income): void
+    public function test_cedula_accepts_a_preset_income(): void
     {
         Storage::fake('supabase');
         $this->actingAs($this->verifiedCitizen('cedula-income'))
             ->post(route('citizen.cedula.store'), [
                 'occupation' => 'Teacher',
                 'contact_number' => '9171234567',
-                'annual_income' => $income,
+                'annual_income' => '50000',
                 'agree_truth' => '1',
                 'requirements' => ['valid_id' => UploadedFile::fake()->create('id.pdf', 10, 'application/pdf')],
             ])->assertSessionHasNoErrors()->assertRedirect(route('citizen.applications'));
 
-        $this->assertSame($income, ServiceRequest::sole()->details['annual_income']);
+        $this->assertSame('50000', ServiceRequest::sole()->details['annual_income']);
     }
 
-    public static function validCedulaIncomeSelections(): array
+    public function test_cedula_requires_gross_annual_income(): void
     {
-        return ['preset' => ['50000'], 'blank' => [null]];
+        $this->actingAs($this->verifiedCitizen('cedula-income-required'));
+        $url = route('citizen.cedula.store');
+        $fields = [
+            'occupation' => 'Teacher',
+            'contact_number' => '9171234567',
+            'agree_truth' => '1',
+            'requirements' => ['valid_id' => UploadedFile::fake()->create('id.pdf', 10, 'application/pdf')],
+        ];
+
+        $this->post($url, $fields)->assertSessionHasErrors('annual_income');
+        $this->post($url, $fields + ['annual_income' => ''])->assertSessionHasErrors('annual_income');
+        $this->assertDatabaseCount('service_requests', 0);
     }
 
     public function test_cedula_validates_the_income_selection_and_custom_amount(): void

@@ -17,12 +17,47 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /** Covers certificate issuance, PDF delivery, and verification integration. */
 class PermitWorkflowTest extends TestCase
 {
     use RefreshDatabase;
+
+    #[DataProvider('sanLuisCertificateTypes')]
+    public function test_residency_and_cedula_issue_a_single_page_with_the_san_luis_layout(string $type): void
+    {
+        Storage::fake('supabase');
+
+        $application = ServiceRequest::create([
+            'user_id' => User::factory()->create(['role' => 'citizen'])->id,
+            'reference_number' => 'BRGY-20261211-0001',
+            'service_type' => $type,
+            'applicant_name' => 'Sample Resident',
+            'address' => 'Barangay San Luis, Antipolo City',
+            'age' => 30,
+            'purpose' => $type === ServiceRequest::CERTIFICATE_OF_RESIDENCY ? 'Employment' : 'Community tax certificate for Teacher',
+            'details' => ['nationality' => 'Filipino', 'occupation' => 'Teacher', 'annual_income' => '50000'],
+            'status' => ServiceRequest::PROCESSING,
+        ]);
+
+        $document = app(DocumentIssuer::class)->issue($application);
+        $pdf = Storage::disk('supabase')->get($document->file_path);
+
+        $this->assertStringStartsWith('%PDF', $pdf);
+        $this->assertSame(1, preg_match_all('/\/Type \/Page\b/', $pdf));
+        $this->assertGreaterThanOrEqual(3, substr_count($pdf, '/Subtype /Image'));
+        $this->assertSame(hash('sha256', $pdf), $document->file_hash);
+    }
+
+    public static function sanLuisCertificateTypes(): array
+    {
+        return [
+            'residency' => [ServiceRequest::CERTIFICATE_OF_RESIDENCY],
+            'cedula' => [ServiceRequest::COMMUNITY_TAX_CERTIFICATE],
+        ];
+    }
 
     public function test_issued_document_qr_uses_the_active_environment_host(): void
     {

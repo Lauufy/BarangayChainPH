@@ -478,3 +478,14 @@ The migration files show that the catch-all RLS migration only covers tables pre
 - Reused the existing PDF page renderer, shared modal and confirmation, and audited staff print endpoint. The print request supplies the previewed UUID so a replaced permit cannot be printed from a stale modal. Staff printing preserves citizen download counts. No new modal file or database migration was required.
 - Updated the ignored local `PDFTOPPM_PATH` setting to the installed Poppler executable. On the synthetic browser fixture, the permit rendered at desktop and phone widths, Cancel returned to the document list, and release details persisted. The print confirmation sent a successful audited print request. The operating-system print dialog was outside the in-app browser inspection surface.
 - The focused suites passed 33 tests with 309 assertions. Pint, Vite, and `git diff --check` passed. The broader run reported one unrelated mismatch between the citizen preview's shortened blockchain hash and its test expectation.
+
+## Barangay Clearance residency year
+
+- The shared `citizen/service-requests/app-details.blade.php` form uses the existing select component for **Resident since (year)** on citizen and staff walk-in applications. It lists the current year through 1000 in descending order and restores the selected year after a validation error. The existing server rules and `resident_since` detail key remain in use. No migration or hosted data change was required.
+- `ServiceSubmissionRateLimitTest` verifies the year-only choices, rejection of a future year and a full date, and restoration of the selected year. The service submission, walk-in, and permit resubmission suites passed 23 tests with 319 assertions on in-memory SQLite.
+
+## Certificate of Residency and Cedula format
+
+- The shared San Luis template now renders Certificate of Residency and Community Tax Certificate previews and newly issued PDFs. `DocumentIssuer::usesSanLuisTemplate()` selects the same layout for both paths. The new certificate bodies reuse the Barangay Clearance header, watermark, signature areas, and verification QR. Residency displays the declared purpose, and Cedula displays the declared occupation when available.
+- The Cedula service configuration requires Gross annual income on citizen and walk-in submissions. The existing presets, custom amount validation, and `annual_income` detail field are reused. No migration, hosted data change, or regeneration of issued documents was required.
+- The service submission, permit workflow, walk-in, and permit resubmission suites passed 36 tests with 424 assertions on in-memory SQLite. Both new PDF outputs were rendered with Poppler and visually checked against Barangay Clearance. Pint and `git diff --check` passed.

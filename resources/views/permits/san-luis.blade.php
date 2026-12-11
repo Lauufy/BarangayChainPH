@@ -1,13 +1,22 @@
 @php
     $business = $type === 'business_clearance';
     $indigency = $type === 'certificate_of_indigency';
+    $clearance = $type === 'barangay_clearance';
+    $residency = $type === 'certificate_of_residency';
+    $cedula = $type === 'community_tax_certificate';
     $purposes = config('barangay_services.services.certificate-of-indigency.fields.0.options');
     $draft = !isset($document);
     $field = fn($key) => $draft ? "[[{$key}]]" : $details[$key] ?? '________';
     $date = $draft
         ? '_____ day of __________, _____'
         : $issuedAt->format('jS') . ' day of ' . $issuedAt->format('F, Y');
-    $title = $business ? 'BUSINESS CLEARANCE' : ($indigency ? 'CERTIFICATE OF INDIGENCY' : 'CERTIFICATION');
+    $title = match (true) {
+        $business => 'BUSINESS CLEARANCE',
+        $indigency => 'CERTIFICATE OF INDIGENCY',
+        $residency => 'CERTIFICATE OF RESIDENCY',
+        $cedula => 'COMMUNITY TAX CERTIFICATE',
+        default => 'CERTIFICATION',
+    };
     $branding = fn($file) => $draft
         ? asset('img/branding/' . $file)
         : 'data:image/png;base64,' . base64_encode(file_get_contents(public_path('img/branding/' . $file)));
@@ -319,9 +328,11 @@
                     years of age, {{ $nationality }}, and presently residing at <u>{{ $address }}</u>,
                     @if ($indigency)
                         is an indigent with no known source of income or livelihood.
-                    @else
+                    @elseif ($clearance)
                         has lived in Barangay San Luis, Antipolo City since <u>{{ $field('resident_since') }}</u> and
                         has no derogatory record in our file this date.
+                    @else
+                        is a resident of Barangay San Luis, Antipolo City, Province of Rizal.
                     @endif
                 </p>
                 @if ($indigency)
@@ -343,8 +354,17 @@
                         request of the above-named individual, subject to the information and records available to this
                         office.</p>
                 @else
-                    <p class="purpose">This certification is being issued upon request for the purpose of
-                        <u>{{ $purposeText }}</u>.</p>
+                    @if ($cedula)
+                        <p class="purpose">
+                            @if ($draft || filled($details['occupation'] ?? null))
+                                Declared occupation: <u>{{ $field('occupation') }}</u>.
+                            @endif
+                            This Community Tax Certificate is issued upon the request of the above-named resident.
+                        </p>
+                    @else
+                        <p class="purpose">This certification is being issued upon request for the purpose of
+                            <u>{{ $purposeText }}</u>.</p>
+                    @endif
                     <p>Issued this {{ $date }}, at Barangay San Luis, Antipolo City, Province of Rizal, by the
                         Office of the Barangay.</p>
                 @endif
@@ -371,10 +391,12 @@
                     @else
                         @if ($indigency)
                             <td class="qr">@include('permits.verification-qr')</td>
-                        @else
+                        @elseif ($clearance)
                             <td class="records">Community Tax No.: __________<br>Date Issued:
                                 {{ $draft ? '_______________' : $issuedAt->format('F j, Y') }}<br>Issued at:
                                 BarangayChain PH<br>Barangay OR. No.: __________</td>
+                        @else
+                            <td></td>
                         @endif
                         <td></td>
                         <td class="client">
@@ -383,7 +405,7 @@
                     @endif
                 </tr>
             </table>
-            @if (!$business && !$indigency && ($draft || $document->expires_at))
+            @if ($clearance && ($draft || $document->expires_at))
                 <div class="note">
                     @if ($draft || $issuedAt->copy()->addMonthsNoOverflow(3)->isSameDay($document->expires_at))
                         NOTE: THIS CERTIFICATE IS VALID FOR THREE (3) MONTHS FROM DATE OF ISSUANCE.
@@ -391,6 +413,8 @@
                         VALID UNTIL {{ strtoupper($document->expires_at->format('F j, Y')) }}.
                     @endif
                 </div>
+            @elseif (($residency || $cedula) && !$draft && $document->expires_at)
+                <div class="note">VALID UNTIL {{ strtoupper($document->expires_at->format('F j, Y')) }}.</div>
             @endif
         </main>
         <footer>BARANGAYCHAIN PH &middot; OFFICIAL DOCUMENT OF BARANGAY SAN LUIS</footer>
