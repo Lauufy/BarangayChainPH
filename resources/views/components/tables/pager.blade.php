@@ -12,9 +12,10 @@
 ])
 
 @php
+    $adminTable = request()->routeIs('admin.*');
+    $iChevron = '<svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
     $iPrev = '<svg class="size-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
     $iNext = '<svg class="size-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
-    $iChevron = '<svg class="size-3" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 @endphp
 
 @if ($paginator)
@@ -26,7 +27,7 @@
                     @if ($perPageModel) onsubmit="return false"
                     @elseif ($queryParams !== null) action="{{ $paginator->path() }}" data-table-query @endif>
                     @unless ($perPageModel)
-                        @foreach ($queryParams === null ? request()->except(['per_page', 'page', 'search']) : \Illuminate\Support\Arr::except($queryParams, 'per_page') as $k => $v)
+                        @foreach ($queryParams === null ? request()->except($adminTable ? ['per_page', $paginator->getPageName()] : ['per_page', 'page', 'search']) : \Illuminate\Support\Arr::except($queryParams, 'per_page') as $k => $v)
                             @if (is_scalar($v))
                                 <input type="hidden" name="{{ $k }}" value="{{ $v }}">
                             @endif
@@ -35,14 +36,16 @@
                     <label for="per-page-{{ $perPageModel ?? 'select' }}">Showing</label>
                     <span class="relative">
                         <select id="per-page-{{ $perPageModel ?? 'select' }}"
-                            class="h-8 appearance-none rounded-lg border border-slate-200 bg-white pl-3 pr-7 text-sm font-medium text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500 dark:focus:ring-blue-500/30"
+                            class="h-8 appearance-none rounded-lg border border-slate-200 bg-white {{ $adminTable ? 'px-3' : 'pl-3 pr-7' }} text-sm font-medium text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-blue-500 dark:focus:ring-blue-500/30"
                             @if ($perPageModel) wire:model.live="{{ $perPageModel }}"
                             @else name="per_page" @if ($queryParams === null) onchange="this.form.submit()" @else data-table-query-select @endif @endif>
                             @foreach ($perPageOptions as $n)
                                 <option value="{{ $n }}" @selected(!$perPageModel && (int) request('per_page', $paginator->perPage()) === $n)>{{ $n }}</option>
                             @endforeach
                         </select>
-                        <span class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400">{!! $iChevron !!}</span>
+                        @unless ($adminTable)
+                            <span class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400">{!! $iChevron !!}</span>
+                        @endunless
                     </span>
                     @if ($queryParams !== null)
                         <noscript><button type="submit" class="underline">Apply</button></noscript>

@@ -46,7 +46,7 @@
             @include('admin.dashboard.partials.permit-overview')
         @elseif ($can('permits.review'))
             <x-lazy
-                :url="route('admin.dashboard.sections.recent')"
+                :url="route('admin.dashboard.sections.recent', request()->only(['from', 'to', 'sort']))"
                 :fallback-url="route('admin.dashboard', array_merge(request()->query(), ['full' => 1]))"
                 trigger="visible"
                 skeleton="table"

@@ -1,23 +1,9 @@
-<x-tables.card :paginator="$requests" :total="$requests->total()" :searchable="false" item-label="requests"
+<x-tables.card live-query="permits" :paginator="$requests" :total="$requests->total()" :searchable="false" item-label="requests"
     :per-page-options="[10, 15, 25, 50]" :query-params="$queryParams">
-    <x-tables.toolbar key="permits" :tabs="$tabs" :active="$tab"
-        :query-action="route('admin.permits.index')" :query-params="$queryParams">
-        <x-slot:searchActions>
-            <form method="GET" action="{{ route('admin.permits.index') }}" aria-label="Search and filter permits"
-                data-table-query class="flex flex-wrap items-center gap-2">
-                @foreach (\Illuminate\Support\Arr::only($queryParams, ['permits_tab', 'permits_status', 'per_page', 'full']) as $name => $value)
-                    <input type="hidden" name="{{ $name }}" value="{{ $value }}">
-                @endforeach
-                <x-tables.search name="search" :value="$search" label="Search permits" :max-length="100"
-                    placeholder="Search applicant, reference, permit number, type, or status" />
-                <button type="submit" class="h-10 rounded-lg border border-slate-300 px-3 text-sm dark:border-slate-700">Search</button>
-                <x-tables.filter param="permits_status" title="Request status" all-label="All statuses"
-                    :options="$statuses" :selected="$status" :query-action="route('admin.permits.index')" :query-params="$queryParams" />
-                <x-tables.filter type="select" param="sort" title="Sort by date"
-                    :options="['desc' => 'Descending', 'asc' => 'Ascending']" :selected="$sort" />
-            </form>
-        </x-slot:searchActions>
-    </x-tables.toolbar>
+    <x-tables.toolbar key="permits" :search-url="route('admin.permits.sections.table')" :tabs="$tabs" :active="$tab"
+        :date-action="route('admin.permits.index')" :date-params="$queryParams" :search="true"
+        search-placeholder="Search applicant, reference, permit number, type, or status"
+        :filters="[['name' => 'status', 'title' => 'Request status', 'allLabel' => 'All statuses', 'options' => $statuses, 'selected' => $status]]" />
 
     <div class="account-directory">
         <x-tables.table :heads="[

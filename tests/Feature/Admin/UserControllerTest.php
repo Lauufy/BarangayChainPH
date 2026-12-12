@@ -253,32 +253,37 @@ class UserControllerTest extends TestCase
 
         $query = [
             'users_tab' => 'citizens', 'users_status' => 'suspended',
-            'search' => 'FILTER MATCH', 'users_date' => '2026-02-18', 'per_page' => 5,
+            'search' => 'FILTER MATCH', 'from' => '2026-02-18', 'to' => '2026-02-18', 'sort' => 'oldest', 'per_page' => 5,
         ];
 
         $page = $this->actingAs($admin)->get(route('admin.users.sections.table', $query))
             ->assertOk()
-            ->assertViewHas('paginator', fn ($paginator): bool => $paginator->total() === 7)
-            ->assertViewHas('rows', fn (Collection $rows): bool => $rows->first()->account->is($matches[5]))
-            ->assertSee('Other account')
-            ->assertSee('value="suspended" selected', false)
-            ->assertSee('type="date" name="users_date" value="2026-02-18"', false)
-            ->assertSee('aria-label="Clear date filter"', false);
+            ->assertViewHas('paginator', fn ($paginator): bool => $paginator->total() === 6)
+            ->assertViewHas('rows', fn (Collection $rows): bool => $rows->first()->account->is($matches[0]))
+            ->assertDontSee('Other account')
+            ->assertSee('aria-current="true"', false)
+            ->assertSee('type="date" name="from" value="2026-02-18"', false)
+            ->assertSee('value="oldest" selected', false);
 
         $next = $page->viewData('paginator')->nextPageUrl();
         $this->assertStringStartsWith(route('admin.users.index').'?', $next);
-        $this->assertStringNotContainsString('search=', $next);
-        $this->assertStringContainsString('users_date=2026-02-18', $next);
+        $this->assertStringContainsString('search=FILTER', $next);
+        $this->assertStringContainsString('from=2026-02-18', $next);
+        $this->assertStringContainsString('to=2026-02-18', $next);
+        $this->assertStringContainsString('sort=oldest', $next);
         $this->get($next)->assertOk()->assertSee('citizen_page=2');
         $this->get(route('admin.users.sections.table', $query + ['citizen_page' => 2]))
             ->assertOk()
-            ->assertViewHas('rows', fn (Collection $rows): bool => $rows->last()->account->is($matches[0]));
+            ->assertViewHas('rows', fn (Collection $rows): bool => $rows->last()->account->is($matches[5]));
 
-        unset($query['users_date']);
+        unset($query['from'], $query['to']);
         $this->get(route('admin.users.sections.table', $query))
             ->assertOk()
-            ->assertViewHas('paginator', fn ($paginator): bool => $paginator->total() === 9)
-            ->assertDontSee('Clear date filter');
+            ->assertViewHas('paginator', fn ($paginator): bool => $paginator->total() === 8);
+
+        $this->getJson(route('admin.users.sections.table', ['from' => '2026-02-19', 'to' => '2026-02-18']))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('to');
 
         $this->get(route('admin.users.sections.table', ['users_date' => '2026-02-18']))
             ->assertOk()
@@ -362,7 +367,7 @@ class UserControllerTest extends TestCase
             ->assertViewHas('paginator', fn ($paginator): bool => $paginator->getPageName() === 'all_page');
     }
 
-    public function test_users_search_is_a_page_control_and_does_not_filter_the_database(): void
+    public function test_users_search_filters_the_directory_before_pagination(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
         User::factory()->create(['role' => 'staff', 'name' => 'Visible Staff']);
@@ -370,11 +375,10 @@ class UserControllerTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.users.sections.table', ['search' => 'no-match']))
             ->assertOk()
-            ->assertViewHas('paginator', fn ($paginator): bool => $paginator->total() === 2)
-            ->assertSee('Visible Staff')
-            ->assertSee('data-table-search autocomplete', false)
-            ->assertDontSee('name="search"', false)
-            ->assertDontSee('Updating results');
+            ->assertViewHas('paginator', fn ($paginator): bool => $paginator->total() === 0)
+            ->assertDontSee('Visible Staff')
+            ->assertSee('name="search"', false)
+            ->assertSee('value="no-match"', false);
     }
 
     public function test_create_validation_reopens_the_create_modal(): void

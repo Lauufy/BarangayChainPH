@@ -86,13 +86,13 @@ class AdminTicketInboxTest extends TestCase
                 && $messages->first()->body === 'thread-message-001');
     }
 
-    public function test_ticket_search_query_is_ignored_and_client_search_keeps_the_pager(): void
+    public function test_ticket_search_filters_citizens_and_keeps_the_pager(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
 
         foreach (range('A', 'K') as $index => $letter) {
             $serviceRequest = ServiceRequest::factory()->create([
-                'applicant_name' => 'Ticket Citizen '.$letter,
+                'applicant_name' => 'Ticket Citizen '.$letter.' Needle',
             ]);
             $ticket = $serviceRequest->ticket()->create(['user_id' => $serviceRequest->user_id]);
             $ticket->messages()->create([
@@ -117,14 +117,13 @@ class AdminTicketInboxTest extends TestCase
 
         $response->assertOk()
             ->assertSee('Ticket Citizen A')
-            ->assertSee('Unrelated Citizen')
-            ->assertViewHas('tickets', fn ($tickets): bool => $tickets->total() === 12)
+            ->assertDontSee('Unrelated Citizen')
+            ->assertViewHas('tickets', fn ($tickets): bool => $tickets->total() === 11)
             ->assertSee('data-table-key="communications"', false)
-            ->assertSee('placeholder="Search citizen, reference, or message"', false)
-            ->assertSee('')
+            ->assertSee('placeholder="Search citizen or reference"', false)
             ->assertSee('aria-label="Pagination"', false)
-            ->assertDontSee('name="search"', false)
-            ->assertDontSee('search=')
+            ->assertSee('name="search"', false)
+            ->assertSee('search=Needle')
             ->assertSee('Next page', false);
     }
 
@@ -162,6 +161,7 @@ class AdminTicketInboxTest extends TestCase
             ->assertDontSee('Unrelated inquiry')
             ->assertSee(route('admin.contact-messages.index', [
                 'communications_tab' => 'tickets',
+                'search' => 'Needle',
                 'per_page' => 10,
             ]))
             ->assertSee(route('admin.contact-messages.show', $inquiries->first()))

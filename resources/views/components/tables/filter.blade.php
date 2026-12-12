@@ -32,7 +32,7 @@
     </div>
 @elseif ($type === 'select')
     <select name="{{ $param }}" aria-label="{{ $title ?? $label }}" data-table-query-select
-        {{ $attributes->class('table-query-field min-w-0 w-full px-3 text-sm sm:w-auto') }}>
+        {{ $attributes->class('table-query-field min-w-0 w-full appearance-none px-3 text-sm sm:w-auto') }}>
         @foreach ($options as $value => $text)
             <option value="{{ $value }}" @selected((string) $selected === (string) $value)>{{ $text }}</option>
         @endforeach
@@ -45,8 +45,8 @@
 @endphp
 
 <details {{ $attributes->class('relative') }}>
-    <summary class="flex h-10 cursor-pointer list-none items-center gap-2 rounded-lg border border-(--gray-200) px-3 text-sm font-medium text-(--blue-800) hover:bg-(--gray-50) dark:border-(--gray-700) dark:text-(--blue-100) dark:hover:bg-(--blue-800) [&::-webkit-details-marker]:hidden">
-        <svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 5h18M6 12h12m-9 7h6" /></svg>
+    <summary class="table-control">
+        <svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 5h18l-7 8v5l-4 2v-7L3 5Z" /></svg>
         {{ $selected !== '' ? ($options[$selected] ?? $label) : $label }}
     </summary>
     <div class="absolute right-0 z-20 mt-1 w-44 rounded-xl border border-(--gray-200) bg-(--white) p-1.5 shadow-md dark:border-(--gray-700) dark:bg-(--blue-900)">

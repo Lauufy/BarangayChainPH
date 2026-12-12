@@ -37,7 +37,7 @@ class AdminAuditLogTest extends TestCase
             ->assertSee('Status: pending -> processing');
     }
 
-    public function test_audit_search_stays_in_the_rendered_table_and_is_not_a_server_filter(): void
+    public function test_audit_search_filters_records_across_pages(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
 
@@ -52,7 +52,7 @@ class AdminAuditLogTest extends TestCase
             ]);
         }
 
-        $log = AuditLog::create([
+        AuditLog::create([
             'user_id' => $admin->id,
             'user_role' => 'admin',
             'action' => 'unrelated.event',
@@ -68,20 +68,17 @@ class AdminAuditLogTest extends TestCase
 
         $response->assertOk()
             ->assertSee('Needle Audit Event')
-            ->assertSee('Unrelated Event')
-            ->assertSee('Service Request #999')
+            ->assertViewHas('logs', fn ($logs): bool => $logs->total() === 11)
+            ->assertDontSee('Service Request #999')
             ->assertSee('data-table-key="audit-logs"', false)
-            ->assertSee('placeholder="Search rows on this page"', false)
-            ->assertSee('data-table-search', false)
+            ->assertSee('placeholder="Search actor, action, or affected record"', false)
             ->assertSee('data-audit-download-menu', false)
             ->assertSee('Download')
             ->assertSee('PDF')
             ->assertSee('Reset filters')
-            ->assertDontSee('Apply filters')
-
             ->assertSee('aria-label="Pagination"', false)
-            ->assertDontSee('name="search"', false)
-            ->assertDontSee('search=needle')
+            ->assertSee('name="search"', false)
+            ->assertSee('search=needle')
             ->assertSee('Next page', false);
     }
 

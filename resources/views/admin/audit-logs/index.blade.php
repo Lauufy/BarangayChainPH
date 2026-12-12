@@ -10,8 +10,8 @@
         <nav aria-label="Audit log categories" class="overflow-x-auto border-b border-slate-200 dark:border-slate-700">
             <div class="flex min-w-max gap-1">
                 @foreach ($categories as $category => $label)
-                    @php($tabQuery = array_merge(request()->except(['action', 'page', 'category', 'search']), ['category' => $category]))
-                    <a href="{{ route('admin.audit-logs.index', $tabQuery) }}"
+                    @php($tabQuery = array_merge(request()->except(['page', 'category']), ['category' => $category]))
+                    <a href="{{ route('admin.audit-logs.index', $tabQuery) }}" data-live-query-nav="audit-logs-results"
                         @if ($activeCategory === $category) aria-current="page" @endif
                         class="-mb-px border-b-2 px-3 py-3 text-sm font-medium transition {{ $activeCategory === $category ? 'border-blue-600 text-blue-700 dark:border-blue-400 dark:text-blue-300' : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white' }}">
                         {{ $label }}
@@ -25,8 +25,8 @@
             @include('admin.audit-logs.partials.table', $tableData)
         @else
             <x-lazy
-                :url="route('admin.audit-logs.sections.table', request()->except('search'))"
-                :fallback-url="route('admin.audit-logs.index', array_merge(request()->except('search'), ['full' => 1]))"
+                :url="route('admin.audit-logs.sections.table', request()->query())"
+                :fallback-url="route('admin.audit-logs.index', array_merge(request()->query(), ['full' => 1]))"
                 trigger="visible"
                 skeleton="table"
                 :rows="20"

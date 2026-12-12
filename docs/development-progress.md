@@ -608,3 +608,76 @@ The migration files show that the catch-all RLS migration only covers tables pre
 - The shared application form renders Back using the entry controller's named route. For admins and staff, the first step returns to the current resident's walk-in service picker. For citizens, it returns to Services. Later steps and privacy Cancel stay within the form.
 - Walk-in submission errors redirect to the named walk-in form and preserve input. Successful submissions open the staff acknowledgment. The breadcrumb, permission middleware, and database required no changes.
 - Updated the service application controller, shared create view, and the walk-in and citizen submission feature tests. The focused run passed 38 tests with 493 assertions. Pint, the Vite build, and `git diff --check` passed.
+
+## Admin table date filters and sort
+
+- Date and Newest/Oldest controls cover Users, Resident Registry, Service Requests, Identity Verification, Document Authentication, Blockchain Ledger, Audit Logs, both Communications tabs, Contract Deployment History, Dashboard Recent Permit Requests, and the Reports blockchain transaction list.
+- The shared Blade controls reuse the table toolbar, search, status filter, pager, and loading button. Date ranges use inclusive Manila days. Database queries apply filters and stable date order before pagination or the existing preview limits. Report transaction dates narrow the selected report period. Rows with missing dates follow dated records, and the existing user, audit, and document date links remain supported.
+- No migrations, dependencies, hosted data changes, or on-chain operations were required. Ticket search uses citizen and reference fields. Ticket message bodies remain encrypted.
+
+- The focused in-memory SQLite run passed 115 of 118 tests with 1,104 assertions. Two directory display assertions and one permit processing-history label assertion failed. Vite, compiled Blade syntax, the JavaScript checks for date boundaries, popover placement and sort submission, and `git diff --check` passed. The phase was verified locally with synthetic data.
+
+### Files changed for admin date and sort controls
+
+**Laravel queries and validation**
+
+- `app/Exports/AuditLogsExport.php`
+- `app/Http/Controllers/Admin/AuditLogController.php`
+- `app/Http/Controllers/Admin/BlockchainLedgerController.php`
+- `app/Http/Controllers/Admin/ContactMessageController.php`
+- `app/Http/Controllers/Admin/DashboardController.php`
+- `app/Http/Controllers/Admin/DocumentAuthenticationController.php`
+- `app/Http/Controllers/Admin/IdentityReviewController.php`
+- `app/Http/Controllers/Admin/PermitController.php`
+- `app/Http/Controllers/Admin/ReportController.php`
+- `app/Http/Controllers/Admin/ResidentController.php`
+- `app/Http/Controllers/Admin/SmartContractController.php`
+- `app/Http/Controllers/Admin/UserController.php`
+- `app/Http/Requests/Admin/ReportFilterRequest.php`
+- `app/Services/DashboardDataService.php`
+- `app/Services/ReportService.php`
+- `app/Support/AdminTableQuery.php`
+
+**Table components and frontend behavior**
+
+- `resources/css/app.css`
+- `resources/js/global/table-details.js`
+- `resources/views/components/partials/live-sync.blade.php`
+- `resources/views/components/tables/date-filter.blade.php`
+- `resources/views/components/tables/filter.blade.php`
+- `resources/views/components/tables/pager.blade.php`
+- `resources/views/components/tables/query-fields.blade.php`
+- `resources/views/components/tables/sort.blade.php`
+- `resources/views/components/tables/toolbar.blade.php`
+
+**Admin views**
+
+- `resources/views/admin/audit-logs/index.blade.php`
+- `resources/views/admin/audit-logs/partials/table.blade.php`
+- `resources/views/admin/blockchain-ledger/partials/table.blade.php`
+- `resources/views/admin/dashboard/index.blade.php`
+- `resources/views/admin/dashboard/partials/recent.blade.php`
+- `resources/views/admin/document-authentication/partials/table.blade.php`
+- `resources/views/admin/identity-verifications/partials/table.blade.php`
+- `resources/views/admin/permits/partials/table.blade.php`
+- `resources/views/admin/reports/partials/filters.blade.php`
+- `resources/views/admin/reports/tabs/verification.blade.php`
+- `resources/views/admin/residents/index.blade.php`
+- `resources/views/admin/smart-contracts/index.blade.php`
+- `resources/views/admin/smart-contracts/partials/content.blade.php`
+- `resources/views/admin/tickets/partials/table.blade.php`
+- `resources/views/admin/users/partials/table.blade.php`
+
+**Regression tests and progress log**
+
+- `docs/development-progress.md`
+- `tests/Feature/Admin/UserControllerTest.php`
+- `tests/Feature/AdminTicketInboxTest.php`
+- `tests/Feature/Audit/AdminAuditLogTest.php`
+- `tests/Feature/Verification/AdminBlockchainLedgerTest.php`
+- `tests/Feature/Verification/AdminDocumentAuthenticationTest.php`
+
+### Automatic admin table search
+
+- The shared `tables/live-search.blade.php`, `tables/card.blade.php`, `tables/toolbar.blade.php`, and `global/table-details.js` restore search-as-you-type across Users, Resident Registry, Service Requests, both Verification lists, Blockchain Ledger, Audit Logs, and Communications. Search waits 300 ms after typing, refreshes the database results in place, and retains applied filters and keyboard focus. The Users table refreshes the record data for its dialogs, and Audit Logs retains the search when switching categories.
+- Vite, Blade compilation, and a JavaScript interaction check passed. In-memory SQLite passed 81 of 84 feature tests with 862 assertions. The same two directory display assertions and one permit processing-history assertion failed. In-app browser validation timed out connecting to the synthetic local fixture.

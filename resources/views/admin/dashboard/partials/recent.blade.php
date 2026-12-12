@@ -1,9 +1,16 @@
 @if ($recentPermits !== null)
-    <section class="{{ $panel }} min-w-0 overflow-hidden">
+    <section class="{{ $panel }} min-w-0">
         <div class="{{ $panelHead }} flex flex-wrap items-center justify-between gap-3">
             <h2 class="{{ $panelTitle }}">Recent Permit Requests</h2>
             <a href="{{ route('admin.permits.index') }}"
                 class="bg-(--gray-100) text-(--gray-700) hover:bg-(--gray-200) dark:text-(--gray-200) shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors dark:bg-white/10 dark:hover:bg-white/20">View all</a>
+        </div>
+        <div class="flex flex-wrap gap-2 px-5 py-3">
+            @php
+                $recentParams = request()->only(['from', 'to', 'sort', 'full']);
+            @endphp
+            <x-tables.date-filter :action="route('admin.dashboard')" :params="$recentParams" />
+            <x-tables.sort :action="route('admin.dashboard')" :params="$recentParams" />
         </div>
         <x-tables.table :heads="['Reference', 'Permit Type', 'Date', 'Status', ['label' => 'Action', 'align' => 'right']]"
             :empty="$recentPermits->isEmpty()" message="No recent permit requests to display." hint="">

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Exports\BlockchainLedgerExport;
 use App\Http\Controllers\Controller;
 use App\Models\BlockchainRecord;
+use App\Support\AdminTableQuery;
 use App\Support\CacheVersion;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -25,7 +26,9 @@ class BlockchainLedgerController extends Controller
 
     public function index(Request $request, BlockchainLedgerExport $export): View
     {
-        if (! $request->boolean('full')) {
+        if (! AdminTableQuery::fullPage($request)) {
+            AdminTableQuery::filters($request);
+
             return view('admin.blockchain-ledger.index', ['fullPage' => false]);
         }
 
@@ -90,13 +93,20 @@ class BlockchainLedgerController extends Controller
         $perPage = min(max($request->integer('per_page', 10), 5), 50);
 
         // Ignore unknown status values
-        $status = $request->query('status');
+        $status = $request->query('blockchain-ledger_status', $request->query('status'));
         $status = is_string($status) && array_key_exists($status, self::STATUSES) ? $status : null;
 
-        $records = $export->query($request)
+        $filters = AdminTableQuery::filters($request);
+        $search = AdminTableQuery::search($request);
+        $query = $export->query($request)
             ->when($status, fn ($query) => $query->whereRaw(BlockchainRecord::STATE_SQL.' = ?', [$status]))
-            ->paginate($perPage)
-            ->appends($request->except('search'));
+            ->when($search !== '', fn ($query) => $query->where(function ($match) use ($search): void {
+                AdminTableQuery::matches($match, $search, ['tx_hash', 'revoke_tx_hash']);
+                $match->orWhereHas('issuedDocument', fn ($document) => AdminTableQuery::matches($document, $search, ['document_number', 'file_hash']));
+            }));
+        AdminTableQuery::dates($query, $filters, 'recorded_at');
+        $records = AdminTableQuery::order($query, $filters, 'recorded_at')->paginate($perPage)
+            ->setPath(route('admin.blockchain-ledger.index'))->withQueryString();
 
         return [
             'records' => $records,

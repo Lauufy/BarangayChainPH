@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Services\DashboardDataService;
+use App\Support\AdminTableQuery;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -34,7 +35,9 @@ class DashboardController extends Controller
             'miniNumber' => 'mt-1 text-2xl font-bold tabular-nums text-(--gray-900) dark:text-(--gray-50)',
         ];
 
-        if (! $request->boolean('full')) {
+        if (! AdminTableQuery::fullPage($request)) {
+            AdminTableQuery::filters($request);
+
             return view('admin.dashboard.index', $viewData + ['fullPage' => false]);
         }
 
@@ -49,7 +52,7 @@ class DashboardController extends Controller
             'requestStatus' => $charts['request_status'],
             'requestStatusTotal' => array_sum($charts['request_status']),
             'permitAnalytics' => $dashboard->permitAnalytics($user),
-            'recentPermits' => $dashboard->recentPermits($user),
+            'recentPermits' => $dashboard->recentPermits($user, AdminTableQuery::filters($request)),
         ]);
     }
 
@@ -87,13 +90,13 @@ class DashboardController extends Controller
         ]);
     }
 
-    public function recent(DashboardDataService $dashboard): View
+    public function recent(Request $request, DashboardDataService $dashboard): View
     {
         $user = auth()->user();
         abort_unless($user->hasPermission('permits.review'), 403);
 
         return view('admin.dashboard.partials.permit-overview', [
-            'recentPermits' => $dashboard->recentPermits($user),
+            'recentPermits' => $dashboard->recentPermits($user, AdminTableQuery::filters($request)),
             'permitAnalytics' => $dashboard->permitAnalytics($user),
             'panel' => 'rounded-2xl border border-(--gray-200) bg-(--white) shadow-sm dark:border-white/10 dark:bg-(--gray-800)',
             'panelHead' => 'border-b border-(--gray-200) px-5 py-4 dark:border-white/10',

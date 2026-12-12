@@ -10,6 +10,7 @@
             <input type="hidden" name="full" value="1">
         @endif
         <input type="hidden" name="tab" value="{{ $activeTab }}">
+        <x-tables.query-fields :params="\Illuminate\Support\Arr::only($exportQuery, ['transactions_from', 'transactions_to', 'sort'])" />
         <div class="flex flex-wrap gap-2" role="group" aria-label="Date presets">
             @foreach (['today' => 'Today', 'week' => 'This week', 'month' => 'This month', 'last30' => 'Last 30 days', 'quarter' => 'This quarter', 'year' => 'This year'] as $preset => $presetLabel)
                 <button type="button" data-report-preset="{{ $preset }}" aria-pressed="false"

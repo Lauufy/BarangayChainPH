@@ -4,6 +4,7 @@ namespace App\Exports;
 
 use App\Exports\Contracts\AdminExport;
 use App\Models\AuditLog;
+use App\Support\AdminTableQuery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -43,11 +44,10 @@ class AuditLogsExport implements AdminExport
             'action' => ['nullable', 'string', 'max:255'],
             'outcome' => ['nullable', Rule::in(['success', 'failed', 'pending', 'unknown'])],
             'date' => ['nullable', 'date'],
-            'from' => ['nullable', 'date', 'required_with:to', 'before_or_equal:to'],
-            'to' => ['nullable', 'date', 'required_with:from', 'after_or_equal:from'],
+            ...AdminTableQuery::rules($request->query()),
             'from_time' => ['nullable', 'date_format:H:i'],
             'to_time' => ['nullable', 'date_format:H:i'],
-            'sort' => ['nullable', Rule::in(['newest', 'oldest'])],
+            'search' => ['nullable', 'string', 'max:120'],
         ]);
 
         $validated['category'] ??= 'all';
@@ -65,7 +65,10 @@ class AuditLogsExport implements AdminExport
 
     public function query(Request $request): Builder
     {
-        return $this->queryFromFilters($this->filters($request));
+        $filters = $this->filters($request);
+        unset($filters['search']);
+
+        return $this->queryFromFilters($filters);
     }
 
     public function queryFromFilters(array $filters): Builder
@@ -73,36 +76,47 @@ class AuditLogsExport implements AdminExport
         $query = AuditLog::query()->with('user');
         $this->applyCategory($query, $filters['category'] ?? 'all');
 
-        return $query
-            ->when($filters['user_id'] ?? null, fn (Builder $q, int|string $id) => $q->where(function (Builder $actor) use ($id): void {
-                $actor->where('user_id', $id)->orWhere('actor_reference', (string) $id);
-            }))
+        $query->when($filters['user_id'] ?? null, fn (Builder $q, int|string $id) => $q->where(function (Builder $actor) use ($id): void {
+            $actor->where('user_id', $id)->orWhere('actor_reference', (string) $id);
+        }))
             ->when($filters['user_role'] ?? null, fn (Builder $q, string $role) => $q->where('user_role', $role))
             ->when($filters['action'] ?? null, fn (Builder $q, string $action) => $q->where('action', $action))
             ->when($filters['outcome'] ?? null, fn (Builder $q, string $outcome) => $outcome === 'unknown'
-                ? $q->whereNull('outcome') : $q->where('outcome', $outcome))
+            ? $q->whereNull('outcome') : $q->where('outcome', $outcome))
             ->when(($filters['from'] ?? null) || ($filters['to'] ?? null) || ($filters['date'] ?? null), function (Builder $q) use ($filters): void {
-                $from = $filters['from'] ?? $filters['date'] ?? $filters['to'];
-                $to = $filters['to'] ?? $filters['date'] ?? $filters['from'];
-                $start = Carbon::parse($from, 'Asia/Manila')->setTimeFromTimeString($filters['from_time'] ?? '00:00')->startOfMinute();
-                $end = Carbon::parse($to, 'Asia/Manila')->setTimeFromTimeString($filters['to_time'] ?? '23:59')->endOfMinute();
-                if ($end->lessThan($start)) {
+                $from = $filters['from'] ?? $filters['date'] ?? null;
+                $to = $filters['to'] ?? $filters['date'] ?? null;
+                $start = $from === null ? null : Carbon::parse($from, 'Asia/Manila')->setTimeFromTimeString($filters['from_time'] ?? '00:00');
+                $end = $to === null ? null : Carbon::parse($to, 'Asia/Manila')->setTimeFromTimeString($filters['to_time'] ?? '23:59')->addMinute();
+                if ($start && $end && $end->lessThanOrEqualTo($start)) {
                     throw ValidationException::withMessages([
                         'to_time' => 'The end time must be after the start time.',
                     ]);
                 }
-                $startUtc = $start->copy()->utc();
-                $endUtc = $end->copy()->utc();
-
-                $q->where(function (Builder $timeQuery) use ($start, $end, $startUtc, $endUtc): void {
-                    $timeQuery->whereBetween('occurred_at_utc', [$startUtc->format('Y-m-d H:i:sP'), $endUtc->format('Y-m-d H:i:sP')])
-                        ->orWhere(function (Builder $legacy) use ($start, $end): void {
-                            $legacy->whereNull('occurred_at_utc')->whereBetween('created_at', [$start, $end]);
-                        });
+                $q->where(function (Builder $timeQuery) use ($start, $end): void {
+                    $timeQuery->where(function (Builder $dated) use ($start, $end): void {
+                        $dated->whereNotNull('occurred_at_utc')
+                            ->when($start, fn (Builder $query) => $query->where('occurred_at_utc', '>=', $start->copy()->utc()->format('Y-m-d H:i:sP')))
+                            ->when($end, fn (Builder $query) => $query->where('occurred_at_utc', '<', $end->copy()->utc()->format('Y-m-d H:i:sP')));
+                    })->orWhere(function (Builder $legacy) use ($start, $end): void {
+                        $legacy->whereNull('occurred_at_utc')
+                            ->when($start, fn (Builder $query) => $query->where('created_at', '>=', $start->copy()->setTimezone(config('app.timezone'))))
+                            ->when($end, fn (Builder $query) => $query->where('created_at', '<', $end->copy()->setTimezone(config('app.timezone'))));
+                    });
                 });
             })
-            ->orderBy('created_at', ($filters['sort'] ?? 'newest') === 'oldest' ? 'asc' : 'desc')
-            ->orderBy('id', ($filters['sort'] ?? 'newest') === 'oldest' ? 'asc' : 'desc');
+            ->when(filled($filters['search'] ?? null), fn (Builder $q) => $q->where(function (Builder $match) use ($filters): void {
+                AdminTableQuery::matches($match, $filters['search'], ['action', 'actor_name', 'actor_reference', 'subject_type', 'subject_id', 'outcome']);
+                $match->orWhereHas('user', fn (Builder $actor) => AdminTableQuery::matches($actor, $filters['search'], ['name']));
+            }));
+
+        $connection = $query->getModel()->getConnection();
+        $timezone = $connection->getPdo()->quote(config('app.timezone'));
+        $date = $connection->getDriverName() === 'pgsql'
+            ? "COALESCE(occurred_at_utc, created_at AT TIME ZONE {$timezone})"
+            : "COALESCE(datetime(occurred_at_utc), datetime(created_at || ' ".now(config('app.timezone'))->format('P')."'))";
+
+        return AdminTableQuery::order($query, $filters, $date);
     }
 
     public function actions(string $category): array

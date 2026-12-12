@@ -1,7 +1,54 @@
+function fitDatePopover(details) {
+    const panel = details.querySelector('[data-table-date-form]');
+    panel.style.translate = '';
+    const { left, right } = panel.getBoundingClientRect();
+    const gutter = 12;
+    const shift = Math.max(gutter - left, 0) - Math.max(right - document.documentElement.clientWidth + gutter, 0);
+    if (shift) panel.style.translate = `${shift}px`;
+}
+
+document.addEventListener('toggle', event => {
+    if (event.target.matches('[data-table-date][open]')) fitDatePopover(event.target);
+}, true);
+
+window.addEventListener('resize', () => {
+    document.querySelectorAll('[data-table-date][open]').forEach(fitDatePopover);
+});
+
+document.addEventListener('input', event => {
+    const input = event.target.closest('[data-date-from]');
+    if (input) input.form.querySelector('[data-date-to]').min = input.value || '0001-01-02';
+});
+
+document.addEventListener('click', event => {
+    for (const popover of document.querySelectorAll('[data-table-date][open]')) {
+        if (!popover.contains(event.target)) popover.open = false;
+    }
+    const download = document.querySelector('[data-audit-download-menu][open]');
+    if (download && (!download.contains(event.target) || event.target.closest('a'))) download.open = false;
+});
+
+document.addEventListener('keydown', event => {
+    const popover = event.target.closest('[data-table-date][open]');
+    if (event.key === 'Escape' && popover) {
+        popover.open = false;
+        popover.querySelector('summary').focus();
+    }
+    if (event.key === 'Escape') {
+        const download = document.querySelector('[data-audit-download-menu][open]');
+        if (download) download.open = false;
+    }
+});
+
 document.addEventListener('change', event => {
-    const control = event.target.closest('[data-table-query-select], [data-table-query-date]');
-    if (control?.form?.matches('[data-table-query]')) {
-        control.form.requestSubmit();
+    const control = event.target.closest('[data-table-query-select], [data-table-query-date], [data-audit-filter]');
+    const form = control?.form;
+    if (form?.matches('[data-table-query]')) {
+        form.requestSubmit();
+    } else if (form?.matches('[data-audit-filter-form]')) {
+        form.querySelector('[data-audit-filter-loading]').hidden = false;
+        form.setAttribute('aria-busy', 'true');
+        form.requestSubmit();
     }
 });
 
@@ -33,17 +80,39 @@ function filterTableRows(input) {
 
 const liveQueries = new WeakMap();
 
+function syncUserDirectory(container = document) {
+    const records = container.querySelector('[data-user-directory]');
+    if (!records) return;
+
+    const { users, directory } = JSON.parse(records.content.textContent);
+    window.userRecords = users;
+    window.directoryRecords = directory;
+    window.userInitials = name => (name || '').trim().split(/\s+/).slice(0, 2)
+        .map(word => word.charAt(0).toUpperCase()).join('');
+}
+
+syncUserDirectory();
+document.addEventListener('lazy:loaded', event => syncUserDirectory(event.detail.container));
+document.addEventListener('admin:content-swapped', () => syncUserDirectory());
+
 async function refreshTableQuery(region, input, signal) {
     const errorMessage = region.querySelector('[data-live-query-error]');
-    const url = new URL(input.form.action);
+    const form = input.form;
+    const url = new URL(form.action);
+    for (const [name, value] of new FormData(form)) {
+        if (name !== input.name && value !== '') url.searchParams.set(name, value);
+    }
     const term = input.value.trim();
     if (term) url.searchParams.set(input.name, term);
+    else url.searchParams.delete(input.name);
 
+    const endpoint = new URL(form.dataset.liveQueryUrl || url);
+    endpoint.search = url.search;
     region.setAttribute('aria-busy', 'true');
     errorMessage.hidden = true;
 
     try {
-        const response = await fetch(url, { headers: { Accept: 'text/html' }, signal });
+        const response = await fetch(endpoint, { headers: { Accept: 'text/html', 'X-Requested-With': 'XMLHttpRequest' }, signal });
         if (!response.ok || response.redirected) throw new Error('Table query failed.');
 
         const page = new DOMParser().parseFromString(await response.text(), 'text/html');
@@ -60,6 +129,17 @@ async function refreshTableQuery(region, input, signal) {
             nextInput.value = value;
             nextInput.focus({ preventScroll: true });
             nextInput.setSelectionRange(selectionStart, selectionEnd);
+        }
+        syncUserDirectory(region);
+        const section = region.closest('[data-lazy-section]');
+        if (section && form.dataset.liveQueryUrl) {
+            section.dataset.lazyBaseUrl = endpoint.href;
+        }
+        for (const link of document.querySelectorAll(`[data-live-query-nav="${region.id}"]`)) {
+            const target = new URL(link.href);
+            if (term) target.searchParams.set(input.name, term);
+            else target.searchParams.delete(input.name);
+            link.href = target.href;
         }
         window.history.replaceState(window.history.state, '', url);
     } catch {

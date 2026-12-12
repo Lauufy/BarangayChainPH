@@ -11,7 +11,13 @@
     'queryAction' => null,
     'queryParams' => [],
     'queryFilters' => [],
+    'dateAction' => null,
+    'dateParams' => null,
+    'dateLegacy' => null,
+    'dateLegacyKeys' => [],
+    'dateClearKeys' => [],
     'search' => false,
+    'searchUrl' => null,
     'searchPlaceholder' => 'Start searching...',
     'exportUrl' => null,
     'addLabel' => null,
@@ -22,6 +28,8 @@
 @php
     $tabParam = "{$key}_tab";
     $pageParam = "{$key}_page";
+    $controlParams = $dateAction ? ($dateParams ?? request()->except(['page', $pageParam, ...$tabReset])) : [];
+    $tabAction = $dateAction ?? $queryAction;
 
     // A single tab is shown the same way as a total.
     if (count($tabs) === 1) {
@@ -54,8 +62,8 @@
                         $isActive = (string) $activeTab === (string) $value;
                         $tab = is_array($tab) ? $tab : ['label' => $tab];
                     @endphp
-                    <a href="{{ $queryAction
-                        ? url()->query($queryAction, [$tabParam => $value] + $queryParams)
+                    <a href="{{ $tabAction
+                        ? url()->query($tabAction, [$tabParam => $value] + ($dateAction ? $controlParams : $queryParams))
                         : ($tabRoute
                         ? route($tabRoute, array_merge(request()->except(array_merge([$pageParam, 'page', 'search'], $tabReset)), [$tabParam => $value]))
                         : request()->fullUrlWithQuery(array_merge(array_fill_keys($tabReset, null), [$tabParam => $value, $pageParam => null, 'page' => null, 'search' => null]))) }}"
@@ -107,15 +115,24 @@
         </div>
     @endif
 
-    @if ((!$queryAction && ($search || count($filters))) || isset($searchActions) || $exportUrl || $addLabel)
+    @if ($dateAction || (!$queryAction && ($search || count($filters))) || isset($searchActions) || $exportUrl || $addLabel)
     <div class="flex flex-wrap items-center gap-2">
-        @if ($search && !$queryAction)
+        @if ($search && $dateAction)
+            <x-tables.live-search :action="$dateAction" :url="$searchUrl" :params="$controlParams"
+                :value="\App\Support\AdminTableQuery::search(request())" :placeholder="$searchPlaceholder" />
+        @elseif ($search && !$queryAction)
             <x-tables.search :placeholder="$searchPlaceholder" />
         @endif
 
+        @if ($dateAction)
+            <x-tables.date-filter :action="$dateAction" :params="$controlParams" :legacy="$dateLegacy" :legacy-keys="$dateLegacyKeys" :clear-keys="$dateClearKeys" align="responsive" />
+            <x-tables.sort :action="$dateAction" :params="$controlParams" />
+        @endif
+
         @foreach ($filters as $filter)
-            <x-tables.filter :param="$key . '_' . $filter['name']" :options="$filter['options']"
-                :selected="$filter['selected'] ?? request($key . '_' . $filter['name'])"
+            <x-tables.filter :param="$filter['param'] ?? $key . '_' . $filter['name']" :options="$filter['options']"
+                :selected="$filter['selected'] ?? request($filter['param'] ?? $key . '_' . $filter['name'])"
+                :query-action="$dateAction" :query-params="$controlParams"
                 :label="$filter['label'] ?? 'Filter'" :title="$filter['title'] ?? null"
                 :all-label="$filter['allLabel'] ?? 'All'" :reset="[$pageParam]" />
         @endforeach

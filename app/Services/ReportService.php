@@ -8,6 +8,7 @@ use App\Models\IssuedDocument;
 use App\Models\ServiceRequest;
 use App\Models\User;
 use App\Models\VerificationLog;
+use App\Support\AdminTableQuery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -498,9 +499,17 @@ class ReportService
         ];
 
         $records = (clone $query)->with(['issuedDocument.serviceRequest']);
+        $date = 'COALESCE(blockchain_records.recorded_at, blockchain_records.created_at)';
+        $tableFilters = ['from' => $filters['transactions_from'] ?? null, 'to' => $filters['transactions_to'] ?? null] + $filters;
+        if (! $allRows) {
+            AdminTableQuery::dates($records, $tableFilters, $date);
+        }
+        $tableTotal = ! $allRows && (isset($tableFilters['from']) || isset($tableFilters['to']))
+            ? (clone $records)->count()
+            : array_sum($counts);
         $transactions = $allRows
             ? $records->lazyByIdDesc(250)
-            : $records->latest('created_at')->orderByDesc('id')->limit(5)->get();
+            : AdminTableQuery::order($records, $tableFilters, $date, 'blockchain_records.id')->limit(5)->get();
         $rows = $transactions->map(function (BlockchainRecord $record) use ($allRows): array {
             $request = $record->issuedDocument?->serviceRequest;
             $status = match (true) {
@@ -525,6 +534,7 @@ class ReportService
         return [
             'total' => array_sum($counts),
             ...$counts,
+            'table_total' => $tableTotal,
             'recent' => $allRows ? $rows : $rows->all(),
         ];
     }

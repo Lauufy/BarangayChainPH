@@ -7,6 +7,7 @@
         <x-admin.page-header title="Smart Contract Management" text="Manage permit recording and inspect deployment history.">
             <form method="GET" action="{{ route('admin.smart-contracts.index') }}" data-busy="Refreshing…">
                 <input type="hidden" name="refresh" value="1">
+                <x-tables.query-fields :params="request()->only(['from', 'to', 'sort', 'full', 'deployments'])" />
                 <button class="inline-flex h-9 items-center justify-center rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--blue-500) disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">
                     <svg class="mr-2 size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -32,7 +33,7 @@
         @else
             <x-lazy
                 :url="route('admin.smart-contracts.sections.content', request()->query())"
-                :fallback-url="route('admin.smart-contracts.index', ['full' => 1])"
+                :fallback-url="route('admin.smart-contracts.index', ['full' => 1] + request()->query())"
                 trigger="load"
                 skeleton="block"
                 height="min-h-[1700px] lg:min-h-[1200px]"

@@ -1,8 +1,9 @@
 @use('Illuminate\Support\Str')
 
-<x-tables.card :paginator="$records" :searchable="false" :per-page-options="[5, 10, 15, 25]" item-label="records">
-    <x-tables.toolbar key="blockchain-ledger" :total="$total" total-label="All Transactions" :search="true"
-        search-placeholder="Search by transaction or permit number"
+<x-tables.card live-query="blockchain-ledger" :paginator="$records" :searchable="false" :per-page-options="[5, 10, 15, 25]" item-label="records">
+    <x-tables.toolbar key="blockchain-ledger" :search-url="route('admin.blockchain-ledger.sections.table')" :total="$total" total-label="All Transactions" :search="true"
+        search-placeholder="Search by transaction or permit number" :date-action="route('admin.blockchain-ledger.index')"
+        :date-params="array_filter(['blockchain-ledger_status' => $status] + request()->except(['page', 'status']))"
         :filters="[[ 'name' => 'status', 'title' => 'Transaction status', 'allLabel' => 'All statuses', 'options' => $statuses, 'selected' => $status ]]">
     </x-tables.toolbar>
     <x-tables.table :heads="['Permit', 'Issue Transaction', 'Revoke Transaction', 'Document Hash', 'Status', 'Recorded']"

@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\IssuedDocument;
 use App\Models\ServiceRequest;
 use App\Services\IssuedPdfPreview;
+use App\Support\AdminTableQuery;
 use App\Support\CacheVersion;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -66,7 +67,10 @@ class DocumentAuthenticationController extends Controller
             ? IssuedDocument::query()->with(['serviceRequest', 'blockchainRecord', 'releaser'])
                 ->findOrFail($request->validate(['document' => ['required', 'integer']])['document'])
             : null;
-        $fullPage = ! $canViewDocuments || $request->boolean('full');
+        $fullPage = ! $canViewDocuments || AdminTableQuery::fullPage($request);
+        if (! $fullPage) {
+            AdminTableQuery::filters($request);
+        }
         $data = ['fullPage' => $fullPage, 'canViewDocuments' => $canViewDocuments];
 
         if ($fullPage) {
@@ -151,18 +155,26 @@ class DocumentAuthenticationController extends Controller
             default => null,
         };
 
-        $documents = $export->query($request)
+        $filters = AdminTableQuery::filters($request);
+        $search = AdminTableQuery::search($request);
+        $query = $export->query($request)
             ->when($onlyDocument, fn ($query) => $query->whereKey($onlyDocument->id))
             ->when($status === 'active', fn ($query) => $query->whereNull('revoked_at'))
             ->when($status === 'replaced', fn ($query) => $query->whereNotNull('revoked_at'))
-            ->when($from, fn ($query) => $query->where('issued_at', '>=', $from))
-            ->paginate($perPage)
-            ->appends($request->except('search', 'document'));
+            ->when($from && ! isset($filters['from']) && ! isset($filters['to']), fn ($query) => $query->where('issued_at', '>=', $from))
+            ->when($search !== '', fn ($query) => $query->where(function ($match) use ($search): void {
+                AdminTableQuery::matches($match, $search, ['document_number']);
+                $match->orWhereHas('serviceRequest', fn ($permit) => AdminTableQuery::matches($permit, $search, ['applicant_name', 'permit_number', 'reference_number']));
+            }));
+        AdminTableQuery::dates($query, $filters, 'issued_at');
+        $documents = AdminTableQuery::order($query, $filters, 'issued_at')->paginate($perPage)
+            ->setPath(route('admin.document-authentication.index'))->appends($request->except('document'));
 
         return [
             'documents' => $documents,
             'totalDocuments' => $onlyDocument ? $documents->total() : IssuedDocument::count(),
             'canViewDocumentPdf' => $onlyDocument === null,
+            'legacyDate' => $from?->toDateString(),
         ];
     }
 }

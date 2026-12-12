@@ -6,6 +6,7 @@ use App\Exports\TicketsExport;
 use App\Http\Controllers\Controller;
 use App\Mail\ContactMessageReplyMail;
 use App\Models\ContactMessage;
+use App\Support\AdminTableQuery;
 use App\Support\ConversationPaginator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,8 +17,14 @@ use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 class ContactMessageController extends Controller
 {
-    public function index(): View
+    public function index(Request $request, TicketsExport $export): View
     {
+        if (AdminTableQuery::fullPage($request)) {
+            return $this->sectionTable($request, $export);
+        }
+
+        AdminTableQuery::filters($request);
+
         return view('admin.tickets.index');
     }
 
@@ -27,38 +34,33 @@ class ContactMessageController extends Controller
         $perPage = in_array($perPage, [10, 15, 25, 50], true) ? $perPage : 15;
 
         $onInquiries = $request->query('communications_tab') === 'inquiries';
-        $search = trim((string) $request->query('search', ''));
+        $search = AdminTableQuery::search($request);
+        $filters = AdminTableQuery::filters($request);
         $paginationQuery = $request->except(['page', 'communications_page']);
         $paginationPath = $request->boolean('full')
             ? route('admin.contact-messages.sections.table')
             : route('admin.contact-messages.index');
 
         if (! $onInquiries) {
-            unset($paginationQuery['search']);
-
-            $tickets = $export->query($request)
-                ->paginate($perPage)
+            $query = $export->query($request)
+                ->when($search !== '', fn ($query) => $query->where(function ($match) use ($search): void {
+                    AdminTableQuery::matches($match, $search, ['status', 'id']);
+                    $match->orWhereHas('user', fn ($user) => AdminTableQuery::matches($user, $search, ['name', 'email']))
+                        ->orWhereHas('serviceRequest', fn ($permit) => AdminTableQuery::matches($permit, $search, ['applicant_name', 'reference_number']));
+                }));
+            AdminTableQuery::dates($query, $filters, 'updated_at');
+            $tickets = AdminTableQuery::order($query, $filters, 'updated_at')->paginate($perPage)
                 ->setPath($paginationPath)
                 ->appends($paginationQuery);
 
             $contactMessages = null;
         } else {
             $tickets = null;
-            $contactMessages = ContactMessage::query()
+            $query = ContactMessage::query()
                 ->select(['id', 'first_name', 'last_name', 'email', 'subject', 'body', 'service', 'status', 'updated_at'])
-                ->when($search !== '', function ($query) use ($search) {
-                    $like = '%'.$search.'%';
-
-                    $query->where(function ($q) use ($like) {
-                        $q->where('first_name', 'like', $like)
-                            ->orWhere('last_name', 'like', $like)
-                            ->orWhere('email', 'like', $like)
-                            ->orWhere('subject', 'like', $like)
-                            ->orWhere('body', 'like', $like);
-                    });
-                })
-                ->latest('updated_at')
-                ->paginate($perPage, ['*'], 'communications_page')
+                ->when($search !== '', fn ($query) => $query->where(fn ($match) => AdminTableQuery::matches($match, $search, ['first_name', 'last_name', 'email', 'subject', 'body'])));
+            AdminTableQuery::dates($query, $filters, 'updated_at');
+            $contactMessages = AdminTableQuery::order($query, $filters, 'updated_at')->paginate($perPage, ['*'], 'communications_page')
                 ->setPath($paginationPath)
                 ->appends($paginationQuery);
         }
@@ -70,7 +72,7 @@ class ContactMessageController extends Controller
             'showingTickets' => ! $onInquiries,
         ];
 
-        if ($request->boolean('full')) {
+        if (AdminTableQuery::fullPage($request)) {
             return view('admin.tickets.index', $tableData + ['fullTable' => true]);
         }
 

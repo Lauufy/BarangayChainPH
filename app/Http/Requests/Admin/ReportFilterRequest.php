@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Admin;
 
 use App\Services\ReportFilters;
+use App\Support\AdminTableQuery;
 use Illuminate\Foundation\Http\FormRequest;
 
 class ReportFilterRequest extends FormRequest
@@ -22,7 +23,8 @@ class ReportFilterRequest extends FormRequest
 
     public function rules(): array
     {
-        return app(ReportFilters::class)->rules($this->all());
+        return app(ReportFilters::class)->rules($this->all())
+            + AdminTableQuery::rules($this->all(), 'transactions_from', 'transactions_to');
     }
 
     /**
@@ -30,6 +32,7 @@ class ReportFilterRequest extends FormRequest
      */
     public function filters(): array
     {
-        return app(ReportFilters::class)->toFilters($this->validated());
+        return app(ReportFilters::class)->toFilters($this->validated())
+            + $this->safe()->only(['transactions_from', 'transactions_to', 'sort']);
     }
 }

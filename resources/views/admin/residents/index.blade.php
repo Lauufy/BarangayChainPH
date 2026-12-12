@@ -31,17 +31,17 @@
             </section>
         @endif
 
-        <section class="overflow-hidden rounded-xl border border-(--gray-200) bg-(--white) shadow-sm dark:border-white/10 dark:bg-(--blue-850)">
-            <form method="GET" action="{{ route('admin.residents.index') }}" class="flex flex-wrap items-end gap-3 border-b border-(--gray-200) p-4 dark:border-white/10">
-                <label class="min-w-64 flex-1 text-sm font-medium text-(--gray-700) dark:text-(--gray-200)">
-                    Search by resident ID or name
-                    <input name="search" value="{{ $term }}" maxlength="120" class="mt-1 block h-10 w-full rounded-lg border border-(--gray-300) bg-(--white) px-3 text-sm text-(--gray-900) focus:border-(--blue-600) focus:outline-none focus:ring-2 focus:ring-(--blue-600)/20 dark:border-(--gray-600) dark:bg-(--blue-900) dark:text-white" />
-                </label>
-                <x-form.button color="#1F3F7A" hoverColor="#173266" type="submit" loading-text="Searching...">Search</x-form.button>
-                @if ($term !== '')
-                    <a href="{{ route('admin.residents.index') }}" class="inline-flex h-10 items-center rounded-lg px-3 text-sm font-medium text-(--blue-700) underline dark:text-blue-300">Reset</a>
-                @endif
-            </form>
+        <section id="resident-registry-results" data-live-query aria-busy="false"
+            class="group/query rounded-xl border border-(--gray-200) bg-(--white) shadow-sm dark:border-white/10 dark:bg-(--blue-850)">
+            @php
+                $residentParams = ['registry' => 1] + request()->only(['search', 'walk_in', 'from', 'to', 'sort']);
+            @endphp
+            <div class="flex flex-wrap items-end gap-3 border-b border-(--gray-200) p-4 dark:border-white/10">
+                <x-tables.live-search :action="route('admin.residents.index')" :params="$residentParams" :value="$term"
+                    placeholder="Search by resident ID or name" />
+                <x-tables.date-filter :action="route('admin.residents.index')" :params="$residentParams" />
+                <x-tables.sort :action="route('admin.residents.index')" :params="$residentParams" />
+            </div>
 
             @include('admin.users.partials.directory-table', ['residentOnly' => true])
             <div class="p-4">{{ $residents->links() }}</div>

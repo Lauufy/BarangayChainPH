@@ -17,10 +17,15 @@
         </article>
     </div>
 
-    <x-tables.card title="Blockchain Transactions" :description="'Showing ' . count($blockchain['recent']) . ' of ' . number_format($blockchain['total']) . ' transactions in the selected period.'"
+    <x-tables.card title="Blockchain Transactions" :description="'Showing ' . count($blockchain['recent']) . ' of ' . number_format($blockchain['table_total']) . ' matching transactions.'"
         :searchable="false" :per-page-options="[]" class="w-full min-w-0">
         <x-slot:toolbar>
-            <a href="{{ route('admin.blockchain-ledger.index') }}" class="{{ $focus }} rounded-md px-2 py-2 text-sm font-semibold text-blue-700 underline underline-offset-4 dark:text-blue-300">Open ledger</a>
+            @php
+                $transactionParams = ['tab' => 'verification'] + request()->only(['from', 'to', 'permit_type', 'document_type', 'grouping', 'full', 'transactions_from', 'transactions_to', 'sort']);
+            @endphp
+            <div class="flex flex-wrap items-center gap-2">
+                <a href="{{ route('admin.blockchain-ledger.index') }}" class="{{ $focus }} rounded-md px-2 py-2 text-sm font-semibold text-blue-700 underline underline-offset-4 dark:text-blue-300">Open ledger</a>
+            </div>
         </x-slot:toolbar>
         <x-tables.table :heads="['Reference', 'Document type', 'Status', 'Transaction hash', 'Date (PHT)']"
             :empty="$blockchain['recent'] === []" message="No transactions in this period.">

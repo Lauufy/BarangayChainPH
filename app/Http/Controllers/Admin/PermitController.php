@@ -20,6 +20,7 @@ use App\Services\AuditLogger;
 use App\Services\BlockchainRegistry;
 use App\Services\DocumentIssuer;
 use App\Services\PermitCorrectionFields;
+use App\Support\AdminTableQuery;
 use App\Support\CacheVersion;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -43,7 +44,9 @@ class PermitController extends Controller
 
     public function index(Request $request, PermitsExport $export): View
     {
-        if (! $request->boolean('full')) {
+        if (! AdminTableQuery::fullPage($request)) {
+            AdminTableQuery::filters($request);
+
             return view('admin.permits.index', ['fullPage' => false]);
         }
 
@@ -116,7 +119,8 @@ class PermitController extends Controller
         $tab = is_string($tab) && isset($tabs[$tab]) ? $tab : 'all';
         $status = $request->query('permits_status');
         $status = is_string($status) && isset($statuses[$status]) ? $status : '';
-        $sort = $request->query('sort') === 'asc' ? 'asc' : 'desc';
+        $dateFilters = AdminTableQuery::filters($request);
+        $sort = AdminTableQuery::direction($dateFilters);
         $search = $request->query('search');
         $search = is_string($search) ? Str::substr(trim($search), 0, 100) : '';
         $perPage = $request->integer('per_page', 10);
@@ -126,7 +130,8 @@ class PermitController extends Controller
             'permits_tab' => $tab,
             'permits_status' => $status,
             'search' => $search,
-            'sort' => $sort,
+            ...$dateFilters,
+            'sort' => $dateFilters['sort'] ?? 'newest',
             'per_page' => $perPage,
             'full' => $request->boolean('full') ? 1 : null,
         ], fn ($value): bool => $value !== '' && $value !== null);
@@ -151,7 +156,8 @@ class PermitController extends Controller
                 ->orWhereIn('status', $matchingStatuses));
         }
 
-        $requests = $query->reorder('created_at', $sort)->orderBy('id', $sort)
+        AdminTableQuery::dates($query, $dateFilters, 'created_at');
+        $requests = AdminTableQuery::order($query, $dateFilters, 'created_at')
             ->paginate($perPage)
             ->setPath(route('admin.permits.index'))
             ->appends($queryParams);

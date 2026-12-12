@@ -1,8 +1,9 @@
-<x-tables.card :paginator="$documents" :searchable="false" item-label="documents">
-    <x-tables.toolbar key="document-authentication" total-label="All Documents" :total="number_format($totalDocuments)" :search="true"
-        search-placeholder="Search by permit number or name" :filters="[
+<x-tables.card live-query="document-authentication" :paginator="$documents" :searchable="false" item-label="documents">
+    <x-tables.toolbar key="document-authentication" :search-url="route('admin.document-authentication.sections.table')" total-label="All Documents" :total="number_format($totalDocuments)" :search="true"
+        search-placeholder="Search by permit number or name" :date-action="route('admin.document-authentication.index')"
+        :date-params="request()->except(['document', 'page'])" :date-legacy="$legacyDate ? ['from' => $legacyDate] : null"
+        :date-legacy-keys="['document-authentication_date']" :filters="[
             ['name' => 'status', 'label' => 'Status', 'title' => 'Authentication status', 'allLabel' => 'All statuses', 'options' => ['active' => 'Active', 'replaced' => 'Replaced']],
-            ['name' => 'date', 'label' => 'Date', 'title' => 'Date issued', 'allLabel' => 'All dates', 'options' => ['today' => 'Today', '7days' => 'Last 7 days', '30days' => 'Last 30 days', 'year' => 'This year']],
         ]" />
     <div class="document-directory">
         <x-tables.table :heads="['Submitted By', 'Document Type', 'Authentication Status', 'Date Issued', 'Actions']" :empty="$documents->isEmpty()" message="No documents found.">

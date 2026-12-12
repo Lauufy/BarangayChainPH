@@ -18,6 +18,7 @@
     'perPageLabel' => 'Lines per page',
     'perPageModel' => null,
     'queryParams' => null,
+    'liveQuery' => null,
 ])
 
 @php
@@ -38,7 +39,8 @@
     $accent = 'bg-(--blue-600) hover:bg-(--blue-700) dark:bg-(--blue-500) dark:hover:bg-(--blue-400)';
 @endphp
 
-<section {{ $attributes->class('rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900') }}>
+<section {{ $attributes->class(['rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900', 'group/query' => $liveQuery]) }}
+    @if ($liveQuery) id="{{ $liveQuery }}-results" data-live-query aria-busy="false" @endif>
 
     {{-- ===== Header ===== --}}
     @if ($hasHeader)

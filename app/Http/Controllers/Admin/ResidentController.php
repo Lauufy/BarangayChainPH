@@ -8,6 +8,7 @@ use App\Models\IdentityVerification;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\SupabaseStorage;
+use App\Support\AdminTableQuery;
 use App\Support\Phone;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,14 +26,15 @@ class ResidentController extends Controller
     public function index(Request $request): View|RedirectResponse
     {
         $filters = $request->validate(['search' => ['nullable', 'string', 'max:120']]);
+        $dateFilters = AdminTableQuery::filters($request);
         $term = trim($filters['search'] ?? '');
         $walkIn = $request->boolean('walk_in');
 
-        if (! $walkIn && $term === '' && ! $request->filled('view_resident') && $request->user()->hasPermission('users.view')) {
+        if (! $walkIn && ! $request->boolean('registry') && $term === '' && $dateFilters === [] && ! $request->filled('view_resident') && $request->user()->hasPermission('users.view')) {
             return redirect()->route('admin.users.index', ['users_tab' => 'citizens']);
         }
 
-        $residents = CitizenProfile::query()
+        $residentQuery = CitizenProfile::query()
             ->activeInRegistry()
             ->with(['user.latestIdentityVerification', 'latestIdentityVerification'])
             ->when($term !== '', function ($query) use ($term): void {
@@ -42,8 +44,9 @@ class ResidentController extends Controller
                         ->orWhereRaw('LOWER(full_name) LIKE ?', [$like])
                         ->orWhereHas('user', fn ($users) => $users->whereRaw('LOWER(name) LIKE ?', [$like]));
                 });
-            })
-            ->orderByDesc('created_at')
+            });
+        AdminTableQuery::dates($residentQuery, $dateFilters, 'created_at');
+        $residents = AdminTableQuery::order($residentQuery, $dateFilters, 'created_at')
             ->paginate(15)
             ->setPath(route('admin.residents.index'))
             ->appends($request->except('take_photo', 'issue_on_verification', 'view_resident', 'edit_resident', 'return_to_walk_in', 'applications_page'));

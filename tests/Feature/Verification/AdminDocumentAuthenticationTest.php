@@ -220,16 +220,16 @@ class AdminDocumentAuthenticationTest extends TestCase
         ]);
     }
 
-    public function test_search_query_is_ignored_and_client_search_toolbar_is_rendered(): void
+    public function test_search_query_filters_document_authentication_records(): void
     {
         $this->issuePermit('PERMIT-AUTH-1', 'Maria Santos');
         $this->issuePermit('PERMIT-AUTH-2', 'Pedro Reyes');
 
         $this->actingAs($this->staff())
-            ->get(route('admin.document-authentication.sections.table', ['search' => 'not-in-record']))
+            ->get(route('admin.document-authentication.sections.table', ['search' => 'Maria Santos']))
             ->assertOk()
             ->assertSee('PERMIT-AUTH-1')
-            ->assertSee('PERMIT-AUTH-2')
+            ->assertDontSee('PERMIT-AUTH-2')
             ->assertSee('data-table-key="document-authentication"', false)
             ->assertSee('placeholder="Search by permit number or name"', false);
     }

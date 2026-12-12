@@ -10,6 +10,7 @@ use App\Models\IdentityVerification;
 use App\Models\ServiceRequest;
 use App\Models\User;
 use App\Services\SupabaseStorage;
+use App\Support\AdminTableQuery;
 use App\Support\CacheVersion;
 use App\Support\Phone;
 use Carbon\CarbonImmutable;
@@ -154,7 +155,7 @@ class UserController extends Controller
             'editResident',
         );
 
-        if (! $request->boolean('full') && ! $reopenId && ! $statusReopenId) {
+        if (! AdminTableQuery::fullPage($request, ['from', 'to', 'sort', 'users_date']) && ! $reopenId && ! $statusReopenId) {
             return view('admin.users.index', $viewData + ['fullPage' => false]);
         }
 
@@ -223,7 +224,8 @@ class UserController extends Controller
     private function directoryFilters(Request $request): array
     {
         return $request->validate([
-            'users_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:0001-01-02'],
+            ...AdminTableQuery::rules($request->query()),
+            'users_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:0001-01-02', 'before_or_equal:9999-12-30'],
         ]);
     }
 
@@ -233,6 +235,7 @@ class UserController extends Controller
         $status = $request->query('users_status');
         $status = is_string($status) && isset(self::STATUSES[$status]) ? $status : null;
         $date = $filters['users_date'] ?? null;
+        $search = AdminTableQuery::search($request);
         $perPage = $request->integer('per_page', 10);
         $perPage = in_array($perPage, [5, 10, 15, 25], true) ? $perPage : 10;
         $pageName = match ($view) {
@@ -244,7 +247,8 @@ class UserController extends Controller
         $directoryParams = array_filter([
             'users_tab' => $view,
             'users_status' => $status,
-            'users_date' => $date,
+            ...$filters,
+            'search' => $search ?: null,
             'per_page' => $perPage,
         ], fn ($value) => $value !== null);
         if ($request->boolean('full')) {
@@ -263,19 +267,29 @@ class UserController extends Controller
             ->when(! $canViewResidents || in_array($view, ['employees', 'administrators'], true) || $status !== null,
                 fn ($query) => $query->whereRaw('1 = 0'));
 
+        if ($search !== '') {
+            $accountRows->where(function ($query) use ($search): void {
+                AdminTableQuery::matches($query, $search, ['users.id', 'users.name', 'users.email']);
+                $query->orWhereExists(function ($resident) use ($search): void {
+                    $resident->from('citizen_profiles')->selectRaw('1')->whereColumn('citizen_profiles.user_id', 'users.id')
+                        ->where(fn ($match) => AdminTableQuery::matches($match, $search, ['resident_number', 'full_name']));
+                })->orWhereExists(function ($employee) use ($search): void {
+                    $employee->from('employee_profiles')->selectRaw('1')->whereColumn('employee_profiles.user_id', 'users.id')
+                        ->where(fn ($match) => AdminTableQuery::matches($match, $search, ['employee_id']));
+                });
+            });
+            $residentRows->where(fn ($query) => AdminTableQuery::matches($query, $search, ['citizen_profiles.resident_number', 'citizen_profiles.full_name']));
+        }
+
         $directoryQuery = $accountRows->unionAll($residentRows);
         $directory = DB::query()->fromSub($directoryQuery, 'directory');
 
-        if ($date !== null) {
-            $start = CarbonImmutable::parse($date, 'Asia/Manila')->startOfDay();
-            $timezone = config('app.timezone');
-            $directory->where('created_at', '>=', $start->setTimezone($timezone))
-                ->where('created_at', '<', $start->addDay()->setTimezone($timezone));
-        }
+        $dateFilters = $date !== null && ! isset($filters['from']) && ! isset($filters['to'])
+            ? $filters + ['from' => $date, 'to' => $date]
+            : $filters;
+        AdminTableQuery::dates($directory, $dateFilters, 'created_at');
 
-        $paginator = $directory
-            ->orderByRaw('CASE WHEN created_at IS NULL THEN 1 ELSE 0 END')
-            ->orderByDesc('created_at')->orderByDesc('source_id')->orderBy('source_type')
+        $paginator = AdminTableQuery::order($directory, $filters, 'created_at', 'source_id')->orderBy('source_type')
             ->paginate($perPage, ['*'], $pageName)
             ->setPath(route('admin.users.index'))->appends($directoryParams);
 

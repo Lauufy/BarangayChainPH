@@ -9,6 +9,7 @@ use App\Models\BlockchainRecord;
 use App\Models\ContractDeployment;
 use App\Services\AuditLogger;
 use App\Services\BlockchainRegistry;
+use App\Support\AdminTableQuery;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,7 +25,10 @@ class SmartContractController extends Controller
 
     public function index(Request $request, BlockchainRegistry $registry): View
     {
-        $fullPage = $request->boolean('full');
+        $fullPage = AdminTableQuery::fullPage($request);
+        if (! $fullPage) {
+            AdminTableQuery::filters($request);
+        }
 
         return view('admin.smart-contracts.index', $fullPage
             ? $this->contentData($request, $registry) + ['fullPage' => true]
@@ -49,6 +53,7 @@ class SmartContractController extends Controller
      */
     private function contentData(Request $request, BlockchainRegistry $registry): array
     {
+        $filters = AdminTableQuery::filters($request);
         if ($request->boolean('refresh')) {
             Cache::forget('blockchain.info');
         }
@@ -65,12 +70,15 @@ class SmartContractController extends Controller
             ->mapWithKeys(fn ($state) => [$state => (int) ($counts[$state] ?? 0)])
             ->all();
 
+        $deployments = ContractDeployment::query();
+        AdminTableQuery::dates($deployments, $filters, 'deployed_at');
+
         return [
             'info' => $info,
             'active' => $active,
             'problem' => $problem,
             'attention' => $attention,
-            'deployments' => ContractDeployment::latest('deployed_at')
+            'deployments' => AdminTableQuery::order($deployments, $filters, 'deployed_at')
                 ->paginate(8, ['*'], 'deployments')
                 ->setPath(route('admin.smart-contracts.index'))
                 ->withQueryString(),

@@ -13,6 +13,7 @@
 
         function hasUnsavedInput() {
             return [...content.querySelectorAll('input:not([type="hidden"]), textarea, select')].some((field) => {
+                if (field.closest('[data-table-date]:not([open])')) return false;
                 if (field.type === 'checkbox' || field.type === 'radio') {
                     return field.checked !== field.defaultChecked;
                 }
@@ -33,7 +34,7 @@
         function canRefresh() {
             return !document.hidden && !document.activeElement?.matches(editable) &&
                 !sections.some(({ element }) => element.open) &&
-                !content.querySelector('dialog[open], [role="dialog"]:not(.hidden), [data-modal]:not(.hidden)') &&
+                !content.querySelector('dialog[open], [data-table-date][open], [role="dialog"]:not(.hidden), [data-modal]:not(.hidden)') &&
                 !hasUnsavedInput();
         }
 

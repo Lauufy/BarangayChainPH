@@ -6,6 +6,7 @@ use App\Models\IdentityVerification;
 use App\Models\IssuedDocument;
 use App\Models\ServiceRequest;
 use App\Models\User;
+use App\Support\AdminTableQuery;
 use App\Support\CacheVersion;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -116,16 +117,18 @@ class DashboardDataService
         );
     }
 
-    public function recentPermits(User $user): ?Collection
+    public function recentPermits(User $user, array $filters = []): ?Collection
     {
         if (! $user->hasPermission('permits.review')) {
             return null;
         }
 
-        return ServiceRequest::query()
+        $query = ServiceRequest::query()
             ->select(['id', 'reference_number', 'service_type', 'status', 'created_at'])
-            ->whereIn('status', [ServiceRequest::PENDING, ServiceRequest::PROCESSING, ServiceRequest::RESUBMISSION_REQUIRED])
-            ->latest()
+            ->whereIn('status', [ServiceRequest::PENDING, ServiceRequest::PROCESSING, ServiceRequest::RESUBMISSION_REQUIRED]);
+        AdminTableQuery::dates($query, $filters, 'created_at');
+
+        return AdminTableQuery::order($query, $filters, 'created_at')
             ->limit(5)
             ->get();
     }

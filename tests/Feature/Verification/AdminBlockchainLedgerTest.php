@@ -55,7 +55,7 @@ class AdminBlockchainLedgerTest extends TestCase
         ]);
 
         $this->actingAs($staff)
-            ->get(route('admin.blockchain-ledger.sections.table', ['search' => 'not-in-record']))
+            ->get(route('admin.blockchain-ledger.sections.table', ['search' => 'PERMIT-LEDGER-1', 'from' => today('Asia/Manila')->toDateString(), 'sort' => 'oldest']))
             ->assertOk()
             ->assertSee('PERMIT-LEDGER-1')
             ->assertSee('/tx/'.$txHash, false)

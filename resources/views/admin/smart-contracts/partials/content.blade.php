@@ -296,6 +296,15 @@
         {{-- Deployment history --}}
         <x-tables.card title="Contract Deployment History" description="Every version of the permit registry deployed."
             :paginator="$deployments" :searchable="false" item-label="deployments">
+            <x-slot:toolbar>
+                <div class="flex flex-wrap gap-2">
+                    @php
+                        $deploymentParams = request()->only(['from', 'to', 'sort', 'full']);
+                    @endphp
+                    <x-tables.date-filter :action="route('admin.smart-contracts.index')" :params="$deploymentParams" />
+                    <x-tables.sort :action="route('admin.smart-contracts.index')" :params="$deploymentParams" />
+                </div>
+            </x-slot:toolbar>
             <x-tables.table :heads="$deploymentHeads" :empty="$deployments->isEmpty()" message="No deployments recorded."
                 hint="Deployments appear here once the registry is deployed.">
                 @foreach ($deployments as $row)

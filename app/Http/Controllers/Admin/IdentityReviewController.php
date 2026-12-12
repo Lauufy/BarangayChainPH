@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Notifications\CitizenSubmissionReceived;
 use App\Notifications\IdentityVerificationReviewed;
 use App\Services\SupabaseStorage;
+use App\Support\AdminTableQuery;
 use App\Support\CacheVersion;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,7 +27,9 @@ class IdentityReviewController extends Controller
     // List all applications with counts and latest dates
     public function index(Request $request, IdentityVerificationsExport $export): View
     {
-        if (! $request->boolean('full')) {
+        if (! AdminTableQuery::fullPage($request)) {
+            AdminTableQuery::filters($request);
+
             return view('admin.identity-verifications.index', ['fullPage' => false]);
         }
 
@@ -75,8 +78,21 @@ class IdentityReviewController extends Controller
         $perPage = $request->integer('per_page', 10);
         $perPage = in_array($perPage, [10, 15, 25, 50], true) ? $perPage : 10;
 
+        $filters = AdminTableQuery::filters($request);
+        $search = AdminTableQuery::search($request);
+        $status = $request->query('identity-verifications_status');
+        $query = $export->query($request)
+            ->when(in_array($status, ['pending', 'resubmission_required', 'verified', 'rejected'], true), fn ($query) => $query->where('status', $status))
+            ->when($search !== '', fn ($query) => $query->where(function ($match) use ($search): void {
+                AdminTableQuery::matches($match, $search, ['status']);
+                $match->orWhereHas('user', fn ($user) => AdminTableQuery::matches($user, $search, ['name', 'email']))
+                    ->orWhereHas('citizenProfile', fn ($resident) => AdminTableQuery::matches($resident, $search, ['full_name', 'resident_number']));
+            }));
+        AdminTableQuery::dates($query, $filters, 'submitted_at');
+
         return [
-            'verifications' => $export->query($request)->paginate($perPage)->appends($request->except('search')),
+            'verifications' => AdminTableQuery::order($query, $filters, 'submitted_at')->paginate($perPage)
+                ->setPath(route('admin.identity-verification.index'))->withQueryString(),
         ];
     }
 

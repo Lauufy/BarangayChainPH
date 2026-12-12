@@ -1,6 +1,6 @@
-<x-tables.card :paginator="$verifications" :searchable="false" item-label="requests" :per-page-options="[10, 15, 25, 50]">
-    <x-tables.toolbar key="identity-verifications" total-label="All Requests" :total="$verifications->total()"
-        :search="true" search-placeholder="Search citizen, email, or status" :filters="[[
+<x-tables.card live-query="identity-verifications" :paginator="$verifications" :searchable="false" item-label="requests" :per-page-options="[10, 15, 25, 50]">
+    <x-tables.toolbar key="identity-verifications" :search-url="route('admin.identity-verification.sections.table')" total-label="All Requests" :total="$verifications->total()"
+        :date-action="route('admin.identity-verification.index')" :search="true" search-placeholder="Search citizen, email, or status" :filters="[[
             'name' => 'status',
             'title' => 'Verification status',
             'allLabel' => 'All statuses',

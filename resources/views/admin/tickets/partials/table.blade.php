@@ -1,4 +1,4 @@
-<x-tables.card :paginator="$showingTickets ? $tickets : $contactMessages" :searchable="false"
+<x-tables.card live-query="communications" :paginator="$showingTickets ? $tickets : $contactMessages" :searchable="false"
     :item-label="$showingTickets ? 'tickets' : 'inquiries'" :per-page-options="[10, 15, 25, 50]">
     @php
         $tabs = [
@@ -6,10 +6,10 @@
             'inquiries' => ['label' => 'Website Inquiries', 'icon' => 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M22 7l-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7'],
         ];
     @endphp
-    <x-tables.toolbar key="communications"
-        :tab-route="request()->boolean('full') ? 'admin.contact-messages.sections.table' : 'admin.contact-messages.index'"
+    <x-tables.toolbar key="communications" :search-url="route('admin.contact-messages.sections.table')"
+        :date-action="route(request()->boolean('full') ? 'admin.contact-messages.sections.table' : 'admin.contact-messages.index')"
         :tabs="$tabs" :active="$activeCommunication" :search="true"
-        :search-placeholder="$showingTickets ? 'Search citizen, reference, or message' : 'Search name, email, subject, or message'" />
+        :search-placeholder="$showingTickets ? 'Search citizen or reference' : 'Search name, email, subject, or message'" />
 
     @if ($showingTickets)
         <x-tables.table :heads="['Citizen', 'Reference', 'Last activity', 'Status', ['label' => 'Action', 'align' => 'center']]"

@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\InsightService;
 use App\Services\ReportDataService;
 use App\Services\ReportService;
+use App\Support\AdminTableQuery;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
 
@@ -44,7 +45,7 @@ class ReportController extends Controller
             'isStaff' => false,
         ];
 
-        if (! $request->boolean('full')) {
+        if (! AdminTableQuery::fullPage($request, ['transactions_from', 'transactions_to', 'sort'])) {
             return view('admin.reports.index', $viewData + ['fullPage' => false]);
         }
 
@@ -163,6 +164,7 @@ class ReportController extends Controller
             'to' => $filters['to']->toDateString(),
             'permit_type' => $filters['permit_type'],
             'grouping' => $filters['grouping'],
+            ...array_intersect_key($filters, array_flip(['transactions_from', 'transactions_to', 'sort'])),
         ];
     }
 
@@ -176,6 +178,7 @@ class ReportController extends Controller
             'to' => $filters['to']->toDateString(),
             'permit_type' => $filters['permit_type'],
             'grouping' => $filters['grouping'],
+            ...array_intersect_key($filters, array_flip(['transactions_from', 'transactions_to', 'sort'])),
         ];
 
         return 'admin-reports:'.$section.':'.$role.':'.hash('sha256', serialize($cacheFilters));
