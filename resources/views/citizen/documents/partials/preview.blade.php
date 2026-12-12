@@ -36,24 +36,8 @@
     </header>
 
     <div class="space-y-3 px-0 pb-3 sm:px-3">
-        @if ($showReissue)
-            <div class="flex flex-wrap items-center gap-3">
-                <x-form.button color="blue" aria-haspopup="dialog"
-                    :disabled="$reissueStatus !== null" :aria-describedby="$reissueStatus ? 'document-reissue-status' : null"
-                    :data-modal-open="$reissueStatus === null ? 'citizen-document-reissue' : null"
-                    :data-reissue-url="$reissueStatus === null ? route('citizen.documents.reissue', $permit) : null"
-                    :data-reissue-name="$application->serviceTitle()" :data-reissue-reference="$application->reference_number"
-                    :data-reissue-number="$permit->document_number"
-                    :data-reissue-issued="$permit->issued_at?->timezone('Asia/Manila')->format('F j, Y')"
-                    :data-reissue-expiry="$permit->expires_at?->timezone('Asia/Manila')->format('F j, Y')"
-                    :data-reissue-contact="$reissueContact" :data-reissue-address="$reissueAddress"
-                    :data-reissue-purposes="json_encode($reissuePurposes)">
-                    Request Reissue
-                </x-form.button>
-                @if ($reissueStatus)
-                    <p id="document-reissue-status" class="text-sm">{{ $reissueStatus }}</p>
-                @endif
-            </div>
+        @if ($reissueStatus)
+            <p class="text-sm">{{ $reissueStatus }}</p>
         @endif
 
         {{-- Preview --}}

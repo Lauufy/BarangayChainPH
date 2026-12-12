@@ -200,15 +200,6 @@ if (reissueModal) {
         }
     }, true);
 
-    new MutationObserver(() => {
-        const open = !reissueModal.classList.contains('hidden');
-        if (modal) {
-            modal.inert = open;
-            // The shared modal restores focus before this observer removes inert.
-            if (!open) modal.querySelector('[data-reissue-url]')?.focus();
-        }
-    }).observe(reissueModal, { attributes: true, attributeFilter: ['class'] });
-
     form.addEventListener('submit', async event => {
         event.preventDefault();
         if (submit.disabled) return;

@@ -134,7 +134,6 @@ class ServiceRequestController extends Controller
 
         $citizen = $request->user();
         $showReissue = $confirmed && ($serviceRequest->serviceConfig()['allow_reissue'] ?? false) && $citizen->isIdentityVerified();
-        $profile = $showReissue ? $citizen->citizenProfile : null;
 
         return view('citizen.documents.partials.preview', [
             'application' => $serviceRequest,
@@ -146,11 +145,7 @@ class ServiceRequestController extends Controller
             'pdfReady' => $pdfReady,
             'pages' => $pages,
             'replacement' => $replacement,
-            'showReissue' => $showReissue,
             'reissueStatus' => $showReissue ? $eligibility->reissueStatus($citizen, $document) : null,
-            'reissuePurposes' => $showReissue ? $eligibility->reissuePurposes($serviceRequest) : [],
-            'reissueContact' => $citizen->phone ?: $serviceRequest->contact_number,
-            'reissueAddress' => $profile?->address ?: ($profile?->full_address ?: $serviceRequest->address),
         ]);
     }
 

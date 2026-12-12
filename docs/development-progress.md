@@ -681,3 +681,9 @@ The migration files show that the catch-all RLS migration only covers tables pre
 
 - The shared `tables/live-search.blade.php`, `tables/card.blade.php`, `tables/toolbar.blade.php`, and `global/table-details.js` restore search-as-you-type across Users, Resident Registry, Service Requests, both Verification lists, Blockchain Ledger, Audit Logs, and Communications. Search waits 300 ms after typing, refreshes the database results in place, and retains applied filters and keyboard focus. The Users table refreshes the record data for its dialogs, and Audit Logs retains the search when switching categories.
 - Vite, Blade compilation, and a JavaScript interaction check passed. In-memory SQLite passed 81 of 84 feature tests with 862 assertions. The same two directory display assertions and one permit processing-history assertion failed. In-app browser validation timed out connecting to the synthetic local fixture.
+
+### Document actions and service cards
+
+- Removed the staff reissue dialog from admin/permits/review.blade.php. Moved eligible resident requests from citizen/documents/partials/preview.blade.php to partials/table.blade.php using components/tables/action.blade.php, ServiceRequestEligibility and the existing request modal. Updated ServiceRequestController::previewDocument, citizen-document-preview.js and DocumentReissueTest.
+- Updated citizen/services/index.blade.php for full-width single actions and equal paired buttons. Corrected local PDFTOPPM_PATH after a runtime update. The installed path is version-specific. Laravel rendered a synthetic PDF to PNG. No schema changes.
+- Vite passed. Focused SQLite run passed 45/47 with 489 assertions. StaffPermissionsTest failures concern recent dashboard requests and role selection. Browser layout verification pending.

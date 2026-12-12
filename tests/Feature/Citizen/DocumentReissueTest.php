@@ -27,7 +27,9 @@ class DocumentReissueTest extends TestCase
         $citizen = $this->citizen('09171234567');
         $document = $this->document($citizen, 30);
         $this->actingAs($citizen)->get(route('citizen.documents.preview', $document->serviceRequest))
-            ->assertOk()->assertSeeText('Request Reissue')
+            ->assertOk()->assertDontSee('data-reissue-url')->assertDontSeeText('Request Reissue');
+        $this->get(route('citizen.documents.sections.table'))
+            ->assertOk()->assertSee('aria-label="Request Reissue"', false)
             ->assertSee(route('citizen.documents.reissue', $document))
             ->assertSee('12 Current Street')->assertSee('09171234567');
         $this->get(route('citizen.documents'))->assertOk()->assertSee('id="citizen-document-reissue"', false)

@@ -6,9 +6,8 @@
     @php
         // Theme tokens (follow the light / dark toggle)
         $body = 'text-(--gray-600) dark:text-(--gray-300)';
-        $link = 'font-semibold text-(--blue-700) underline dark:text-(--blue-300)';
         $btn =
-            'inline-flex w-full items-center justify-center rounded-md bg-(--blue-600) px-4 py-2 text-sm font-semibold text-(--white) transition hover:bg-(--blue-700) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--blue-600) focus-visible:ring-offset-2 sm:w-auto dark:bg-(--celadon-500) dark:text-(--blue-850) dark:hover:text-(--celadon-500)';
+            'inline-flex w-full items-center justify-center rounded-md bg-(--blue-600) px-4 py-2 text-sm font-semibold text-(--white) transition hover:bg-(--blue-700) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--blue-600) focus-visible:ring-offset-2 dark:bg-(--celadon-500) dark:text-(--blue-850) dark:hover:bg-(--celadon-400)';
     @endphp
 
     <div class="space-y-6">
@@ -66,12 +65,12 @@
                             <p class="{{ $body }} text-sm leading-5" id="service-blocker-{{ $slug }}">
                                 {{ $blocker['message'] }}
                             </p>
-                            <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+                            <div class="grid grid-cols-2 gap-2">
                                 <button type="button" disabled aria-describedby="service-blocker-{{ $slug }}"
                                     class="bg-(--gray-200) text-(--gray-600) dark:bg-(--gray-700) dark:text-(--gray-300) inline-flex cursor-not-allowed items-center justify-center rounded-md px-3 py-2 text-sm font-semibold">
                                     Request online
                                 </button>
-                                <a href="{{ route('citizen.applications.show', $blocker['request']) }}" class="{{ $link }} text-sm"
+                                <a href="{{ route('citizen.applications.show', $blocker['request']) }}" class="{{ $btn }} text-center"
                                     aria-label="View request for {{ $service['title'] }}">View request</a>
                             </div>
                         @elseif (!$verified)
@@ -80,7 +79,7 @@
                                 Verification required
                             </span>
                         @else
-                            <a href="{{ route('citizen.' . $slug) }}" class="{{ $btn }} w-full">Request
+                            <a href="{{ route('citizen.' . $slug) }}" class="{{ $btn }}">Request
                                 online</a>
                         @endif
                     </div>

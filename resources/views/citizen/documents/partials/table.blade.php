@@ -1,3 +1,7 @@
+@inject('eligibility', 'App\Services\ServiceRequestEligibility')
+@php
+    $citizen = auth()->user();
+@endphp
 <x-tables.card :paginator="$documents" :searchable="false" :per-page-options="[]">
     <x-tables.table :heads="['Reference','Document','Approved','Status',['label'=>'Actions','align'=>'center']]"
         :empty="$documents->isEmpty()" message="No documents to show. Approved documents will appear here once your service request has been reviewed.">
@@ -25,6 +29,21 @@
                         <x-tables.action label="View Document" icon="file-search"
                             :href="route('citizen.applications.show', $document)" aria-haspopup="dialog"
                             :data-document-preview="route('citizen.documents.preview', $document)" />
+                        @if ($confirmed && $document->user_id === $citizen->id && $eligibility->reissueStatus($citizen, $active) === null)
+                            @php
+                                $profile = $citizen->citizenProfile;
+                            @endphp
+                            <x-tables.action label="Request Reissue" icon="reissue" variant="success"
+                                aria-haspopup="dialog" data-modal-open="citizen-document-reissue"
+                                :data-reissue-url="route('citizen.documents.reissue', $active)"
+                                :data-reissue-name="$document->serviceTitle()" :data-reissue-reference="$document->reference_number"
+                                :data-reissue-number="$active->document_number"
+                                :data-reissue-issued="$active->issued_at?->timezone('Asia/Manila')->format('F j, Y')"
+                                :data-reissue-expiry="$active->expires_at?->timezone('Asia/Manila')->format('F j, Y')"
+                                :data-reissue-contact="$citizen->phone ?: $document->contact_number"
+                                :data-reissue-address="$profile?->address ?: ($profile?->full_address ?: $document->address)"
+                                :data-reissue-purposes="json_encode($eligibility->reissuePurposes($document))" />
+                        @endif
                         @if ($document->user_id === auth()->id() && $document->ticket)
                             <x-tables.action label="Messages" icon="message" :href="route('citizen.tickets.show', $document)" />
                         @endif

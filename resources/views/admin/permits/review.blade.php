@@ -261,28 +261,11 @@
                     <section class="{{ $cardClass }}">
                         <h2 class="dark:text-(--celadon-500) text-base font-semibold text-slate-900">Certificate
                             Management</h2>
-                        <p class="{{ $hintClass }} mt-0.5">Manage print limits and reissue the certificate.</p>
 
                         <div class="mt-3 flex flex-col gap-2">
                             @if ($hasActiveDocument && (auth()->user()->hasPermission('documents.authenticate') || auth()->user()->hasPermission('permits.release') || auth()->user()->hasPermission('permits.print')))
                                 <x-tables.action label="Release Document" icon="file-search" text-only
                                     :href="route('admin.document-authentication.index', ['document' => $activeDocument->id])" class="w-full py-2.5" />
-                            @endif
-
-                            @if ($hasActiveDocument && auth()->user()->hasPermission('permits.reissue'))
-                                @if (auth()->user()->hasPermission('permits.reissue'))
-                                    <button type="button" id="open-reissue" aria-haspopup="dialog"
-                                        aria-controls="reissue-dialog"
-                                        class="inline-flex w-full items-center justify-center gap-2 rounded-md border border-[#17325c] bg-white px-4 py-2.5 text-sm font-semibold text-[#17325c] transition hover:bg-slate-50 dark:border-slate-600 dark:bg-transparent dark:text-slate-100 dark:hover:bg-slate-800">
-                                        <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                            stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"
-                                            aria-hidden="true">
-                                            <path
-                                                d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Zm0 0v5h5M9 13h6M9 17h4" />
-                                        </svg>
-                                        Reissue Document
-                                    </button>
-                                @endif
                             @endif
 
                             @if ($canPrintLimit)
@@ -391,47 +374,6 @@
     {{-- ============================================================ --}}
     {{-- CERTIFICATE MODALS (native <dialog>)                         --}}
     {{-- ============================================================ --}}
-    @if ($hasActiveDocument && auth()->user()->hasPermission('permits.reissue'))
-        {{-- Reissue. The modal is closed before confirming, otherwise it would cover the confirmation. --}}
-        <dialog id="reissue-dialog" aria-labelledby="reissue-title" class="{{ $dialogClass }}">
-            <form method="POST" action="{{ route('admin.permits.reissue', $application) }}" class="p-3 sm:p-5"
-                onsubmit="event.preventDefault(); var form = this; var dialog = form.closest('dialog'); dialog.close(); tConfirmation({ title: 'Reissue this document?', text: 'Are you sure you want to reissue this document? The current document will become invalid after the replacement is successfully generated.', confirmLabel: 'Yes, reissue' }).then(function (ok) { if (ok) { form.submit(); } else { dialog.showModal(); } });">
-                @csrf
-
-                <h3 id="reissue-title" class="dark:text-(--celadon-500) text-base font-semibold text-slate-900">
-                    Reissue document</h3>
-                <p class="{{ $hintClass }} mt-0.5">
-                    Generate a replacement authenticated PDF. The previous record is kept.
-                    Active: <span class="font-semibold">Ver {{ $activeDocuments->max('version') }}</span>
-                </p>
-
-                <div class="mt-3 space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800">
-                    <x-form.input light id="reissue_expires_at" name="expires_at" type="date"
-                        label="Valid until (new document)" required min="{{ now()->addDay()->toDateString() }}" />
-
-                    @if (!$isOpen)
-                        @error('expires_at')
-                            <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
-                        @enderror
-                    @endif
-
-                    <div class="flex flex-wrap gap-2">
-                        @foreach ($expiryPresets as $months => $label)
-                            <button type="button" data-expiry-months="{{ $months }}"
-                                class="{{ $presetClass }}">{{ $label }}</button>
-                        @endforeach
-                    </div>
-                </div>
-
-                <div class="mt-4 flex items-center justify-end gap-3">
-                    <button type="button" data-close-dialog class="{{ $cancelClass }}">Cancel</button>
-                    <x-form.button type="submit" loadingText="Reissuing..." color="blue"
-                        class="w-[50%]">Reissue</x-form.button>
-                </div>
-            </form>
-        </dialog>
-    @endif
-
     @if ($canPrintLimit)
         {{-- Print allowance --}}
         <dialog id="print-limit-dialog" aria-labelledby="print-limit-title" class="{{ $dialogClass }}">
@@ -667,7 +609,7 @@
                 }
                 backdropPress = null;
 
-                // Expiry presets (approve and reissue dialogs)
+                // Expiry presets
                 var preset = target.closest('[data-expiry-months]');
                 if (preset) {
                     setExpiry(preset, parseInt(preset.dataset.expiryMonths, 10));
@@ -698,9 +640,7 @@
                 var approveDialog = document.getElementById('approve-dialog');
                 var rejectDialog = document.getElementById('reject-dialog');
 
-                if (target.closest('#open-reissue')) {
-                    openDialog('reissue-dialog');
-                } else if (target.closest('#open-print-limit')) {
+                if (target.closest('#open-print-limit')) {
                     openDialog('print-limit-dialog');
                 } else if (target.closest('#open-corrections')) {
                     openCorrections();
@@ -755,8 +695,6 @@
                 openDialog('reject-dialog');
             @elseif ($isProcessing && $canActOnReview && $errors->has('expires_at'))
                 openDialog('approve-dialog');
-            @elseif ($errors->has('expires_at'))
-                openDialog('reissue-dialog');
             @elseif ($errors->has('print_limit'))
                 openDialog('print-limit-dialog');
             @endif
