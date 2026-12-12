@@ -19,8 +19,8 @@
                     @if (request()->filled('per_page')) <input type="hidden" name="per_page" value="{{ request('per_page') }}"> @endif
 
                     <div>
-                        <label for="audit-user" class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">Administrator or staff</label>
-                        <select id="audit-user" name="user_id" class="admin-field" data-audit-filter>
+                        <label for="audit-user-filter" class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">Administrator or staff</label>
+                        <select id="audit-user-filter" name="user_id" class="admin-field" data-audit-filter>
                             <option value="">All staff</option>
                             @foreach ($staff as $person)
                                 <option value="{{ $person->id }}" @selected((string) ($filters['user_id'] ?? '') === (string) $person->id)>{{ $person->name }} ({{ ucfirst($person->role) }})</option>
@@ -109,28 +109,28 @@
         </x-slot:searchActions>
     </x-tables.toolbar>
 
-    <x-tables.table :fixed="true" :cards="false" :heads="['Performed By', 'Action', 'Affected Record', 'Outcome', 'Date & Time', 'Details']"
+    <x-tables.table :heads="['Performed By', 'Action', 'Affected Record', 'Outcome', 'Date & Time', 'Details']"
         :empty="$isEmpty" message="No audit records match these filters." hint="Reset filters or choose a different category or date range.">
         @foreach ($logs as $log)
-            <x-tables.row>
+            <x-tables.row :details="false">
                 <td data-title data-label="Performed by">
-                    <p class="truncate font-medium text-slate-900 dark:text-slate-100">{{ $log['user'] }}</p>
-                    <p class="truncate text-xs text-slate-500 dark:text-slate-400">{{ ucfirst($log['role']) }}</p>
+                    <p class="wrap-anywhere font-medium text-slate-900 dark:text-slate-100">{{ $log['user'] }}</p>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">{{ ucfirst($log['role']) }}</p>
                     <span class="sr-only">Actor ID {{ $log['user_id'] }}. Audit ID {{ $log['id'] }}. Module {{ $log['module'] }}.</span>
                 </td>
                 <td data-label="Action">{{ $log['action'] }}</td>
-                <td data-label="Affected record"><span class="block truncate">{{ $log['record'] }}</span></td>
-                <td data-label="Outcome">
+                <td data-label="Affected record" class="wrap-anywhere">{{ $log['record'] }}</td>
+                <td data-side="right">
                     <x-tables.badge status :variant="match ($log['outcome']) { 'success' => 'success', 'failed' => 'danger', 'pending' => 'warning', default => 'neutral' }">{{ ucfirst($log['outcome']) }}</x-tables.badge>
                 </td>
-                <td data-date data-label="Date & time" class="whitespace-nowrap text-slate-500 dark:text-slate-400">{{ $log['date'] ?? 'Unknown timestamp' }}</td>
-                <td data-label="Details">
-                    <button type="button" data-audit-open
+                <td data-date data-label="Date & time" class="text-slate-500 dark:text-slate-400">{{ $log['date'] ?? 'Unknown timestamp' }}</td>
+                <td data-card-footer>
+                    <button type="button" data-audit-open data-card-action aria-haspopup="dialog"
                         data-id="{{ $log['id'] }}" data-user="{{ $log['user'] }}" data-user-id="{{ $log['user_id'] }}"
                         data-role="{{ $log['role'] }}" data-module="{{ $log['module'] }}" data-action="{{ $log['action'] }}"
                         data-record="{{ $log['record'] }}" data-outcome="{{ $log['outcome'] }}" data-date="{{ $log['date'] ?? 'Unknown timestamp' }}"
                         data-changes="{{ $log['changes'] }}"
-                        class="cursor-pointer text-sm font-medium text-blue-600 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">View details</button>
+                        class="inline-flex w-full cursor-pointer items-center justify-center text-sm font-medium text-blue-600 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 sm:w-auto">View details</button>
                     <noscript><details><summary class="cursor-pointer text-sm font-medium text-blue-600 underline-offset-2 hover:underline">View details</summary><p class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ $log['changes'] }}</p></details></noscript>
                 </td>
             </x-tables.row>

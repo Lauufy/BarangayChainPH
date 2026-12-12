@@ -13,7 +13,7 @@
                 <x-form.input light id="resident-edit-full_name" error-bag="editResident" :use-old="$errors->hasBag('editResident')" name="full_name" label="Full name" required :value="$resident?->full_name ?: $resident?->user?->name" />
                 <x-form.input light id="resident-edit-contact_email" error-bag="editResident" :use-old="$errors->hasBag('editResident')" name="contact_email" label="Email address (optional)" type="email" :value="$resident?->contact_email" />
                 <x-form.input light id="resident-edit-role" name="display_role" label="Role" readonly raised :use-old="false" value="Citizen" />
-                <x-form.input light id="resident-edit-contact_phone" error-bag="editResident" :use-old="$errors->hasBag('editResident')" name="contact_phone" label="Phone number (optional)" type="tel" :value="$resident?->contact_phone" />
+                <x-form.input light id="resident-edit-contact_phone" error-bag="editResident" :use-old="$errors->hasBag('editResident')" name="contact_phone" label="Mobile number (optional)" type="tel" prefix="+63" :value="$resident?->contact_phone" :phone-original="$resident?->contact_phone" />
             </x-admin.edit-section>
 
             <x-admin.edit-section label="Citizen Details"

@@ -61,7 +61,9 @@ class UserController extends Controller
             'phone',
             'office',
             'date_hired',
+            'hire_year',
             'password',
+            'password_confirmation',
             'avatar',
             'date_of_birth',
             'gender',
@@ -416,7 +418,7 @@ class UserController extends Controller
                 'position' => $employee?->position,
                 'office' => $employee?->office,
                 'date_hired' => $employee?->date_hired?->toDateString(),
-                'date_hired_label' => $employee?->date_hired?->format('M j, Y'),
+                'date_hired_label' => $employee?->date_hired?->format('M j, Y') ?? $employee?->hire_year,
                 'has_citizen' => (bool) $citizen,
                 'gender' => $citizen?->gender,
                 'birth_label' => $citizen?->date_of_birth?->format('M j, Y'),
@@ -516,7 +518,7 @@ class UserController extends Controller
     {
         abort_if($request->user()->isStaff() && $request->input('role') === 'admin', 403);
 
-        $request->merge(['phone' => Phone::normalize($request->input('phone')) ?? $request->input('phone')]);
+        $request->merge(['phone' => Phone::forValidation($request->input('phone'))]);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -526,17 +528,23 @@ class UserController extends Controller
             'employment_type' => ['required_if:role,staff,admin', 'nullable', Rule::in(array_keys(self::EMPLOYMENT_TYPES))],
             'department' => ['required_if:role,staff,admin', 'nullable', 'string', 'max:255'],
             'position' => ['required_if:role,staff,admin', 'nullable', 'string', 'max:255'],
-            'phone' => ['nullable', 'regex:/^\+639\d{9}$/', 'unique:users,phone'],
+            'phone' => ['bail', 'nullable', Phone::rule(), 'unique:users,phone'],
             'office' => ['nullable', 'string', 'max:255'],
             'date_hired' => ['nullable', 'date', 'before_or_equal:today'],
+            'hire_year' => ['bail', 'nullable', 'digits:4', 'integer', 'between:'.EmployeeProfile::MIN_HIRE_YEAR.','.now('Asia/Manila')->year, 'prohibits:date_hired'],
             'avatar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'password' => [
                 'required',
                 'string',
-                'confirmed',
                 'max:16',
                 Password::min(8)->mixedCase()->numbers()->symbols()->uncompromised(),
             ],
+            'password_confirmation' => ['bail', 'required', 'string', 'same:password'],
+        ], [
+            'hire_year.digits' => 'Select a four-digit hire year.',
+            'hire_year.between' => 'Select a hire year no later than the current year.',
+            'password_confirmation.required' => 'Re-enter your password.',
+            'password_confirmation.same' => 'Passwords do not match.',
         ]);
 
         $validated = $this->otherValues($validated, $request);
@@ -549,7 +557,9 @@ class UserController extends Controller
             } catch (\Throwable $e) {
                 report($e);
 
-                return back()->withInput()->withErrors(['avatar' => self::UPLOAD_ERROR]);
+                return back()
+                    ->withInput($request->except(['password', 'password_confirmation']))
+                    ->withErrors(['avatar' => self::UPLOAD_ERROR]);
             }
         }
 
@@ -577,6 +587,7 @@ class UserController extends Controller
                         'position' => $validated['position'],
                         'office' => $validated['office'] ?? null,
                         'date_hired' => $validated['date_hired'] ?? null,
+                        'hire_year' => $validated['hire_year'] ?? null,
                         'photo_path' => $avatarPath,
                     ]);
                 }
@@ -607,8 +618,9 @@ class UserController extends Controller
         $issued = $user->hasBarangayCredentials();
         $citizenProfile = $user->isCitizen() ? $user->citizenProfile : null;
         $request->merge(['edit_user_id' => $user->id]);
-        if (! $issued) {
-            $request->merge(['phone' => Phone::normalize($request->input('phone')) ?? $request->input('phone')]);
+        $currentPhone = $issued ? $citizenProfile?->contact_phone : $user->phone;
+        if ($request->has('phone')) {
+            $request->merge(['phone' => Phone::forValidation($request->input('phone'), $currentPhone)]);
         }
 
         // Named error bag so the Edit popup (not the Create popup) reopens on errors.
@@ -625,8 +637,8 @@ class UserController extends Controller
             'employment_type' => ['required_if:role,staff,admin', 'nullable', Rule::in(array_keys(self::EMPLOYMENT_TYPES))],
             'department' => ['required_if:role,staff,admin', 'nullable', 'string', 'max:255'],
             'position' => ['required_if:role,staff,admin', 'nullable', 'string', 'max:255'],
-            'phone' => $issued ? ['nullable', 'string', 'max:30']
-                : ['nullable', 'regex:/^\+639\d{9}$/', Rule::unique('users', 'phone')->ignore($user->id)],
+            'phone' => $issued ? ['nullable', Phone::rule($currentPhone)]
+                : ['bail', 'nullable', Phone::rule($currentPhone), Rule::unique('users', 'phone')->ignore($user->id)],
             'office' => ['nullable', 'string', 'max:255'],
             'date_hired' => ['nullable', 'date', 'before_or_equal:today'],
             'avatar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
@@ -698,11 +710,11 @@ class UserController extends Controller
 
                 if (! $issued) {
                     $attributes['email'] = $validated['email'];
-                    $attributes['phone'] = $validated['phone'] ?? null;
                     if ($attributes['email'] !== $user->email) {
                         $attributes['email_verified_at'] = null;
                     }
-                    if ($attributes['phone'] !== $user->phone) {
+                    if (array_key_exists('phone', $validated) && $validated['phone'] !== $user->phone) {
+                        $attributes['phone'] = $validated['phone'];
                         $attributes['phone_verified_at'] = null;
                     }
                 }
@@ -730,6 +742,10 @@ class UserController extends Controller
                         'office' => $validated['office'] ?? null,
                         'date_hired' => $validated['date_hired'] ?? null,
                     ];
+
+                    if (filled($profile['date_hired'])) {
+                        $profile['hire_year'] = null;
+                    }
 
                     if ($newAvatar) {
                         $profile['photo_path'] = $newAvatar;

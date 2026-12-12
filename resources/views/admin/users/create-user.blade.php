@@ -7,7 +7,7 @@
 @endphp
 <form action="{{ $residentSelected ? route('admin.residents.store') : route('admin.users.store') }}"
     data-account-action="{{ route('admin.users.store') }}" data-resident-action="{{ route('admin.residents.store') }}"
-    method="POST" class="contents">
+    method="POST" class="contents" data-validate>
     @csrf
 
     <x-admin.modal id="createUserModal" title="Create account or resident record"
@@ -47,8 +47,8 @@
                                 : 'staff')" required />
 
                     <x-form.input light :use-old="false" id="createUserPhone" :name="$residentSelected ? 'contact_phone' : 'phone'"
-                        label="Phone / contact number" type="tel" autocomplete="tel"
-                        placeholder="Enter phone number" :value="$createFailed ? old('contact_phone', old('phone')) : ''" />
+                        label="Mobile number (optional)" type="tel" prefix="+63"
+                        :value="$createFailed ? old('contact_phone', old('phone')) : ''" />
                 </div>
             </fieldset>
 
@@ -171,8 +171,9 @@
                             placeholder="Enter office" />
                     </div>
 
-                    <x-form.input light :use-old="$createFailed" name="date_hired" label="Date Hired (Optional)"
-                        type="date" max="{{ now()->toDateString() }}" />
+                    @php($hireYears = range(now('Asia/Manila')->year, \App\Models\EmployeeProfile::MIN_HIRE_YEAR))
+                    <x-form.input light :use-old="$createFailed" name="hire_year" label="Year hired (optional)"
+                        type="select" :options="array_combine($hireYears, $hireYears)" placeholder="Select year" />
                 </div>
             </fieldset>
 
@@ -188,13 +189,13 @@
                 <div class="mt-3 grid gap-4 sm:grid-cols-2">
                     <div class="grid">
                         <x-form.input light :use-old="$createFailed" name="password" label="Password" type="password"
-                            required autocomplete="new-password" placeholder="Enter password" data-validate />
+                            required autocomplete="new-password" placeholder="Enter password" minlength="8" maxlength="16" />
                         <x-feedbacks.password-requirement />
                     </div>
 
                     <x-form.input light :use-old="$createFailed" name="password_confirmation" label="Confirm Password"
-                        type="password" required autocomplete="new-password" placeholder="Confirm password"
-                        data-validate />
+                        type="password" required autocomplete="new-password" placeholder="Re-enter your password"
+                        maxlength="16" error-message="Passwords do not match." />
                 </div>
             </fieldset>
         </div>

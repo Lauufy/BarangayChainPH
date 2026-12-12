@@ -52,11 +52,11 @@ class ForgotPasswordController extends Controller
 
     private function sendSmsCode(Request $request, OtpService $otps)
     {
-        $request->merge(['phone' => Phone::normalize($request->input('phone')) ?? $request->input('phone')]);
+        $request->merge(['phone' => Phone::forValidation($request->input('phone'))]);
 
         $data = $request->validate([
-            'phone' => ['required', 'regex:/^\+639\d{9}$/'],
-        ], ['phone.regex' => 'Enter a valid mobile number.']);
+            'phone' => ['required', Phone::rule()],
+        ]);
 
         // Only a verified number can be used to reset a password.
         $user = User::where('phone', $data['phone'])->whereNotNull('phone_verified_at')->first();

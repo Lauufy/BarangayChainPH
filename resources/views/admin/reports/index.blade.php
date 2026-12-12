@@ -62,25 +62,27 @@
             @endif
 
             <div class="min-w-0 space-y-5" data-report-tabs>
-                <nav class="flex overflow-x-auto border-b border-slate-200 dark:border-slate-700"
+                <nav class="overflow-x-auto overflow-y-hidden border-b border-slate-200 dark:border-slate-700"
                     aria-label="Report categories" @unless ($fullPage) role="tablist" @endunless>
-                    @foreach ($reportTabs as $tab => $tabLabel)
-                        @php
-                            $tabClasses = $focus . ' shrink-0 border-b-2 px-4 py-3 text-sm font-semibold transition ' .
-                                ($tab === $activeTab ? 'border-blue-600 text-blue-700 dark:border-blue-400 dark:text-blue-300' : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white');
-                            $tabPage = route('admin.reports.index', $exportQuery + ['full' => 1, 'tab' => $tab]);
-                        @endphp
-                        @if ($fullPage)
-                            <a href="{{ $tabPage }}" class="{{ $tabClasses }}" @if ($tab === $activeTab) aria-current="page" @endif>{{ $tabLabel }}</a>
-                        @else
-                            <a href="{{ $tabPage }}" id="reports-tab-button-{{ $tab }}" role="tab"
-                                aria-controls="reports-panel-{{ $tab }}"
-                                aria-selected="{{ $tab === $activeTab ? 'true' : 'false' }}"
-                                tabindex="{{ $tab === $activeTab ? '0' : '-1' }}" data-report-tab="{{ $tab }}"
-                                data-report-url="{{ route('admin.reports.tabs', ['tab' => $tab] + $exportQuery) }}"
-                                class="{{ $tabClasses }}">{{ $tabLabel }}</a>
-                        @endif
-                    @endforeach
+                    <div class="flex min-w-max gap-1" @unless ($fullPage) role="presentation" @endunless>
+                        @foreach ($reportTabs as $tab => $tabLabel)
+                            @php
+                                $tabClasses = $focus . ' -mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium transition ' .
+                                    ($tab === $activeTab ? 'border-blue-600 text-blue-700 dark:border-blue-400 dark:text-blue-300' : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white');
+                                $tabPage = route('admin.reports.index', $exportQuery + ['full' => 1, 'tab' => $tab]);
+                            @endphp
+                            @if ($fullPage)
+                                <a href="{{ $tabPage }}" class="{{ $tabClasses }}" @if ($tab === $activeTab) aria-current="page" @endif>{{ $tabLabel }}</a>
+                            @else
+                                <a href="{{ $tabPage }}" id="reports-tab-button-{{ $tab }}" role="tab"
+                                    aria-controls="reports-panel-{{ $tab }}"
+                                    aria-selected="{{ $tab === $activeTab ? 'true' : 'false' }}"
+                                    tabindex="{{ $tab === $activeTab ? '0' : '-1' }}" data-report-tab="{{ $tab }}"
+                                    data-report-url="{{ route('admin.reports.tabs', ['tab' => $tab] + $exportQuery) }}"
+                                    class="{{ $tabClasses }}">{{ $tabLabel }}</a>
+                            @endif
+                        @endforeach
+                    </div>
                 </nav>
 
                 @if ($fullPage)

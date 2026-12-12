@@ -146,9 +146,10 @@
                             $value = old("corrections.$key", $field['value']);
                             $fieldError = $errors->first("corrections.$key");
                             $label = $item['label'];
+                            $original = $type === 'tel' ? \App\Support\Phone::national($field['value']) : $field['value'];
                         @endphp
 
-                        <section data-item data-kind="{{ $isFile ? 'file' : 'value' }}" data-original="{{ $field['value'] }}" id="field-{{ $key }}"
+                        <section data-item data-kind="{{ $isFile ? 'file' : 'value' }}" data-original="{{ $original }}" id="field-{{ $key }}"
                             class="min-w-0 scroll-mt-24 rounded-lg border border-(--gray-200) bg-(--white) p-2.5 sm:p-4 dark:border-(--gray-700) dark:bg-(--gray-800)">
                             <div class="flex items-start gap-2 sm:gap-3">
                                 <span data-badge
@@ -158,13 +159,15 @@
                                         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7" /></svg>
                                 </span>
                                 <div class="min-w-0 flex-1">
-                                    <h2 class="wrap-break-word text-[13px] font-bold leading-tight text-(--gray-900) sm:text-base dark:text-(--gray-50)">
-                                        @if ($isFile)
-                                            {{ $label }}
-                                        @else
-                                            <label for="input-{{ $key }}">{{ $label }}</label>
-                                        @endif
-                                    </h2>
+                                    @unless ($type === 'tel')
+                                        <h2 class="wrap-break-word text-[13px] font-bold leading-tight text-(--gray-900) sm:text-base dark:text-(--gray-50)">
+                                            @if ($isFile)
+                                                {{ $label }}
+                                            @else
+                                                <label for="input-{{ $key }}">{{ $label }}</label>
+                                            @endif
+                                        </h2>
+                                    @endunless
                                     <p class="mt-0.5 text-[11px] leading-4 text-(--gray-500) sm:text-xs dark:text-(--gray-400)">
                                         @if ($isFile)
                                             Photo or PDF. <span class="hidden sm:inline">Previous upload: {{ $item['old'] ?? 'None' }}</span>
@@ -205,13 +208,10 @@
                             @else
                                 <div class="mt-2 sm:mt-3">
                                     @if ($type === 'tel')
-                                        <div class="flex">
-                                            <span class="inline-flex items-center rounded-l-md border border-r-0 border-(--gray-300) bg-(--gray-50) px-3 text-sm text-(--gray-500) dark:border-(--gray-600) dark:bg-(--gray-800) dark:text-(--gray-400)">+63</span>
-                                            <input id="input-{{ $key }}" name="corrections[{{ $key }}]" type="tel" inputmode="tel"
-                                                value="{{ $value }}" placeholder="9171234567" @required($required)
-                                                aria-describedby="note-{{ $key }}"
-                                                class="{{ $control }} rounded-l-none">
-                                        </div>
+                                        <x-form.input light :id="'input-' . $key" :name="'corrections[' . $key . ']'"
+                                            :label="$label" type="tel" prefix="+63" :use-old="false" :value="$value"
+                                            :required="$required" :aria-describedby="'note-' . $key"
+                                            :aria-invalid="filled($fieldError) ? 'true' : null" />
                                     @elseif ($type === 'select' && empty($field['other']))
                                         <select id="input-{{ $key }}" name="corrections[{{ $key }}]" class="{{ $control }}"
                                             @required($required) aria-describedby="note-{{ $key }}">
@@ -233,8 +233,10 @@
                                             aria-describedby="note-{{ $key }}">
                                     @endif
 
-                                    <p id="error-{{ $key }}" data-error role="alert" hidden
-                                        class="mt-1.5 wrap-break-word text-xs font-medium text-red-700 sm:mt-2 sm:text-sm dark:text-red-400"></p>
+                                    @unless ($type === 'tel')
+                                        <p id="error-{{ $key }}" data-error role="alert" hidden
+                                            class="mt-1.5 wrap-break-word text-xs font-medium text-red-700 sm:mt-2 sm:text-sm dark:text-red-400"></p>
+                                    @endunless
                                 </div>
                             @endif
 
@@ -300,7 +302,6 @@
         const submitLabel = submit.textContent.trim();
         const hintDefault = hint.textContent;
         const items = Array.from(form.querySelectorAll('[data-item]'));
-        const normalizePhone = (v) => v.replace(/[\s-]/g, '').replace(/^(?:\+?63|0)/, '');
         let submitting = false;
 
         const inputOf = (item) => item.querySelector('input, select, textarea');
@@ -317,8 +318,8 @@
             const value = input.value.trim();
             if (!value) return input.required ? 'This field is required.' : '';
 
-            if (input.type === 'tel' && !/^9\d{9}$/.test(normalizePhone(value))) {
-                return 'Enter a valid mobile number, e.g. 9171234567.';
+            if (input.type === 'tel' && input.validity.patternMismatch) {
+                return input.dataset.errorMessage;
             }
             if ((input.type === 'email' || input.type === 'date') && !input.validity.valid) {
                 return input.type === 'email' ? 'Enter a valid email address.' : 'Enter a valid date.';
@@ -332,9 +333,7 @@
 
             // Must differ from the previous answer
             const original = item.dataset.original.trim();
-            const unchanged = input.type === 'tel'
-                ? normalizePhone(value) === normalizePhone(original)
-                : value === original || (input.type === 'number' && original !== '' && Number(value) === Number(original));
+            const unchanged = value === original || (input.type === 'number' && original !== '' && Number(value) === Number(original));
             return unchanged ? 'Enter a value different from the previous answer.' : '';
         }
 
@@ -343,11 +342,12 @@
             const message = check(item);
             if (item.dataset.kind !== 'file') {
                 const input = inputOf(item);
-                const error = item.querySelector('[data-error]');
+                const error = item.querySelector('[data-error], [data-error-for]');
                 input.dataset.state = message ? 'invalid' : 'valid';
                 input.setAttribute('aria-invalid', message ? 'true' : 'false');
                 error.textContent = message;
                 error.hidden = !message;
+                error.classList.toggle('hidden', !message);
             }
             item.querySelector('[data-server-error]')?.remove();
             return message;

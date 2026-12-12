@@ -506,3 +506,25 @@ The migration files show that the catch-all RLS migration only covers tables pre
 
 - The Citizen & Roles details sheet shows View, Edit, and Change Status as full-width rows below 640 px. `admin/users/row-actions.blade.php` identifies citizen account actions, and `mobile-tables.css` stacks them using the existing buttons and details sheet. Desktop actions retain their inline layout. No database changes were needed.
 - Chrome verified the button order and widths at 320 and 390 px and the horizontal desktop layout at 780 px using a synthetic citizen rendered by Laravel. The account actions and resident feature suites passed 18 tests with 260 assertions. The Vite build and `git diff --check` passed.
+
+## Audit Logs mobile cards
+
+- `admin/audit-logs/partials/table.blade.php` uses the shared table and row components to show stacked cards below 640 px on the full page and when the table loads asynchronously. Each card opens the existing audit details dialog. The staff filter has its own ID so the dialog displays the actor and the filter retains its options. No database or controller changes were needed.
+- Chrome verified cards without horizontal scrolling at 320 and 390 px and verified that View details opened the selected record at all checked widths. The layout showed six columns at 640 and 1440 px, with some horizontal scrolling inside the table at 640 px. Six audit tests passed with 44 assertions. The broader audit run also reported a separate permit processing-history assertion failure.
+
+## Staff and admin hire year and password confirmation
+
+- The Add New Staff/Admin form (`admin/users/create-user.blade.php`) reuses the shared select and form validation. `UserController::store()` validates the optional four-digit hire year against the current Manila year and places password mismatch errors under Confirm Password. The form restores the selected year after a validation error.
+- The migration adds nullable `employee_profiles.hire_year`. `EmployeeProfile`, the user directory, the admin profile, and `UsersExport` display the year when it is the recorded value. Existing full dates stay intact, and saving a full date through either existing edit path replaces a year-only value. The migration was exercised on SQLite and has yet to be applied to Supabase.
+- Chrome verified year selection and password validation at 390 and 1440 px. Six focused tests passed with 100 assertions. The broader run passed 57 of 61 tests, with four failures involving directory content, search markup, and the profile security heading. Pint, the Vite build, and `git diff --check` passed.
+
+## Reports & Analytics category tabs on phones
+
+- `admin/reports/index.blade.php` follows the Audit Logs layout with a single horizontal tab row. `resources/css/app.css` removes the reports-only mobile grid and excludes this tab list from the shared mobile grid. The existing links, active states, and report panels are reused. No database or controller changes were needed.
+- Chrome verified horizontal scrolling at 320 and 390 px and a single row at 1440 px. Keyboard navigation opened the asynchronously loaded Staff Performance tab, and a click opened the full-page fallback. The reports access and export suite passed 15 tests with 186 assertions. The Vite build and `git diff --check` passed.
+
+## Philippine mobile and contact inputs
+
+- The shared Blade input, contact tabs, and `phone-input.js` provide the login-style +63 field for authentication, user management, profiles, residents, identity checks, and permit submissions and corrections. They display the national digits, accept pasted local and international formats, and show an inline error for invalid entries without truncating them. The legacy citizen account phone is read-only on the profile page.
+- `Phone` supplies the shared format rule and normalization for the corresponding controllers and correction fields. New and changed numbers are saved in canonical +639 format. Unchanged existing values keep their stored representation, and a changed staff or admin account phone loses its former verification. No migration or hosted data changes were required.
+- Chrome verified login at 390 px and account creation and editing at 1440 px, including paste, inline errors, prefilled numbers, and unchanged legacy numbers. The Vite build, Pint, PHP and JavaScript syntax checks, and scoped `git diff --check` passed. The feature run passed 122 of 123 tests with 1,216 assertions. The remaining failure expects the phone number to be displayed on the citizen dashboard.

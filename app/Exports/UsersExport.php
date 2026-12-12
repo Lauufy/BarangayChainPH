@@ -92,7 +92,7 @@ class UsersExport implements AdminExport
             $employee?->department,
             $employee?->position,
             $employee?->office,
-            $employee?->date_hired?->format('Y-m-d'),
+            $employee?->date_hired?->format('Y-m-d') ?? $employee?->hire_year,
             $citizen?->gender,
             $citizen?->date_of_birth?->format('Y-m-d'),
             $citizen?->civil_status,

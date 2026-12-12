@@ -3,7 +3,7 @@
 @section('title', 'New Walk-in Application')
 
 @section('content')
-    <div class="admin-module space-y-5 p-4">
+    <div class="admin-module space-y-5">
         <x-admin.page-header title="New Walk-in Application" text="Find a resident to begin an assisted service request.">
             @if (auth()->user()->hasPermission('residents.add'))
                 <a href="{{ auth()->user()->hasPermission('users.view')

@@ -446,7 +446,7 @@ class ServiceApplicationController extends Controller
                     array_push($rule, 'integer', 'min:0', 'max:1000000');
                     break;
                 case 'tel':
-                    array_push($rule, 'string', 'regex:/'.Phone::MOBILE_PATTERN.'/D');
+                    $rule[] = Phone::rule();
                     break;
                 case 'email':
                     array_push($rule, 'email', 'max:255');
@@ -506,9 +506,6 @@ class ServiceApplicationController extends Controller
         ];
 
         foreach ($service['fields'] as $field) {
-            if ($field['type'] === 'tel') {
-                $messages[$field['key'].'.regex'] = 'Enter a Philippine mobile number such as 09171234567 or +639171234567.';
-            }
             if (isset($field['other_input']['error'])) {
                 $messages[$field['key'].'_other.*'] = $field['other_input']['error'];
             }

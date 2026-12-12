@@ -1,5 +1,6 @@
 import './global/table-details';
 import './global/form-validation';
+import './global/phone-input';
 import './global/data-loading';
 import './global/admin-download';
 import './global/citizen-document-preview';

@@ -14,7 +14,9 @@ document.addEventListener('click', event => {
     const values = JSON.parse(action.dataset.residentFields);
     for (const [name, value] of Object.entries(values)) {
         const field = form.elements.namedItem(name);
-        if (!field.hasAttribute('data-address')) field.value = value ?? '';
+        if (field.hasAttribute('data-ph-mobile')) {
+            field.dispatchEvent(new CustomEvent('phone:load', { bubbles: true, detail: { original: value } }));
+        } else if (!field.hasAttribute('data-address')) field.value = value ?? '';
         field.removeAttribute('aria-invalid');
     }
     form.querySelector('[data-address-group]')?.dispatchEvent(new CustomEvent('address:load', { detail: values }));

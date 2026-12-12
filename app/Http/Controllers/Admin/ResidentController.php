@@ -8,6 +8,7 @@ use App\Models\IdentityVerification;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\SupabaseStorage;
+use App\Support\Phone;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -83,13 +84,14 @@ class ResidentController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $request->merge(['contact_phone' => Phone::forValidation($request->input('contact_phone'))]);
         $fromUserModule = $request->boolean('user_module_return');
         $requiredForModule = $fromUserModule ? 'required' : 'nullable';
         $data = $request->validate([
             'full_name' => ['required', 'string', 'max:255'],
             'date_of_birth' => ['required', 'date', 'before:today', 'after:1900-01-01', 'before_or_equal:2010-12-31'],
             'barangay' => ['required', 'string', 'max:120'],
-            'contact_phone' => ['nullable', 'string', 'max:30'],
+            'contact_phone' => ['nullable', Phone::rule()],
             'contact_email' => ['nullable', 'email', 'max:254'],
             'gender' => [$requiredForModule, 'string', Rule::in(array_keys(CitizenProfile::GENDER_OPTIONS))],
             'civil_status' => [$requiredForModule, 'string', Rule::in(['Single', 'Married', 'Widowed', 'Separated', 'Divorced'])],
@@ -355,6 +357,9 @@ class ResidentController extends Controller
     {
         abort_if($resident->superseded_by_profile_id !== null, 404);
         $request->merge(['edit_resident_id' => $resident->id]);
+        if ($request->has('contact_phone')) {
+            $request->merge(['contact_phone' => Phone::forValidation($request->input('contact_phone'), $resident->contact_phone)]);
+        }
         $data = $request->validateWithBag('editResident', [
             'full_name' => ['sometimes', 'required', 'string', 'max:255'],
             'date_of_birth' => ['sometimes', 'required', 'date', 'before:today', 'after:1900-01-01', 'before_or_equal:2010-12-31'],
@@ -370,7 +375,7 @@ class ResidentController extends Controller
             'occupation' => ['sometimes', 'nullable', 'string', 'max:255'],
             'house_number' => ['sometimes', 'nullable', 'string', 'max:50'],
             'street' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'contact_phone' => ['sometimes', 'nullable', 'string', 'max:30'],
+            'contact_phone' => ['sometimes', 'nullable', Phone::rule($resident->contact_phone)],
             'contact_email' => ['sometimes', 'nullable', 'email', 'max:254'],
         ]);
 

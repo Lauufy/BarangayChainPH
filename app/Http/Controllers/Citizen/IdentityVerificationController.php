@@ -115,13 +115,10 @@ class IdentityVerificationController extends Controller
             return $this->backToStatus();
         }
 
-        $phoneInput = $request->input('phone');
-        $request->merge([
-            'phone' => is_string($phoneInput) ? Phone::normalize($phoneInput) : null,
-        ]);
+        $request->merge(['phone' => Phone::forValidation($request->input('phone'))]);
 
         $data = $request->validate([
-            'phone' => ['required', 'string', 'max:20', Rule::unique('users', 'phone')->ignore($user->id)],
+            'phone' => ['bail', 'required', Phone::rule(), Rule::unique('users', 'phone')->ignore($user->id)],
             // Email is only asked when the account has none (SMS sign-up)
             'email' => [
                 Rule::excludeIf($user->email !== null),
@@ -143,7 +140,7 @@ class IdentityVerificationController extends Controller
             'province' => 'required|string|max:255',
             'zip_code' => 'required|string|max:10',
         ], [
-            'phone.required' => 'Enter a valid phone number.',
+            'phone.required' => Phone::MOBILE_ERROR,
         ]);
 
         $draft = $request->session()->get(self::DRAFT_SESSION_KEY, []);

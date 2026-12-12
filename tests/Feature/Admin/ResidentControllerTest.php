@@ -37,10 +37,37 @@ class ResidentControllerTest extends TestCase
         $this->assertSame($staff->id, $profile->registered_by);
         $year = $profile->created_at->setTimezone('Asia/Manila')->year;
         $this->assertMatchesRegularExpression('/\ACTZ-'.$year.'-01-[A-Z]{4}\z/', $profile->resident_number);
-        $this->assertSame('09171234567', $profile->contact_phone);
+        $this->assertSame('+639171234567', $profile->contact_phone);
 
         $this->actingAs($staff)->get(route('admin.residents.index', ['search' => strtolower(substr($profile->resident_number, -4))]))
             ->assertOk()->assertSee('Maria Santos')->assertSee($profile->resident_number);
+    }
+
+    public function test_resident_contact_phone_validates_edits_and_preserves_an_unchanged_legacy_number(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $resident = CitizenProfile::create([
+            'full_name' => 'Legacy Contact',
+            'date_of_birth' => '1990-04-12',
+            'barangay' => 'San Luis',
+            'contact_phone' => '02 8123 4567',
+        ]);
+        $url = route('admin.residents.update', $resident);
+        $details = ['full_name' => 'Updated Contact', 'date_of_birth' => '1990-04-12', 'barangay' => 'San Luis'];
+
+        $this->actingAs($admin)->patch($url, $details + [
+            'contact_phone' => '9171234567 ext',
+        ])->assertSessionHasErrorsIn('editResident', ['contact_phone']);
+        $this->assertSame('02 8123 4567', $resident->fresh()->contact_phone);
+
+        $this->patch($url, $details + ['contact_phone' => '02 8123 4567'])
+            ->assertSessionHas('success');
+        $this->assertSame('Updated Contact', $resident->fresh()->full_name);
+        $this->assertSame('02 8123 4567', $resident->fresh()->contact_phone);
+
+        $this->patch($url, $details + ['contact_phone' => '0917 123 4567'])
+            ->assertSessionHas('success');
+        $this->assertSame('+639171234567', $resident->fresh()->contact_phone);
     }
 
     public function test_citizen_selection_in_user_management_registers_a_profile_without_creating_a_login_account(): void

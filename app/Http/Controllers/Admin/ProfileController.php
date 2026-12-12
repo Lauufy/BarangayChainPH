@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Concerns\UpdatesTwoFactor;
 use App\Http\Controllers\Controller;
 use App\Services\SupabaseStorage;
+use App\Support\Phone;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -64,13 +65,16 @@ class ProfileController extends Controller
     {
         $user = $request->user();
         $changingPassword = $request->input('_form') === 'password';
+        if ($request->has('phone')) {
+            $request->merge(['phone' => Phone::forValidation($request->input('phone'), $user->phone)]);
+        }
 
         // Each form on the page sends only its own fields, so "sometimes" keeps
         // the others (e.g. employment details, when only the password changes) untouched.
         $validated = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'email' => ['sometimes', 'required', 'string', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
-            'phone' => ['sometimes', 'nullable', 'string', 'max:20'],
+            'phone' => ['bail', 'sometimes', 'nullable', Phone::rule($user->phone), Rule::unique('users', 'phone')->ignore($user->id)],
 
             // Employment details (the employee ID is not editable here)
             'employment_type' => ['sometimes', 'required', Rule::in(['full_time', 'part_time', 'contract'])],
@@ -99,12 +103,19 @@ class ProfileController extends Controller
         }
 
         $user->forceFill(Arr::only($validated, ['name', 'email', 'phone']));
+        if ($user->isDirty('phone')) {
+            $user->phone_verified_at = null;
+        }
 
         if (filled($validated['password'] ?? null)) {
             $user->password = $validated['password'];
         }
 
         $employment = Arr::only($validated, ['employment_type', 'department', 'position', 'office', 'date_hired']);
+        if (filled($employment['date_hired'] ?? null)) {
+            $employment['hire_year'] = null;
+        }
+
         $employeeProfile = $user->employeeProfile;
 
         DB::transaction(function () use ($user, $employeeProfile, $employment) {

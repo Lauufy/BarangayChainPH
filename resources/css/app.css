@@ -43,30 +43,18 @@
         width: 100%;
     }
 
-    :is(nav[aria-label="Table views"], nav[aria-label="Filter notifications"], [role="tablist"]) {
+    :is(nav[aria-label="Table views"], nav[aria-label="Filter notifications"], [role="tablist"]:not([aria-label="Report categories"])) {
         display: grid;
         width: 100%;
         grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5rem), 1fr));
         align-items: stretch;
     }
 
-    .admin-module nav[aria-label="Report categories"] {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .admin-module nav[aria-label="Report categories"] a {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        text-align: center;
-    }
-
     nav[aria-label="Table views"] {
         grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
     }
 
-    :is(nav[aria-label="Table views"], nav[aria-label="Filter notifications"], [role="tablist"]) > :is(a, button) {
+    :is(nav[aria-label="Table views"], nav[aria-label="Filter notifications"], [role="tablist"]:not([aria-label="Report categories"])) > :is(a, button) {
         justify-content: center;
         text-align: center;
         padding-inline: .5rem;

@@ -28,8 +28,8 @@
                     </p>
                 </x-form.input>
 
-                <x-form.input light id="editUser_phone" name="phone" label="Phone Number" type="tel"
-                    autocomplete="off" placeholder="Enter phone number" :use-old="false" :value="$editOld['phone'] ?? null" />
+                <x-form.input light id="editUser_phone" name="phone" label="Mobile number (optional)" type="tel"
+                    prefix="+63" :use-old="false" :value="$editOld['phone'] ?? null" error-bag="updateUser" />
                 <p id="editUserContactNote" class="hidden sm:col-span-2 text-xs text-slate-600 dark:text-slate-300">
                     Contact email and phone are optional and saved on the original resident profile.
                 </p>
@@ -242,10 +242,16 @@
                 $('editUserErrors')?.remove();
                 fields.forEach((f) => {
                     const field = $('editUser_' + f);
-                    if (!field.hasAttribute('data-address')) field.value = u[f] ?? '';
+                    if (f !== 'phone' && !field.hasAttribute('data-address')) field.value = u[f] ?? '';
                 });
                 picks.forEach((f) => fillPick(f, u[f]));
             }
+            const loadPhone = () => $('editUser_phone').dispatchEvent(new CustomEvent('phone:load', {
+                bubbles: true,
+                detail: { original: u.phone, keepOld },
+            }));
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', loadPhone, {once: true});
+            else loadPhone();
 
             // Role: citizens stay citizens, staff/admin switch between each other,
             // and nobody can change their own role.

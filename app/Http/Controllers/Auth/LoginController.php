@@ -59,12 +59,12 @@ class LoginController extends Controller
         $field = $byPhone ? 'phone' : 'identifier';
 
         if ($byPhone) {
-            $request->merge(['phone' => Phone::normalize($request->input('phone')) ?? $request->input('phone')]);
+            $request->merge(['phone' => Phone::forValidation($request->input('phone'))]);
 
             $data = $request->validate([
-                'phone' => ['required', 'regex:/^\+639\d{9}$/'],
+                'phone' => ['required', Phone::rule()],
                 'password' => ['required', 'string'],
-            ], ['phone.regex' => 'Enter a valid mobile number.']);
+            ]);
         } else {
             $data = $request->validate([
                 'identifier' => ['required', 'string', 'max:255'],

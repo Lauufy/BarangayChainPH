@@ -111,8 +111,8 @@
 
                     <x-form.input light placeholder=" " name="name" label="Full name" :value="$user->name" required
                         maxlength="255" autocomplete="name" data-editable :disabled="$locked" />
-                    <x-form.input light placeholder=" " name="phone" label="Phone number" type="tel"
-                        :value="$user->phone" maxlength="20" autocomplete="tel" data-editable :disabled="$locked" />
+                    <x-form.input light name="phone" label="Mobile number" type="tel" prefix="+63"
+                        :value="$user->phone" :phone-original="$user->phone" data-editable :disabled="$locked" />
                     <x-form.input light placeholder=" " name="email" label="Email address" type="email"
                         :value="$user->email" required maxlength="255" autocomplete="email" data-editable
                         :disabled="$locked" />
@@ -151,6 +151,7 @@
 
                     <x-form.input light raised type="date" name="date_hired" label="Date Hired (Optional)"
                         max="{{ now()->toDateString() }}" :value="$profile?->date_hired?->toDateString()" data-editable
+                        :hint="$profile?->hire_year ? 'Recorded hire year: ' . $profile->hire_year : null"
                         data-employment :disabled="$employmentLocked" />
                 </div>
             </fieldset>

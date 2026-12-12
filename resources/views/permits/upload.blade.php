@@ -3,6 +3,18 @@
 @section('title', 'Upload a permit')
 
 @section('content')
+
+    <div class="mx-auto mb-6 w-fit max-w-full sm:mb-8">
+        <h1 class="text-center text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl lg:text-5xl dark:text-white">
+            Verify Permit Authenticity
+        </h1>
+        <p
+            class="mt-3 w-0 min-w-full text-justify text-sm text-slate-600 [text-align-last:center] sm:text-base dark:text-slate-400">
+            Validate Barangay San Luis clearances and business permits against our immutable
+            ledger hash to detect tampering or unauthorized edits.
+        </p>
+    </div>
+
     <form method="POST" action="{{ route('permits.verify.upload') }}" enctype="multipart/form-data"
         class="space-y-6 rounded-xl border border-slate-200 bg-white p-5 sm:p-7 dark:border-slate-800 dark:bg-slate-900">
         @csrf

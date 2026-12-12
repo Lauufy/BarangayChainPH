@@ -52,7 +52,7 @@ class IssuedResidentAccountActionsTest extends TestCase
             'phone' => '09171234567',
         ])->assertRedirect(route('admin.users.index'));
         $this->assertSame('contact@example.test', $resident->fresh()->contact_email);
-        $this->assertSame('09171234567', $resident->fresh()->contact_phone);
+        $this->assertSame('+639171234567', $resident->fresh()->contact_phone);
         $this->assertNull($account->fresh()->email);
         $this->assertNull($account->fresh()->phone);
         $event = AuditLog::query()->forSubject($resident)->where('action', 'citizen_profiles.updated')->latest('id')->firstOrFail();

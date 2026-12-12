@@ -164,7 +164,7 @@ class ResidentSignInTest extends TestCase
         $this->put(route('citizen.profile.contact'), ['contact_email' => 'resident@example.test', 'contact_phone' => '09171234567'])
             ->assertRedirect(route('citizen.profile'));
         $this->assertSame('resident@example.test', $profile->fresh()->contact_email);
-        $this->assertSame('09171234567', $profile->fresh()->contact_phone);
+        $this->assertSame('+639171234567', $profile->fresh()->contact_phone);
         $this->assertNull($account->fresh()->email);
         $this->assertNull($account->fresh()->phone);
     }

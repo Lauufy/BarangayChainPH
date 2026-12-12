@@ -14,14 +14,18 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'employment_type',
     'office',
     'date_hired',
+    'hire_year',
     'photo_path',
 ])]
 class EmployeeProfile extends Model
 {
+    public const MIN_HIRE_YEAR = 1000;
+
     protected function casts(): array
     {
         return [
             'date_hired' => 'date',
+            'hire_year' => 'integer',
         ];
     }
 

@@ -28,9 +28,9 @@ class RegisterController extends Controller
         // Only the tab the user picked is required.
         if ($byPhone) {
             // Save phone numbers in one format: +639XXXXXXXXX
-            $request->merge(['phone' => Phone::normalize($request->input('phone')) ?? $request->input('phone')]);
+            $request->merge(['phone' => Phone::forValidation($request->input('phone'))]);
 
-            $contact = ['phone' => ['required', 'regex:/^\+639\d{9}$/', 'unique:users,phone']];
+            $contact = ['phone' => ['bail', 'required', Phone::rule(), 'unique:users,phone']];
         } else {
             $contact = ['email' => ['required', 'string', 'email', 'max:255', 'unique:users,email']];
         }
@@ -44,7 +44,6 @@ class RegisterController extends Controller
             'terms' => ['required', 'accepted'],
             'g-recaptcha-response' => ['required', 'string'],
         ] + $contact, [
-            'phone.regex' => 'Enter a valid mobile number.',
             'phone.unique' => 'This mobile number is already registered.',
             'terms.accepted' => 'You must agree to the Terms of Service and Privacy Policy.',
             'g-recaptcha-response.required' => 'Please complete the CAPTCHA verification.',

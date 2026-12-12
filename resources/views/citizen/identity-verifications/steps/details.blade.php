@@ -91,14 +91,8 @@
             </div>
 
             <div class="lg:col-span-3">
-                {{-- prefix="+63": digits only, leading 0 stripped. Mobile numbers are 10 digits starting with 9 --}}
                 <x-form.input light name="phone" label="Mobile number" type="tel" required prefix="+63"
-                    placeholder="9171234567" :use-old="false" :value="preg_replace(
-                        '/^(\+?63|0)/',
-                        '',
-                        preg_replace('/[^\d+]/', '', (string) old('phone', $formDetails['phone'] ?? '')),
-                    )" pattern="9\d{9}" maxlength="10"
-                    error-message="Enter a 10-digit mobile number starting with 9, e.g. 9171234567." />
+                    :value="$formDetails['phone'] ?? null" />
             </div>
 
             {{-- Row 2: Administrative Location (Province -> City -> Barangay) --}}

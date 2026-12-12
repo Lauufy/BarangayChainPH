@@ -13,6 +13,7 @@
     'useOld' => true, // false = always show $value, ignore old input
     'errorBag' => 'default',
     'prefix' => null, // text inside the field before the value (e.g. +63), shows while the label is floated
+    'phoneOriginal' => null,
 ])
 
 @php
@@ -41,8 +42,10 @@
     $current = $useOld ? old($name, $value) : $value;
 
     $isPhilippineMobile = $isPrefixedPhone && $prefix === '+63';
-    if ($isPhilippineMobile && is_string($current)) {
-        $current = preg_replace('/^(?:\+?63|0)/', '', $current);
+    $legacyPhone = null;
+    if ($isPhilippineMobile) {
+        $current = \App\Support\Phone::national($current);
+        $legacyPhone = filled($phoneOriginal) && \App\Support\Phone::normalize($phoneOriginal) === null ? $phoneOriginal : null;
     }
 
     // datetime-local needs "Y-m-d\TH:i"; convert Carbon/DateTime values or "Y-m-d H:i:s" strings
@@ -145,9 +148,9 @@
     // ------------------------------------------------------------------
     $defaults = [
         'aria-invalid' => $invalid ? 'true' : null,
-        'data-error-message' => $errorMessage,
+        'data-error-message' => $errorMessage ?? ($isPhilippineMobile ? \App\Support\Phone::MOBILE_ERROR : null),
         // " " keeps :placeholder-shown working so the floating label knows when the field is empty
-        'placeholder' => $alwaysFloated ? null : ' ',
+        'placeholder' => $isPhilippineMobile ? '9171234567' : ($alwaysFloated ? null : ' '),
         'inputmode' => match (true) {
             $isPrefixedPhone => 'numeric',
             $type === 'tel' => 'tel',
@@ -155,7 +158,10 @@
             $type === 'url' => 'url',
             default => null,
         },
-        'pattern' => $isPhilippineMobile ? '9[0-9]{9}' : null,
+        'pattern' => $isPhilippineMobile && $current !== $legacyPhone ? \App\Support\Phone::NATIONAL_PATTERN : null,
+        'data-ph-mobile' => $isPhilippineMobile ? \App\Support\Phone::NATIONAL_PATTERN : null,
+        'data-legacy-phone' => $legacyPhone,
+        'aria-errormessage' => $isPhilippineMobile && $invalid ? $fieldId . '-error' : null,
         'autocomplete' => match ($type) {
             'email' => 'email',
             'tel' => $isPhilippineMobile ? 'tel-national' : 'tel',
@@ -167,12 +173,9 @@
         'style' => $prefix
             ? 'padding-left: calc(0.875rem + ' . mb_strlen($prefix) . 'ch + 0.625rem)'
             : null,
-        // Accept pasted local and international numbers as national digits.
-        'oninput' => match (true) {
-            $isPhilippineMobile => "this.value = this.value.replace(/\\D/g, '').replace(/^(?:63|0)/, '').slice(0, 10)",
-            $isPrefixedPhone => "this.value = this.value.replace(/\\D/g, '').replace(/^0+/, '')",
-            default => null,
-        },
+        'oninput' => $isPrefixedPhone && !$isPhilippineMobile
+            ? "this.value = this.value.replace(/\\D/g, '').replace(/^0+/, '')"
+            : null,
     ];
 
     // ------------------------------------------------------------------
@@ -259,7 +262,7 @@
     </div>
 
     {{-- Error message: Laravel errors show on load, JS fills this on blur --}}
-    <p data-error-for="{{ $name }}" class="{{ $invalid ? '' : 'hidden' }} mt-1 text-xs text-(--red-500)">{{ $fieldError }}</p>
+    <p @if ($isPhilippineMobile) id="{{ $fieldId }}-error" @endif data-error-for="{{ $name }}" class="{{ $invalid ? '' : 'hidden' }} mt-1 text-xs text-(--red-500)">{{ $fieldError }}</p>
 
     @if ($hint)
         <p class="{{ $muted }} mt-1 text-xs">{{ $hint }}</p>

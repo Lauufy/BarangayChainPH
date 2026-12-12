@@ -92,8 +92,8 @@
                 <div class="mt-4 grid gap-4 sm:grid-cols-2" data-address-group="{{ $editing ? 'restore' : 'auto' }}"
                     data-address-defaults="{{ json_encode(config('app.resident_address_defaults', [])) }}">
                     @unless ($user->hasBarangayCredentials())
-                        <x-form.input light placeholder=" " name="phone" label="Phone number" type="tel"
-                            :value="$user->phone" data-editable :disabled="!$editing" />
+                        <x-form.input light name="phone" label="Mobile number" type="tel" prefix="+63"
+                            :value="$user->phone" :use-old="false" disabled />
                     @endunless
                     <x-form.input light name="province" label="Province" type="select" data-address="province"
                         :value="$profile?->province" data-editable :disabled="!$editing" />
@@ -124,8 +124,8 @@
                 <div class="grid gap-4 sm:grid-cols-2">
                     <x-form.input light type="email" name="contact_email" label="Email address (optional)"
                         maxlength="254" autocomplete="email" :value="$profile?->contact_email" />
-                    <x-form.input light type="tel" name="contact_phone" label="Phone number (optional)"
-                        maxlength="30" autocomplete="tel" :value="$profile?->contact_phone" />
+                    <x-form.input light type="tel" name="contact_phone" label="Mobile number (optional)" prefix="+63"
+                        :value="$profile?->contact_phone" :phone-original="$profile?->contact_phone" />
                 </div>
                 <x-form.button type="submit" color="blue" loading-text="Saving contact details...">Save Contact Details</x-form.button>
             </form>

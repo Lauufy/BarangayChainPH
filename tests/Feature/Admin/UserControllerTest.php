@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Exports\UsersExport;
 use App\Models\CitizenProfile;
 use App\Models\IssuedDocument;
 use App\Models\ServiceRequest;
@@ -9,6 +10,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class UserControllerTest extends TestCase
@@ -411,6 +413,57 @@ class UserControllerTest extends TestCase
 
         $this->assertDatabaseCount('users', 1);
         $this->assertDatabaseCount('citizen_profiles', 0);
+    }
+
+    public function test_staff_creation_requires_matching_passwords_and_preserves_the_selected_hire_year(): void
+    {
+        Http::fake(['https://api.pwnedpasswords.com/range/*' => Http::response('')]);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $payload = [
+            'name' => 'New Records Clerk',
+            'email' => 'new-records-clerk@example.test',
+            'role' => 'staff',
+            'employee_id' => 'BSLCNPH-2024-0042',
+            'employment_type' => 'full_time',
+            'department' => 'Records',
+            'position' => 'Clerk',
+            'hire_year' => '2024',
+            'password' => 'StrongPass123!',
+            'password_confirmation' => 'DifferentPass1!',
+        ];
+
+        $this->actingAs($admin)->from(route('admin.users.index'))
+            ->post(route('admin.users.store'), $payload)
+            ->assertRedirect(route('admin.users.index'))
+            ->assertSessionHasErrors(['password_confirmation' => 'Passwords do not match.'])
+            ->assertSessionHasInput('hire_year', '2024')
+            ->assertSessionMissing('_old_input.password')
+            ->assertSessionMissing('_old_input.password_confirmation');
+
+        $this->followingRedirects()->post(route('admin.users.store'), $payload)->assertOk()
+            ->assertViewHas('createFailed', true)
+            ->assertSee('name="hire_year"', false)
+            ->assertSee('<option value="2024" selected>', false)
+            ->assertSee('Passwords do not match.')
+            ->assertDontSee($payload['password'])
+            ->assertDontSee($payload['password_confirmation']);
+
+        $payload['password_confirmation'] = $payload['password'];
+        foreach (['2024-01-01', (string) (now('Asia/Manila')->year + 1)] as $invalidYear) {
+            $this->post(route('admin.users.store'), [...$payload, 'hire_year' => $invalidYear])
+                ->assertSessionHasErrors('hire_year');
+        }
+        $this->assertDatabaseMissing('users', ['email' => $payload['email']]);
+
+        $this->post(route('admin.users.store'), $payload)->assertRedirect(route('admin.users.index'))
+            ->assertSessionHasNoErrors();
+
+        $staff = User::where('email', $payload['email'])->firstOrFail();
+        $this->assertSame(2024, $staff->employeeProfile->hire_year);
+        $this->assertNull($staff->employeeProfile->date_hired);
+
+        $export = app(UsersExport::class);
+        $this->assertSame(2024, array_combine($export->headings(), $export->row($staff))['Date Hired']);
     }
 
     public function test_update_validation_reopens_the_edit_modal_with_old_input(): void

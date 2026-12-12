@@ -57,13 +57,7 @@
             label="Mobile number"
             type="tel"
             prefix="+63"
-            :value="preg_replace('/^(\+?63|0)/', '', (string) old('phone'))"
-            :use-old="false"
             :error-message="$phoneErrorMessage"
-            inputmode="numeric"
-            pattern="9[0-9]{9}"
-            autocomplete="tel-national"
-            placeholder="9171234567"
             required
         />
     </div>
@@ -92,28 +86,9 @@
             });
         }
 
-        // Clean a typed or pasted PH mobile number down to the 10 digits after +63.
-        function cleanPhoneNumber(value) {
-            let digits = value.replace(/\D/g, '');
-
-            if (digits.startsWith('63') && digits.length > 10) digits = digits.slice(2); // +63 917...
-            if (digits.startsWith('0')) digits = digits.slice(1); // 0917...
-
-            return digits.slice(0, 10);
-        }
-
         document.addEventListener('click', event => {
             const tab = event.target.closest('[data-tab]');
             if (tab) setContactMode(tab.closest('[data-contact-tabs]'), tab.dataset.tab);
-        });
-
-        document.addEventListener('input', event => {
-            const field = event.target;
-
-            if (field.matches('[data-panel="phone"] input[name="phone"]')) {
-                const cleaned = cleanPhoneNumber(field.value);
-                if (field.value !== cleaned) field.value = cleaned;
-            }
         });
 
         document.addEventListener('DOMContentLoaded', () => {

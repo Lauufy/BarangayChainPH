@@ -2,24 +2,54 @@
 
 namespace App\Support;
 
+use Closure;
+
 class Phone
 {
-    public const MOBILE_PATTERN = '^(?:0|\+63)?9[0-9]{9}$';
+    public const MOBILE_ERROR = 'Enter 10 mobile digits starting with 9, for example 9171234567.';
+
+    public const NATIONAL_PATTERN = '9[0-9]{9}';
 
     /**
      * Turns 9171234567, 09171234567 or +639171234567 into +639171234567.
      * Returns null when it is not a valid Philippine mobile number.
      */
-    public static function normalize(?string $input): ?string
+    public static function normalize(mixed $input): ?string
     {
-        $digits = preg_replace('/\D/', '', (string) $input);
+        if (! is_string($input)) {
+            return null;
+        }
 
-        $digits = match (true) {
-            str_starts_with($digits, '63') => $digits,
-            str_starts_with($digits, '0') => '63'.substr($digits, 1),
-            default => '63'.$digits,
+        $number = preg_replace('/[\s()-]+/', '', $input);
+
+        return preg_match('/\A(?:0|\+?63)?('.self::NATIONAL_PATTERN.')\z/', $number, $matches)
+            ? '+63'.$matches[1]
+            : null;
+    }
+
+    public static function national(mixed $input): string
+    {
+        $normalized = self::normalize($input);
+
+        return $normalized === null ? (is_string($input) ? $input : '') : substr($normalized, 3);
+    }
+
+    // Keep unchanged stored numbers as-is, including older non-mobile contact values.
+    public static function forValidation(mixed $input, ?string $current = null): mixed
+    {
+        $normalized = self::normalize($input);
+
+        return $normalized !== null && $normalized === self::normalize($current)
+            ? $current
+            : ($normalized ?? $input);
+    }
+
+    public static function rule(?string $current = null): Closure
+    {
+        return static function (string $attribute, mixed $value, Closure $fail) use ($current): void {
+            if ($value !== $current && self::normalize($value) === null) {
+                $fail(self::MOBILE_ERROR);
+            }
         };
-
-        return preg_match('/^639\d{9}$/', $digits) ? '+'.$digits : null;
     }
 }

@@ -448,7 +448,7 @@
                                             </svg>
                                         </a>
 
-                                        <a href="https://lens.google.com/" target="_blank" rel="noopener noreferrer"
+                                        <a href="https://scanqr.org/" target="_blank" rel="noopener noreferrer"
                                             class="text-(--off-white) focus-visible:outline-(--celadon-500) inline-flex items-center justify-center gap-2 rounded-sm border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2">
                                             <svg class="size-4" viewBox="0 0 24 24" fill="none"
                                                 stroke="currentColor" stroke-width="2" stroke-linecap="round"
@@ -819,13 +819,6 @@
         </section>
 
     </main>
-
-    <script>
-        if (/Android/i.test(navigator.userAgent)) {
-            document.getElementById('scan').href =
-                'intent://lens.google.com/#Intent;scheme=https;package=com.google.android.googlequicksearchbox;S.browser_fallback_url=https%3A%2F%2Flens.google.com%2F;end';
-        }
-    </script>
 
     {{-- Header menu + active-section highlight (scroll animations now live in resources/js/reveal.js) --}}
     <script>

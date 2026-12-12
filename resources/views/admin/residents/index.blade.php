@@ -22,7 +22,7 @@
                         :value="config('app.resident_address_defaults.city_municipality')" />
                     <x-form.input light name="barangay" label="Barangay" required type="select" data-address="barangay"
                         :value="config('app.resident_address_defaults.barangay')" />
-                    <x-form.input light name="contact_phone" label="Phone (optional)" type="tel" autocomplete="tel" />
+                    <x-form.input light name="contact_phone" label="Mobile number (optional)" type="tel" prefix="+63" />
                     <x-form.input light name="contact_email" label="Email (optional)" type="email" autocomplete="email" />
                     <div class="flex items-end">
                         <x-form.button color="#1F3F7A" hoverColor="#173266" type="submit" loading-text="Registering...">Register Resident</x-form.button>

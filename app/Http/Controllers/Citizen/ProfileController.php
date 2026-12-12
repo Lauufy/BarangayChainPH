@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CitizenProfile;
 use App\Models\User;
 use App\Services\SupabaseStorage;
+use App\Support\Phone;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -102,10 +103,13 @@ class ProfileController extends Controller
         $account = $request->user();
         abort_unless($account->hasBarangayCredentials(), 403);
         $profile = $this->verifiedProfile($request);
+        if ($request->has('contact_phone')) {
+            $request->merge(['contact_phone' => Phone::forValidation($request->input('contact_phone'), $profile->contact_phone)]);
+        }
 
         $data = $request->validate([
             'contact_email' => ['nullable', 'email', 'max:254'],
-            'contact_phone' => ['nullable', 'string', 'max:30'],
+            'contact_phone' => ['nullable', Phone::rule($profile->contact_phone)],
         ]);
 
         DB::transaction(fn () => $this->lockOwnedProfile($profile, $account)->update($data));

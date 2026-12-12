@@ -77,6 +77,39 @@ class PermitResubmissionTest extends TestCase
         $this->assertSame(ServiceRequest::RESUBMISSION_REQUIRED, $application->fresh()->status);
     }
 
+    public function test_contact_correction_uses_the_mobile_field_and_requires_a_different_valid_number(): void
+    {
+        Notification::fake();
+        $application = ServiceRequest::factory()->create([
+            'service_type' => ServiceRequest::CERTIFICATE_OF_RESIDENCY,
+            'status' => ServiceRequest::PROCESSING,
+            'contact_number' => '+639171234567',
+            'details' => ['contact_number' => '+639171234567'],
+        ]);
+        $this->actingAs(User::factory()->create(['role' => 'admin']))
+            ->post(route('admin.permits.resubmission', $application), [
+                'flags' => ['contact_number'], 'notes' => ['contact_number' => 'Correct the contact number.'],
+            ])->assertSessionHasNoErrors();
+
+        $revision = $application->revisions()->sole();
+        $this->actingAs($application->user)
+            ->get(route('citizen.resubmissions.edit', [$application, 'revision' => $revision->id]))
+            ->assertOk()
+            ->assertSee('name="corrections[contact_number]"', false)
+            ->assertSee('value="9171234567"', false)
+            ->assertSee('data-ph-mobile=', false);
+
+        $submit = route('citizen.resubmissions.submit', $application);
+        foreach (['91912345678', '0917 123 4567'] as $number) {
+            $this->post($submit, ['revision' => $revision->id, 'corrections' => ['contact_number' => $number]])
+                ->assertSessionHasErrors('corrections.contact_number');
+        }
+
+        $this->post($submit, ['revision' => $revision->id, 'corrections' => ['contact_number' => '+63 919-123-4567']])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('+639191234567', $application->fresh()->contact_number);
+    }
+
     public function test_cedula_income_corrections_keep_the_exact_amount(): void
     {
         Notification::fake();

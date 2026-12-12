@@ -380,10 +380,13 @@
 
                     <nav aria-label="Breadcrumb" class="hidden min-w-0 sm:block">
                         <ol
-                            class="text-(--blue-850) dark:text-white flex min-w-0 items-center gap-2 text-sm px-4 py-3 bg-(--gray-100) dark:bg-(--blue-870) rounded-sm">
-                            <li class="shrink-0">WORKSPACE</li>
-                            <li class="shrink-0" aria-hidden="true">|</li>
-                            <li class="truncate uppercase" aria-current="page">@yield('title', 'Dashboard')</li>
+                            class="flex min-w-0 items-center gap-1.5 text-xs text-(--blue-860) dark:text-(--white)">
+                            <li class="shrink-0 font-medium">WORKSPACE</li>
+                            <li class="shrink-0 text-gray-400 dark:text-gray-500" aria-hidden="true">/</li>
+                            <li class="truncate font-semibold uppercase text-gray-900 dark:text-white"
+                                aria-current="page">
+                                @yield('title', 'Dashboard')
+                            </li>
                         </ol>
                     </nav>
                 </div>

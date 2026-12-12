@@ -32,7 +32,7 @@
             @csrf
 
             <x-form.contact-tabs email-name="identifier" email-tab-label="Email or ID"
-                email-label="Email, Employee ID, or Resident ID" email-type="text"
+                email-label="Email or User ID" email-type="text"
                 email-autocomplete="username" email-placeholder="Enter your email or ID"
                 email-error-message="Enter your email address, Employee ID, or Resident ID." />
 
