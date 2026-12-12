@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\IssuedDocument;
 use App\Models\ServiceRequest;
 use App\Models\VerificationLog;
+use App\Services\IssuedPdfPreview;
 use App\Services\PermitFields;
 use App\Services\PermitVerification;
 use Illuminate\Http\RedirectResponse;
@@ -22,7 +23,7 @@ class PermitVerificationController extends Controller
         return redirect()->route('permits.verify.form', ['ref' => $documentUuid]);
     }
 
-    public function show(Request $request): Response
+    public function show(Request $request, IssuedPdfPreview $preview): Response
     {
         $reference = $request->query('ref');
         $reference = is_string($reference) ? substr($reference, 0, 64) : '';
@@ -56,10 +57,19 @@ class PermitVerificationController extends Controller
             }
         }
 
-        return $this->resultPage($reference, $result);
+        $redactedPreview = null;
+        if ($document && in_array($result['status'], ['valid', 'expired', 'revoked'], true)) {
+            try {
+                $redactedPreview = $preview->renderRedacted($document);
+            } catch (Throwable $exception) {
+                report($exception);
+            }
+        }
+
+        return $this->resultPage($reference, $result, redactedPreview: $redactedPreview);
     }
 
-    public function verify(Request $request, PermitVerification $verification): Response
+    public function verify(Request $request, PermitVerification $verification, IssuedPdfPreview $preview): Response
     {
         $validator = Validator::make($request->all(), [
             'ref' => ['required', 'string', 'max:64'],
@@ -94,7 +104,16 @@ class PermitVerificationController extends Controller
             return $this->uploadPage($reference, $validator->errors()->getMessages(), 422);
         }
 
-        return $this->resultPage($reference, $result);
+        $previewPages = [];
+        if ($result['status'] === 'valid') {
+            try {
+                $previewPages = $preview->render($request->file('permit')->getContent());
+            } catch (Throwable $exception) {
+                report($exception);
+            }
+        }
+
+        return $this->resultPage($reference, $result, $previewPages);
     }
 
     private function uploadPage(string $reference, array $fieldErrors = [], int $httpStatus = 200): Response
@@ -106,19 +125,32 @@ class PermitVerificationController extends Controller
         ], $httpStatus, ['Cache-Control' => 'no-store, private']);
     }
 
-    private function resultPage(string $reference, array $result): Response
+    private function resultPage(string $reference, array $result, array $previewPages = [], ?string $redactedPreview = null): Response
     {
         $status = $result['status'] ?? null;
         $document = $result['document'] ?? null;
+        $qr = $result['qr'] ?? false;
+        $details = $document && ($status === 'valid' || $qr) ? $this->details($document) : [];
+        if ($qr && $details !== []) {
+            $details['Holder'] = 'Hidden';
+        }
+        $anchor = $details !== [] ? $document->loadMissing('blockchainRecord')->blockchainRecord : null;
 
         return response()->view('permits.result', [
             'reference' => $reference,
             'status' => $status,
             'document' => $document,
-            'details' => $document && ($status === 'valid' || ($result['qr'] ?? false)) ? $this->details($document) : [],
+            'details' => $details,
+            'blockchain' => $anchor?->recorded_at ? [
+                'network' => $anchor->anchorNetwork(),
+                'hash' => $anchor->tx_hash,
+                'url' => $anchor->transactionUrl($anchor->tx_hash),
+            ] : null,
             'reason' => $result['reason'] ?? null,
-            'qr' => $result['qr'] ?? false,
+            'qr' => $qr,
             'differences' => $result['differences'] ?? [],
+            'previewPages' => $previewPages,
+            'redactedPreview' => $redactedPreview,
             'barangayName' => config('app.barangay_name', 'Barangay San Luis'),
         ], 200, ['Cache-Control' => 'no-store, private']);
     }
@@ -128,7 +160,7 @@ class PermitVerificationController extends Controller
         $fields = $document->canonical_fields ?? PermitFields::snapshot($document, $document->serviceRequest);
         $parts = preg_split('/\s+/u', $fields['holder'], -1, PREG_SPLIT_NO_EMPTY) ?: [];
         $holder = implode(' ', array_map(
-            fn(string $part, int $i): string => $i === 0 ? $part : Str::substr($part, 0, 1) . '***',
+            fn (string $part, int $i): string => $i === 0 ? $part : Str::substr($part, 0, 1).'***',
             $parts,
             array_keys($parts)
         ));
@@ -136,12 +168,9 @@ class PermitVerificationController extends Controller
         return [
             'Document type' => $this->documentTitle($document->serviceRequest, $fields['type']),
             'Permit number' => $fields['number'],
-            'Reference number' => $document->serviceRequest->reference_number,
             'Holder' => $holder ?: 'Applicant',
             'Issued' => $fields['issued'],
             'Expires' => $fields['expires'],
-            'Issuing office' => $fields['issuer'],
-            'Version' => $fields['version'],
         ];
     }
 

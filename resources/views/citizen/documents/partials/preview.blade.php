@@ -1,29 +1,4 @@
-@use('Illuminate\Support\Str')
-
 @php
-    $isConfirmed = $issuanceState === 'confirmed';
-
-    $networkLabel = match ($issuanceNetwork) {
-        'mainnet' => 'Ethereum Mainnet',
-        'sepolia' => 'Sepolia Testnet',
-        null, '' => null,
-        default => Str::headline($issuanceNetwork),
-    };
-
-    $shortHash = $issuanceHash && Str::length($issuanceHash) > 20
-        ? Str::substr($issuanceHash, 0, 10) . '…' . Str::substr($issuanceHash, -8)
-        : $issuanceHash;
-
-    $statusLabel = match ($issuanceState) {
-        'confirmed' => 'Confirmed on blockchain',
-        'failed', 'revoked' => 'Blockchain confirmation unavailable',
-        default => 'Awaiting blockchain confirmation',
-    };
-
-    $explorerLabel = $issuanceNetwork === 'sepolia'
-        ? 'View on Sepolia Etherscan'
-        : 'View transaction on explorer';
-
     $previewAlt = collect([$application->serviceTitle(), $permit?->document_number])
         ->filter()
         ->implode(', ');
@@ -83,57 +58,6 @@
             </p>
         @endif
 
-        {{-- Blockchain proof --}}
-        <section aria-labelledby="document-blockchain-proof-title"
-            class="{{ $panelClasses }} space-y-3 p-3 text-sm sm:p-4">
-
-            <div class="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <h4 id="document-blockchain-proof-title" class="font-semibold text-(--blue-900) dark:text-(--off-white)">
-                    Blockchain proof
-                </h4>
-                <x-tables.badge status :variant="$isConfirmed ? 'success' : 'warning'" class="normal-case!">
-                    {{ $statusLabel }}
-                </x-tables.badge>
-            </div>
-
-            @if ($networkLabel || $issuanceHash)
-                <dl class="grid gap-2 text-xs sm:grid-cols-2">
-                    @if ($networkLabel)
-                        <div class="min-w-0">
-                            <dt class="font-medium text-slate-500 dark:text-slate-400">Network</dt>
-                            <dd class="mt-0.5 text-slate-800 dark:text-slate-100">{{ $networkLabel }}</dd>
-                        </div>
-                    @endif
-
-                    @if ($issuanceHash)
-                        <div class="min-w-0">
-                            <dt class="font-medium text-slate-500 dark:text-slate-400">Issuance transaction</dt>
-                            <dd class="mt-0.5">
-                                <code title="{{ $issuanceHash }}"
-                                    class="block truncate font-mono text-slate-800 dark:text-slate-100">{{ $shortHash }}</code>
-                            </dd>
-                        </div>
-                    @endif
-                </dl>
-            @endif
-
-            @if ($issuanceUrl || $isConfirmed)
-                <div class="flex flex-col gap-2 border-t border-slate-200 pt-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700">
-                    @if ($isConfirmed)
-                        <p class="text-xs">This transaction records issuance. Check the permit’s current status separately.</p>
-                    @endif
-
-                    @if ($issuanceUrl)
-                        <a href="{{ $issuanceUrl }}" target="_blank" rel="noopener noreferrer"
-                            class="{{ $buttonClasses }} w-full shrink-0 justify-center gap-2 px-4 text-xs transition sm:w-auto dark:bg-(--celadon-500) dark:text-(--blue-900) dark:hover:bg-(--celadon-600)">
-                            {{ $explorerLabel }}
-                            <span class="sr-only">(opens in a new tab)</span>
-                        </a>
-                    @else
-                        <p class="text-xs italic">Transaction link unavailable</p>
-                    @endif
-                </div>
-            @endif
-        </section>
+        <x-blockchain-proof :state="$issuanceState" :network="$issuanceNetwork" :hash="$issuanceHash" :url="$issuanceUrl" />
     </div>
 </article>

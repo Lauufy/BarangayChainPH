@@ -132,7 +132,7 @@ class DocumentPreviewTest extends TestCase
             ->assertSeeText($replacement->document_number)
             ->assertSeeText('Confirmed on blockchain')
             ->assertSeeText('View on Sepolia Etherscan')
-            ->assertSeeText('0x'.str_repeat('b', 14).'...')
+            ->assertSeeText('0x'.str_repeat('b', 8).'…'.str_repeat('b', 8))
             ->assertSeeText('Check the permit’s current status separately.')
             ->assertSee($issuanceLink, false)
             ->assertDontSee($originalHash)

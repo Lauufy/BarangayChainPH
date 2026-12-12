@@ -8,6 +8,7 @@ use App\Models\ServiceRequest;
 use App\Models\VerificationLog;
 use App\Services\BlockchainRegistry;
 use App\Services\DocumentIssuer;
+use App\Services\IssuedPdfPreview;
 use App\Services\PermitFields;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -16,6 +17,8 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 class PermitVerificationTest extends TestCase
@@ -39,7 +42,7 @@ class PermitVerificationTest extends TestCase
         $this->get(route('permits.verify.form', ['ref' => $reference, 'upload' => 1]))
             ->assertOk()
             ->assertViewIs('permits.upload')
-            ->assertSee('Verify uploaded file');
+            ->assertSee('Verify Document');
 
         $this->assertDatabaseCount('verification_logs', 0);
     }
@@ -47,7 +50,20 @@ class PermitVerificationTest extends TestCase
     public function test_qr_scan_shows_valid_with_masked_details(): void
     {
         [$document] = $this->issue();
+        $hash = '0x'.str_repeat('a', 64);
+        config(['blockchain.networks.sepolia.explorer_url' => 'https://sepolia.etherscan.io']);
+        BlockchainRecord::factory()->for($document)->create([
+            'network' => 'sepolia',
+            'recorded_at' => now(),
+            'tx_hash' => $hash,
+        ]);
         $this->mock(BlockchainRegistry::class)->shouldNotReceive('lookup');
+        $redacted = base64_encode('redacted image');
+        $preview = $this->mock(IssuedPdfPreview::class);
+        $preview->shouldNotReceive('render');
+        $preview->shouldReceive('renderRedacted')->once()
+            ->withArgs(fn (IssuedDocument $permit) => $permit->is($document))
+            ->andReturn($redacted);
 
         $this->get(route('permits.verify.form', ['ref' => $document->document_uuid]))
             ->assertOk()
@@ -55,8 +71,76 @@ class PermitVerificationTest extends TestCase
             ->assertViewHas('status', 'valid')
             ->assertSee('Valid document')
             ->assertSee($document->document_number)
-            ->assertSee('Carlo M***')
-            ->assertDontSee('Carlo Mamaril');
+            ->assertSee('value="Hidden"', false)
+            ->assertDontSee('Carlo')
+            ->assertSee('readonly="readonly"', false)
+            ->assertSeeInOrder(['Document details', 'Blockchain Viewer', 'Status lifecycle', 'Document preview'])
+            ->assertSee('Sepolia Testnet')
+            ->assertSee('Confirmed on blockchain')
+            ->assertSee('View on Sepolia Etherscan')
+            ->assertSee('0x'.str_repeat('a', 8).'…'.str_repeat('a', 8))
+            ->assertSee('href="https://sepolia.etherscan.io/tx/'.$hash.'"', false)
+            ->assertSee('Issued at <strong>BarangayChain PH</strong>, the official website of', false)
+            ->assertSee('Upload original PDF for blockchain check')
+            ->assertSee('data:image/png;base64,'.$redacted, false)
+            ->assertSee('Personal details hidden');
+    }
+
+    public function test_qr_preview_hides_private_pdf_pixels_and_rejects_an_unrecognized_header(): void
+    {
+        try {
+            $poppler = new Process([config('permit-verification.pdftoppm'), '-v'], timeout: 5);
+            $poppler->run();
+        } catch (RuntimeException) {
+            $this->markTestSkipped('Poppler is required to test rendered previews.');
+        }
+
+        if (! $poppler->isSuccessful() || ! extension_loaded('gd')) {
+            $this->markTestSkipped('Poppler and GD are required to test rendered previews.');
+        }
+
+        Storage::fake('supabase');
+        $application = ServiceRequest::factory()->create([
+            'applicant_name' => 'Private Holder',
+            'address' => '321 Private Street',
+            'purpose' => 'Private reason for issuance',
+            'status' => ServiceRequest::PROCESSING,
+        ]);
+        $document = app(DocumentIssuer::class)->issue($application);
+
+        $url = route('permits.verify.form', ['ref' => $document->document_uuid]);
+        $response = $this->get($url)->assertOk()
+            ->assertSee('Personal details hidden')
+            ->assertDontSee('Private Holder')
+            ->assertDontSee('Private Street');
+        $redacted = $response->viewData('redactedPreview');
+        $image = imagecreatefromstring(base64_decode($redacted, true));
+        $this->assertSame(0xF1F5F9, imagecolorat($image, intdiv(imagesx($image), 2), intdiv(imagesy($image), 2)));
+
+        $anotherBody = Pdf::loadView('permits.san-luis', [
+            'type' => $application->service_type,
+            'name' => 'Different Private Holder',
+            'age' => 87,
+            'address' => '456 Another Private Address',
+            'nationality' => 'Filipino',
+            'purposeText' => 'Another private purpose',
+            'details' => ['resident_since' => '1980'],
+            'document' => $document,
+            'issuedAt' => $document->issued_at,
+            'qrCode' => '',
+        ])->output();
+        Storage::disk($document->disk)->put($document->file_path, $anotherBody);
+        $this->get($url)->assertOk()->assertViewHas('redactedPreview', null);
+
+        $document->update(['file_hash' => hash('sha256', $anotherBody)]);
+        $this->get($url)->assertOk()->assertViewHas('redactedPreview', $redacted);
+
+        $unrecognizedPdf = Pdf::loadHTML('<p>Private information at the top of a different layout</p>')->output();
+        Storage::disk($document->disk)->put($document->file_path, $unrecognizedPdf);
+        $document->update(['file_hash' => hash('sha256', $unrecognizedPdf)]);
+        $this->get($url)->assertOk()->assertViewHas('redactedPreview', null)
+            ->assertSee('A redacted preview is unavailable.')
+            ->assertDontSee('data:image/png;base64,', false);
     }
 
     public function test_qr_scan_of_an_old_version_shows_revoked(): void
@@ -76,7 +160,10 @@ class PermitVerificationTest extends TestCase
 
         $this->get(route('permits.verify.form', ['ref' => $document->document_uuid]))
             ->assertOk()
-            ->assertViewHas('status', 'expired');
+            ->assertViewHas('status', 'expired')
+            ->assertSee('Record unavailable')
+            ->assertDontSee('View on Sepolia Etherscan')
+            ->assertDontSee('View transaction on explorer');
     }
 
     #[DataProvider('verificationReferences')]
@@ -84,6 +171,8 @@ class PermitVerificationTest extends TestCase
     {
         [$document, $pdf] = $this->issue();
         $this->mockChain($document);
+        $pages = [base64_encode('page one'), base64_encode('page two')];
+        $this->mock(IssuedPdfPreview::class)->shouldReceive('render')->once()->with($pdf)->andReturn($pages);
 
         $reference = match ($referenceType) {
             'qr' => $document->document_uuid,
@@ -95,8 +184,15 @@ class PermitVerificationTest extends TestCase
             ->assertOk()
             ->assertViewIs('permits.result')
             ->assertViewHas('status', 'valid')
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertSeeInOrder(['Document details', 'Blockchain Viewer', 'Status lifecycle', 'Document preview', 'data:image/png;base64,'.$pages[0], 'data:image/png;base64,'.$pages[1], 'Issued at <strong>BarangayChain PH</strong>'], false)
+            ->assertViewHas('details', fn (array $details): bool => array_keys($details) === ['Document type', 'Permit number', 'Holder', 'Issued', 'Expires'])
+            ->assertSee('Confirmed on blockchain')
+            ->assertDontSee('Upload original PDF for blockchain check')
             ->assertDontSee('multipart/form-data', false)
-            ->assertSee('Try another file')
+            ->assertSee('Verify another permit')
+            ->assertSee('href="'.route('permits.verify.form').'"', false)
+            ->assertDontSee('Try another file')
             ->assertSee($document->document_number)
             ->assertSee('Carlo M***')
             ->assertDontSee('Carlo Mamaril');
@@ -105,6 +201,21 @@ class PermitVerificationTest extends TestCase
             'service_request_id' => $document->service_request_id,
             'result' => 'valid',
         ]);
+    }
+
+    public function test_preview_failure_preserves_the_verified_result(): void
+    {
+        [$document, $pdf] = $this->issue();
+        $this->mockChain($document);
+        $this->mock(IssuedPdfPreview::class)->shouldReceive('render')->once()->with($pdf)
+            ->andThrow(new RuntimeException('Preview failed'));
+
+        $this->upload($document->document_uuid, $pdf)
+            ->assertOk()
+            ->assertViewHas('status', 'valid')
+            ->assertSee($document->document_number)
+            ->assertSee('The preview is temporarily unavailable.')
+            ->assertDontSee('Preview failed');
     }
 
     public static function verificationReferences(): array

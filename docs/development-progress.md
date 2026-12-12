@@ -547,3 +547,37 @@ The migration files show that the catch-all RLS migration only covers tables pre
 - Updated `SmartContractController`, the Smart Contract Management views, the existing issuance and revocation jobs, `BlockchainRegistry`, and `blockchain/scripts/registry-cli.js`. Reused admin authorization, job uniqueness, per-permit locking, queue dispatch, the shared confirmation and loading indicator, and operation auditing.
 - The focused Laravel suites passed 38 tests with 191 assertions using in-memory SQLite and mocked registry calls. Six CLI receipt scenarios passed against a local JSON-RPC fixture, including confirmed issuance and revocation, a reverted receipt, an unconfirmed hash, and mismatched evidence. The fixture saw zero broadcasts. Pint, JavaScript syntax checks, and `git diff --check` passed.
 - The read-only environment check found one confirmed record with a transaction hash and zero pending records or queued blockchain jobs. No live transaction, hosted database change, migration, or Solidity deployment was performed. Running workers need to reload the code when it is deployed.
+
+## Public verification result preview
+
+- The upload result shows document details and status history on the left and the verified PDF on the right. A single **Verify another permit** button opens a fresh form. It is right-aligned on wider screens and full width on narrow phones, where the preview follows the details. The public QR result keeps masked details and links to the existing PDF upload form.
+- `PermitVerificationController::verify()` reuses `IssuedPdfPreview` to render the bytes from successful PDF uploads. The response remains private and non-cacheable. If rendering fails, the verified status and details remain visible with an inline message. Updated `permits/result.blade.php` and its shared layout. No migration, dependency, or hosted data change was needed.
+- The focused verification, rate-limit, home, and security header suites passed 32 tests with 183 assertions. The in-app browser rendered an issued synthetic PDF at 1440 and 390 px and verified the QR-only upload link. The Vite build passed. A broader run reported three failures in the separate permit blockchain dispatch suite.
+- After consolidating the result buttons, the verification suite passed 21 tests with 132 assertions and the Vite build passed again. The browser timed out during the button alignment check.
+
+## Shared PDF upload and QR result layout
+
+- The public result view now uses a narrower card and equally sized desktop columns. Document details reuse the read-only form input. The displayed fields omit the application reference, version, and issuing office. The official-site issuance note appears in the card footer.
+- PermitVerificationController::resultPage() reuses the recorded blockchain relationship and explorer URL for the Blockchain Viewer above Status lifecycle. The QR result shows the original PDF upload action in the same preview panel. Verified uploads show the PDF. No migration, dependency, or hosted data change was needed.
+- The focused verification, rate-limit, home, and security header suites passed 32 tests with 205 assertions. Pint, the Vite build, and Blade compilation passed. The in-app browser confirmed equal columns on both flows at 1440 px, upload stacking at 390 px, and navigation from the QR panel to the upload form using a synthetic permit.
+
+## Public QR preview with personal details covered
+
+- The QR result shows an image of the issued document's first page in the existing preview panel. It retains the original barangay branding, title, and permit number. The image body is covered on the server and the public Holder field displays Hidden. The original PDF upload action remains available.
+- PermitVerificationController::show() calls IssuedPdfPreview::renderRedacted() for recognized valid, expired, or revoked records. The renderer checks the stored PDF hash and compares the issued header to a public-only rendering of the San Luis template before copying it into a fresh PNG. Missing files, hash mismatches, unrecognized layouts, or unavailable image tooling use the existing upload panel. No migration, added package, or hosted data change was needed.
+- A feature test verifies that altering private PDF fields leaves the redacted image identical and that mismatched or unrecognized PDFs yield no image. The focused suites passed 49 tests with 329 assertions. Pint, Blade compilation, and the Vite build passed. All five current permit types rendered with their body covered using synthetic data. The browser checked the QR preview at 1440 and 390 px and confirmed that the upload action opens the verification form.
+
+## Blockchain proof panel layout
+
+- Extracted the existing citizen preview's blockchain proof panel into a shared Blade component. The public QR and upload results use the same layout with navy styling, an issuance badge, network and shortened hash above the divider, and a mint explorer button beside the issuance note. Narrow cards stack the contents. The full hash remains in the explorer link and tooltip.
+- The public and citizen preview suites passed 26 tests with 258 assertions. Blade compilation and the Vite production build passed. The browser confirmed the panel content and explorer link on a synthetic upload result. The visual breakpoint check timed out. No database or verification logic changes were required.
+
+## System theme on public verification
+
+- The shared verification layout applies the system color preference before styles load and updates it when the preference changes. The Blockchain Viewer inherits the page theme and uses its existing light and dark colors. Both upload and QR results use the same layout. No database or verification logic changes were needed.
+- The theme script passed simulated light and dark starts and live changes in both directions. The security header, home, and verification suites passed 32 tests with 215 assertions, including the theme script's nonce under enforced CSP. The Vite production build passed.
+
+## Fixed light appearance on public verification
+
+- The shared public verification layout now specifies a light color scheme, with white page and header backgrounds. The header uses the regular BarangayChain PH logo. The QR and upload Blockchain Viewer panels use their existing white styling.
+- Chrome checked a synthetic QR scan and a full PDF upload under emulated light and dark device preferences. The page, header, and viewer stayed white in all four cases, and the four Blockchain Viewer screenshots matched pixel for pixel. The focused home, security header, and verification suites passed 31 tests with 213 assertions. Pint and the production build passed. No database or blockchain data changes were required.

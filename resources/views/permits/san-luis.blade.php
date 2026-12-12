@@ -6,8 +6,9 @@
     $cedula = $type === 'community_tax_certificate';
     $purposes = config('barangay_services.services.certificate-of-indigency.fields.0.options');
     $draft = !isset($document);
+    $publicHeaderOnly = $publicHeaderOnly ?? false;
     $field = fn($key) => $draft ? "[[{$key}]]" : $details[$key] ?? '________';
-    $date = $draft
+    $date = $draft || $publicHeaderOnly
         ? '_____ day of __________, _____'
         : $issuedAt->format('jS') . ' day of ' . $issuedAt->format('F, Y');
     $title = match (true) {
@@ -292,6 +293,10 @@
             <div class="reference">PERMIT NUMBER:
                 <strong>{{ $draft ? '______________________' : $document->document_number }}</strong></div>
         </header>
+        @if ($publicHeaderOnly)
+            {{-- The renderer compares only the pixels above this boundary. --}}
+            <div style="margin-top: 4pt; height: 5pt; background-color: #ff00ff;"></div>
+        @else
         <main>
             @if ($business)
                 <div class="intro">This is to certify that the Business / Trade Activity stated below:</div>
@@ -418,6 +423,7 @@
             @endif
         </main>
         <footer>BARANGAYCHAIN PH &middot; OFFICIAL DOCUMENT OF BARANGAY SAN LUIS</footer>
+        @endif
     </div>
 </body>
 

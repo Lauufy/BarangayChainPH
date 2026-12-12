@@ -19,6 +19,7 @@ class HomeTest extends TestCase
         $this->get(route('permits.verify.form'))
             ->assertOk()
             ->assertViewIs('permits.upload')
+            ->assertSee('<meta name="color-scheme" content="light">', false)
             ->assertSee('Permit number or QR reference')
             ->assertDontSee('Verification result');
     }
