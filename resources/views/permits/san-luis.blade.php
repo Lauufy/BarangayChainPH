@@ -289,8 +289,8 @@
             alt="Barangay San Luis, Antipolo City, Province of Rizal">
         <header>
             <h1>{{ $title }}</h1>
-            <div class="reference">REFERENCE NUMBER:
-                <strong>{{ $draft ? '______________________' : $application->reference_number }}</strong></div>
+            <div class="reference">PERMIT NUMBER:
+                <strong>{{ $draft ? '______________________' : $document->document_number }}</strong></div>
         </header>
         <main>
             @if ($business)

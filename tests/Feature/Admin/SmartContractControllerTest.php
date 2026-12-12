@@ -145,14 +145,50 @@ class SmartContractControllerTest extends TestCase
         $target = ['network' => 'sepolia', 'contract' => $info['contract']];
         $failed = BlockchainRecord::factory()->create($target + ['error' => 'RPC unavailable']);
         $pending = BlockchainRecord::factory()->create($target);
-        BlockchainRecord::factory()->create($target + ['recorded_at' => now()]);
+        BlockchainRecord::factory()->create($target + ['recorded_at' => now(), 'tx_hash' => '0x'.str_repeat('1', 64)]);
         $this->actingAs(User::factory()->create(['role' => 'admin']));
         $this->get(route('admin.smart-contracts.sections.content'))->assertOk()
             ->assertSee(route('admin.blockchain-ledger.index', ['status' => 'failed']))->assertDontSee($failed->issuedDocument->document_number)->assertDontSee($pending->issuedDocument->document_number)
             ->assertSee('data-confirm-label="Pause blockchain recording"', false);
         $this->post(route('admin.smart-contracts.recovery', 'retry'))->assertSessionHas('registry_notice');
         $this->post(route('admin.smart-contracts.recovery', 'recover'))->assertSessionHas('registry_notice');
-        Queue::assertPushed(RecordPermitOnBlockchain::class, 2);
+        Queue::assertPushed(RecordPermitOnBlockchain::class, 3);
+        Queue::assertPushed(RecordPermitOnBlockchain::class, fn ($job) => $job->issuedDocumentId === $failed->issued_document_id && ! $job->reconcileOnly);
+        Queue::assertPushed(RecordPermitOnBlockchain::class, fn ($job) => $job->issuedDocumentId === $pending->issued_document_id && ! $job->reconcileOnly);
+        Queue::assertPushed(RecordPermitOnBlockchain::class, fn ($job) => $job->issuedDocumentId === $pending->issued_document_id && $job->reconcileOnly);
         $this->assertDatabaseHas('audit_logs', ['action' => 'contract_recover']);
+    }
+
+    public function test_recovery_can_check_missing_hashes_while_issuance_is_paused(): void
+    {
+        Queue::fake();
+        $info = $this->deployment();
+        $this->mock(BlockchainRegistry::class)->shouldReceive('contractInfo')
+            ->andReturn(['paused' => true, 'issuerAuthorized' => false, 'isOwner' => false, 'issuer' => null] + $info);
+        $record = BlockchainRecord::factory()->create([
+            'network' => 'sepolia', 'contract' => $info['contract'], 'recorded_at' => now(),
+        ]);
+        $this->actingAs(User::factory()->create(['role' => 'admin']))
+            ->post(route('admin.smart-contracts.recovery', 'recover'))
+            ->assertSessionHas('registry_notice', 'Requested confirmation checks for 1 permit. Refresh the Blockchain Ledger to see the results.');
+
+        Queue::assertPushed(RecordPermitOnBlockchain::class, fn ($job) => $job->issuedDocumentId === $record->issued_document_id && $job->reconcileOnly);
+    }
+
+    public function test_empty_recovery_notice_is_visible_on_the_lazy_page_after_redirect(): void
+    {
+        Queue::fake();
+        $info = $this->deployment();
+        $this->mock(BlockchainRegistry::class)->shouldReceive('contractInfo')->once()->andReturn($info);
+        $index = route('admin.smart-contracts.index');
+
+        $this->actingAs(User::factory()->create(['role' => 'admin']))
+            ->from($index)
+            ->followingRedirects()
+            ->post(route('admin.smart-contracts.recovery', 'recover'))
+            ->assertOk()
+            ->assertSee('No eligible transactions on the active registry.');
+
+        Queue::assertNothingPushed();
     }
 }

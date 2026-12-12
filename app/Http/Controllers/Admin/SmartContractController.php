@@ -13,6 +13,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Throwable;
 
@@ -97,7 +98,6 @@ class SmartContractController extends Controller
             empty($info['chainMatches']), ($info['chainId'] ?? null) !== config('blockchain.chain_id') => 'Connected to the wrong chain.',
             ! preg_match('/^0x[0-9a-f]{40}$/iD', config('blockchain.contract') ?? '') => 'Registry address missing or invalid.',
             empty($info['hasCode']) => 'No contract bytecode at the configured address.',
-            empty($info['issuer']) => 'Issuer wallet missing or invalid. Check the signer configuration.',
             ! $active => 'The configured deployment requires maintainer synchronization.',
             strcasecmp($active->contract_address, $info['contract'] ?? '') !== 0,
             strcasecmp($active->contract_address, config('blockchain.contract') ?? '') !== 0 => 'The configured address differs from the synchronized deployment.',
@@ -128,7 +128,10 @@ class SmartContractController extends Controller
             if ($error = $this->configurationError($active, $info)) {
                 throw new \DomainException($error);
             }
-            if ($network === 'mainnet' && ! config('blockchain.mainnet_writes_enabled')) {
+            if ($action !== 'recover' && empty($info['issuer'])) {
+                throw new \DomainException('Issuer wallet missing or invalid. Check the signer configuration.');
+            }
+            if ($action !== 'recover' && $network === 'mainnet' && ! config('blockchain.mainnet_writes_enabled')) {
                 throw new \DomainException('Ethereum mainnet writes are disabled.');
             }
             if (in_array($action, ['pause', 'resume'], true)) {
@@ -155,13 +158,21 @@ class SmartContractController extends Controller
 
                 return back()->with('success', $paused ? 'Blockchain recording paused.' : 'Blockchain recording resumed. Eligible paused permits were queued.');
             }
-            if (empty($info['issuerAuthorized']) && empty($info['isOwner'])) {
-                throw new \DomainException('Recovery requires an authorized signer.');
+            if ($action === 'retry' && empty($info['issuerAuthorized']) && empty($info['isOwner'])) {
+                throw new \DomainException('Retry requires an authorized signer.');
             }
-            $count = $this->queueRecords($active, $action, ($info['paused'] ?? null) !== false || empty($info['issuerAuthorized']));
-            $audit->log('contract_'.$action, $active, newValues: $context + ['result' => 'dispatched', 'count' => $count]);
+            $revocationsOnly = $action === 'retry' && (($info['paused'] ?? null) !== false || empty($info['issuerAuthorized']));
+            $count = $this->queueRecords($active, $action, $revocationsOnly);
+            $audit->log('contract_'.$action, $active, newValues: $context + ['result' => $count ? 'requested' : 'no_eligible_records', 'count' => $count]);
 
-            return back()->with('registry_notice', "Requested reconciliation for {$count} eligible permits.");
+            $permits = Str::plural('permit', $count);
+            $message = match (true) {
+                $count === 0 => 'No eligible transactions on the active registry.',
+                $action === 'recover' => "Requested confirmation checks for {$count} {$permits}. Refresh the Blockchain Ledger to see the results.",
+                default => "Requested retry for {$count} {$permits}. Refresh the Blockchain Ledger to see the results.",
+            };
+
+            return back()->with('registry_notice', $message);
         } catch (Throwable $e) {
             $message = $e instanceof \DomainException ? $e->getMessage() : 'The operation could not be completed. Refresh the registry status.';
             $audit->log('contract_operation_failed', $active, newValues: $context + ['result' => $message]);
@@ -182,22 +193,35 @@ class SmartContractController extends Controller
     private function queueRecords(ContractDeployment $active, string $action, bool $revocationsOnly = false): int
     {
         $states = match ($action) {
-            'retry' => ['failed', 'paused'], 'resume' => ['paused'], default => ['pending', 'submitted'],
+            'retry' => ['failed', 'paused', 'pending'], 'resume' => ['paused'], default => ['pending', 'submitted'],
         };
+        $reconcileOnly = $action === 'recover';
         $count = 0;
         BlockchainRecord::whereIn('network', $active->active_network === 'sepolia' ? ['live', 'sepolia'] : [$active->active_network])
             ->where(fn ($q) => $q->whereRaw('lower(contract) = ?', [strtolower($active->contract_address)])->orWhereNull('contract'))
-            ->whereRaw(BlockchainRecord::STATE_SQL.' in ('.implode(',', array_fill(0, count($states), '?')).')', $states)
+            ->where(function ($query) use ($states, $action, $reconcileOnly) {
+                $query->whereRaw(BlockchainRecord::STATE_SQL.' in ('.implode(',', array_fill(0, count($states), '?')).')', $states);
+                if ($action === 'retry') {
+                    $query->orWhere(fn ($submitted) => $submitted->whereRaw(BlockchainRecord::STATE_SQL." = 'submitted'")
+                        ->where(fn ($attempt) => $attempt->whereNotNull('error')->orWhereNotNull('signed_transaction')->orWhereNotNull('signed_revocation')));
+                }
+                if ($reconcileOnly) {
+                    $query->orWhere(fn ($confirmed) => $confirmed->whereRaw(BlockchainRecord::STATE_SQL." = 'confirmed'")
+                        ->where(fn ($missingProof) => $missingProof->whereNull('tx_hash')
+                            ->orWhere('tx_hash', '')
+                            ->orWhereHas('issuedDocument', fn ($document) => $document->whereNotNull('revoked_at'))));
+                }
+            })
             ->when($revocationsOnly, fn ($q) => $q->whereHas('issuedDocument', fn ($docs) => $docs->whereNotNull('revoked_at')))
             ->with('issuedDocument')
             ->whereHas('issuedDocument', fn ($docs) => $docs->whereNull('revoked_at')
                 ->orWhere(fn ($q) => $q->whereNotNull('revoked_at')->whereHas('blockchainRecord', fn ($record) => $record->whereNotNull('recorded_at'))))
-            ->chunkById(100, function ($records) use (&$count) {
+            ->chunkById(100, function ($records) use (&$count, $reconcileOnly) {
                 foreach ($records as $record) {
                     if ($record->issuedDocument->revoked_at) {
-                        RevokePermitOnBlockchain::dispatch($record->issued_document_id);
+                        RevokePermitOnBlockchain::dispatch($record->issued_document_id, $reconcileOnly);
                     } else {
-                        RecordPermitOnBlockchain::dispatch($record->issued_document_id);
+                        RecordPermitOnBlockchain::dispatch($record->issued_document_id, $reconcileOnly);
                     }
                     $count++;
                 }

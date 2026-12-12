@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\BlockchainRecord;
 use App\Models\ContractDeployment;
 use App\Models\IssuedDocument;
 use Illuminate\Support\Facades\Cache;
@@ -53,6 +54,27 @@ class BlockchainRegistry
         return $this->run(['find-issuance-tx', $uuid], $contract, $network);
     }
 
+    public function findRevocationTransaction(string $uuid, ?string $contract, ?string $network): array
+    {
+        return $this->run(['find-revocation-tx', $uuid], $contract, $network);
+    }
+
+    /** The caller holds the permit lock. Only a verified reverted receipt can retire a hash here. */
+    public function reconcilePermitReceipt(BlockchainRecord $record, string $uuid, ?string $contract, bool $revoking = false): array
+    {
+        $hash = $revoking ? $record->revoke_tx_hash : $record->tx_hash;
+        $command = $revoking ? 'revocation-receipt' : 'issuance-receipt';
+        $result = $this->run([$command, $uuid, $hash], $contract, $record->anchorNetwork());
+
+        if (($result['ok'] ?? false) && ($result['status'] ?? null) === 'reverted') {
+            $this->retirePermitAttempt($record, $revoking, $command, $revoking
+                ? 'Blockchain revoke failed: Transaction reverted.'
+                : 'Blockchain issue failed: Transaction reverted.');
+        }
+
+        return $result;
+    }
+
     public function issueVersioned(string $uuid, string $hash, int $version, string $fieldsHash, ?string $contract = null, ?string $network = null): array
     {
         $this->assertValidDocumentId($uuid);
@@ -89,13 +111,21 @@ class BlockchainRegistry
             }
             $result = $this->run([$revoking ? 'submit-revocation' : 'submit-signed', $record->{$hash}], $contract, $network, $record->{$signed});
             if (($result['reverted'] ?? false) || ($result['replaced'] ?? false)) {
-                $record->update(['previous_attempts' => [...($record->previous_attempts ?? []), [
-                    'operation' => $args[0], 'hash' => $record->{$hash}, 'submitted_at' => $record->{$submitted}, 'error' => $result['error'],
-                ]], $hash => null, $signed => null, 'error' => $result['error']]);
+                $this->retirePermitAttempt($record, $revoking, $args[0], $result['error']);
             }
 
             return $result;
         });
+    }
+
+    private function retirePermitAttempt(BlockchainRecord $record, bool $revoking, string $operation, string $error): void
+    {
+        $hash = $revoking ? 'revoke_tx_hash' : 'tx_hash';
+        $signed = $revoking ? 'signed_revocation' : 'signed_transaction';
+        $submitted = $revoking ? 'revoke_submitted_at' : 'submitted_at';
+        $record->update(['previous_attempts' => [...($record->previous_attempts ?? []), [
+            'operation' => $operation, 'hash' => $record->{$hash}, 'submitted_at' => $record->{$submitted}, 'error' => $error,
+        ]], $hash => null, $signed => null, $submitted => null, 'error' => $error]);
     }
 
     public function lookup(string $uuid, string $contract, ?string $network, bool $versioned): array

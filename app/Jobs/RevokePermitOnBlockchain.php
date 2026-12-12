@@ -9,6 +9,8 @@ use App\Support\PermitStatusCache;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use RuntimeException;
 use Throwable;
 
@@ -23,16 +25,26 @@ class RevokePermitOnBlockchain implements ShouldBeUnique, ShouldQueue
 
     public array $backoff = [30, 120];
 
-    public function __construct(public int $issuedDocumentId) {}
+    public bool $reconcileOnly = false;
+
+    public function __construct(public int $issuedDocumentId, bool $reconcileOnly = false)
+    {
+        $this->reconcileOnly = $reconcileOnly;
+    }
 
     public int $uniqueFor = 900;
 
     public function uniqueId(): string
     {
-        return (string) $this->issuedDocumentId;
+        return $this->issuedDocumentId.($this->reconcileOnly ? ':recover' : '');
     }
 
     public function handle(BlockchainRegistry $registry): void
+    {
+        Cache::lock('permit-issuance:'.$this->issuedDocumentId, 300)->block(2, fn () => $this->revoke($registry));
+    }
+
+    private function revoke(BlockchainRegistry $registry): void
     {
         $document = IssuedDocument::with('blockchainRecord')->find($this->issuedDocumentId);
 
@@ -40,7 +52,8 @@ class RevokePermitOnBlockchain implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        $contract = $document->blockchainRecord?->contract;
+        $record = $document->blockchainRecord;
+        $contract = $record?->contract;
 
         $network = $document->blockchainRecord?->anchorNetwork();
         $target = $network ? [$network] : [];
@@ -50,16 +63,34 @@ class RevokePermitOnBlockchain implements ShouldBeUnique, ShouldQueue
             throw new RuntimeException('Blockchain verification failed: '.($existing['error'] ?? 'unknown'));
         }
 
-        // Never recorded on the chain, so there is nothing to revoke. Just clear the old error.
+        $receipt = $record && filled($record->revoke_tx_hash)
+            ? $registry->reconcilePermitReceipt($record, $document->document_uuid, $contract, revoking: true)
+            : null;
+        if ($receipt !== null && ! ($receipt['ok'] ?? false)) {
+            throw new RuntimeException('The saved revocation receipt could not be verified.');
+        }
+
         if (($existing['status'] ?? null) === 'not_found') {
-            $document->blockchainRecord?->update(['error' => null]);
+            if (! $this->reconcileOnly && $receipt === null) {
+                $record?->update(['error' => null]);
+            }
 
             return;
         }
 
-        // Already revoked on the chain: just remember it
         if (($existing['status'] ?? null) === 'revoked') {
-            $this->save($document, ['revoked_at' => now(), 'signed_revocation' => null]);
+            $transaction = ($receipt['status'] ?? null) === 'confirmed'
+                ? ['ok' => true, 'found' => true, 'txHash' => $record->revoke_tx_hash, 'timestamp' => $receipt['timestamp']]
+                : $registry->findRevocationTransaction($document->document_uuid, $contract, $network);
+            if (empty($transaction['ok']) || empty($transaction['found']) || empty($transaction['timestamp']) || empty($transaction['txHash'])) {
+                return;
+            }
+
+            $this->save($document, [
+                'revoke_tx_hash' => $transaction['txHash'],
+                'revoked_at' => Carbon::createFromTimestamp($transaction['timestamp'], config('app.timezone')),
+                'signed_revocation' => null,
+            ]);
             PermitStatusCache::forget($document->document_uuid);
 
             return;
@@ -67,6 +98,10 @@ class RevokePermitOnBlockchain implements ShouldBeUnique, ShouldQueue
 
         if (! in_array($existing['status'] ?? null, ['valid', 'mismatch'], true)) {
             throw new RuntimeException('Blockchain returned an unrecognized permit status.');
+        }
+
+        if ($this->reconcileOnly || ($receipt['status'] ?? null) === 'confirmed') {
+            return;
         }
 
         $result = $registry->revoke($document->document_uuid, $contract, ...$target);

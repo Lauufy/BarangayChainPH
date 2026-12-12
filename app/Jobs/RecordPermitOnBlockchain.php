@@ -9,6 +9,7 @@ use App\Services\PermitFields;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -26,14 +27,18 @@ class RecordPermitOnBlockchain implements ShouldBeUnique, ShouldQueue
 
     public array $backoff = [30, 120]; // wait 30s, then 120s between tries
 
-    // We pass only the row's ID. The job loads fresh data when it runs.
-    public function __construct(public int $issuedDocumentId) {}
+    public bool $reconcileOnly = false;
+
+    public function __construct(public int $issuedDocumentId, bool $reconcileOnly = false)
+    {
+        $this->reconcileOnly = $reconcileOnly;
+    }
 
     public int $uniqueFor = 900;
 
     public function uniqueId(): string
     {
-        return (string) $this->issuedDocumentId;
+        return $this->issuedDocumentId.($this->reconcileOnly ? ':recover' : '');
     }
 
     public function handle(BlockchainRegistry $registry): void
@@ -68,7 +73,7 @@ class RecordPermitOnBlockchain implements ShouldBeUnique, ShouldQueue
             : $registry->lookup($document->document_uuid, $contract ?? '', $network, true);
 
         if (
-            $record && ! $record->recorded_at && blank($record->tx_hash)
+            ! $this->reconcileOnly && $record && ! $record->recorded_at && blank($record->tx_hash)
             && ($existing['code'] ?? null) === 'legacy_registry'
             && ($existing['exists'] ?? null) === false
         ) {
@@ -99,19 +104,28 @@ class RecordPermitOnBlockchain implements ShouldBeUnique, ShouldQueue
             throw new RuntimeException('Blockchain verification failed: '.($existing['error'] ?? 'unknown'));
         }
 
+        $receipt = $record && filled($record->tx_hash)
+            ? $registry->reconcilePermitReceipt($record, $document->document_uuid, $contract)
+            : null;
+        if ($receipt !== null && ! ($receipt['ok'] ?? false)) {
+            throw new RuntimeException('The saved issuance receipt could not be verified.');
+        }
+
         if (($existing['status'] ?? null) === 'valid') {
             $values = [
                 'contract' => $contract,
                 'signed_transaction' => null,
-                'recorded_at' => $document->blockchainRecord?->recorded_at ?? now(),
+                'recorded_at' => $record?->recorded_at,
             ];
 
             try {
-                $transaction = $registry->findIssuanceTransaction(
-                    $document->document_uuid,
-                    $record ? $contract : null,
-                    ...($network ? [$network] : [])
-                );
+                $transaction = ($receipt['status'] ?? null) === 'confirmed'
+                    ? ['ok' => true, 'found' => true, 'txHash' => $record->tx_hash, 'timestamp' => $receipt['timestamp']]
+                    : $registry->findIssuanceTransaction(
+                        $document->document_uuid,
+                        $record ? $contract : null,
+                        ...($network ? [$network] : [])
+                    );
 
                 if (
                     ($transaction['ok'] ?? false)
@@ -120,6 +134,9 @@ class RecordPermitOnBlockchain implements ShouldBeUnique, ShouldQueue
                     && $transaction['txHash'] !== ''
                 ) {
                     $values['tx_hash'] = $transaction['txHash'];
+                    if (isset($transaction['timestamp'])) {
+                        $values['recorded_at'] ??= Carbon::createFromTimestamp($transaction['timestamp'], config('app.timezone'));
+                    }
                 } else {
                     $values['error'] = BlockchainRecord::TX_HASH_RECOVERY_ERROR
                         .' Retry the blockchain lookup or backfill the transaction hash.';
@@ -131,11 +148,19 @@ class RecordPermitOnBlockchain implements ShouldBeUnique, ShouldQueue
 
             if (isset($values['error'])) {
                 Log::warning($values['error'], ['issued_document_id' => $document->id]);
+                if (filled($record?->tx_hash)) {
+                    $this->save($document, ['error' => $values['error']]);
+
+                    return;
+                }
             }
 
+            if (! $this->reconcileOnly) {
+                $values['recorded_at'] ??= now();
+            }
             $this->save($document, $values);
 
-            if ($document->fresh()?->revoked_at) {
+            if (! $this->reconcileOnly && $document->fresh()?->revoked_at) {
                 RevokePermitOnBlockchain::dispatch($document->id)->afterCommit();
             }
 
@@ -144,6 +169,10 @@ class RecordPermitOnBlockchain implements ShouldBeUnique, ShouldQueue
 
         if (($existing['status'] ?? null) !== 'not_found') {
             throw new RuntimeException('Blockchain document is already recorded with a different state.');
+        }
+
+        if ($this->reconcileOnly || ($receipt['status'] ?? null) === 'confirmed') {
+            return;
         }
 
         $result = $fieldsHash === null

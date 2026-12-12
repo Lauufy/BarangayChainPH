@@ -20,7 +20,7 @@ class PermitVerification
 
         $document = Str::isUuid($reference)
             ? IssuedDocument::with(['serviceRequest', 'blockchainRecord'])->where('document_uuid', strtolower($reference))->first()
-            : $this->findByPermitNumber($reference, $hash);
+            : $this->findByPrintedNumber($reference, $hash);
 
         if (! $document?->serviceRequest) {
             return ['status' => 'invalid', 'reason' => 'No permit matches this reference.'];
@@ -121,10 +121,13 @@ class PermitVerification
         return ['status' => $current->isExpired() ? 'expired' : 'valid', 'document' => $current];
     }
 
-    private function findByPermitNumber(string $reference, string|false $hash): ?IssuedDocument
+    private function findByPrintedNumber(string $reference, string|false $hash): ?IssuedDocument
     {
-        $application = ServiceRequest::where('permit_number', strtoupper($reference))->first();
-        if ($application === null) {
+        $number = strtoupper($reference);
+        $application = ServiceRequest::where('permit_number', $number)->first()
+            ?? ServiceRequest::where('reference_number', $number)->first();
+
+        if ($application?->permit_number === null) {
             return null;
         }
 

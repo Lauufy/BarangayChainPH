@@ -20,6 +20,13 @@
             </form>
         </x-admin.page-header>
 
+        @if (session('registry_notice'))
+            <p role="status"
+                class="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100">
+                {{ session('registry_notice') }}
+            </p>
+        @endif
+
         @if ($fullPage)
             @include('admin.smart-contracts.partials.content')
         @else
@@ -42,18 +49,22 @@
             const button = form.querySelector('button');
             const busy = () => {
                 button.disabled = true;
-                button.textContent = form.dataset.busy || 'Processing…';
+                const spinner = button.querySelector('[data-action-spinner]');
+                const label = button.querySelector('[data-action-label]') || button;
+                if (spinner) spinner.hidden = false;
+                label.textContent = form.dataset.busy || 'Processing…';
             };
 
             if (!form.dataset.confirmText) return busy();
 
             event.preventDefault();
+            if (button.disabled) return;
             tConfirmation({
                 title: form.dataset.confirmTitle,
                 text: form.dataset.confirmText,
                 confirmLabel: 'Confirm',
             }).then((ok) => {
-                if (!ok) return;
+                if (!ok || button.disabled) return;
                 busy();
                 form.submit();
             });

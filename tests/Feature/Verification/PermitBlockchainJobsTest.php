@@ -204,6 +204,95 @@ class PermitBlockchainJobsTest extends TestCase
         }
     }
 
+    public function test_recovery_does_not_broadcast_an_unsubmitted_permit(): void
+    {
+        $document = $this->makeDocument();
+        $record = BlockchainRecord::factory()->for($document)->create();
+        $registry = $this->mock(BlockchainRegistry::class);
+        $registry->shouldReceive('verify')->once()->andReturn(['ok' => true, 'status' => 'not_found']);
+        $registry->shouldNotReceive('issue');
+
+        (new RecordPermitOnBlockchain($document->id, reconcileOnly: true))->handle($registry);
+
+        $this->assertSame('pending', $record->fresh()->issuanceState());
+        $this->assertNull($record->fresh()->tx_hash);
+    }
+
+    public function test_recovery_confirms_an_issuance_receipt_without_the_original_signature(): void
+    {
+        $document = $this->makeDocument();
+        $hash = '0x'.str_repeat('1', 64);
+        $record = BlockchainRecord::factory()->for($document)->create(['tx_hash' => $hash]);
+        $timestamp = 1797033600;
+        $registry = $this->mock(BlockchainRegistry::class);
+        $registry->shouldReceive('verify')->once()->andReturn(['ok' => true, 'status' => 'valid']);
+        $registry->shouldReceive('reconcilePermitReceipt')->once()
+            ->andReturn(['ok' => true, 'status' => 'confirmed', 'timestamp' => $timestamp]);
+        $registry->shouldNotReceive('issue');
+
+        (new RecordPermitOnBlockchain($document->id, reconcileOnly: true))->handle($registry);
+
+        $record->refresh();
+        $this->assertSame($hash, $record->tx_hash);
+        $this->assertSame($timestamp, $record->recorded_at->getTimestamp());
+    }
+
+    public function test_recovery_preserves_an_unconfirmed_transaction_and_signature(): void
+    {
+        $document = $this->makeDocument();
+        $hash = '0x'.str_repeat('2', 64);
+        $record = BlockchainRecord::factory()->for($document)->create(['tx_hash' => $hash, 'signed_transaction' => 'signed']);
+        $registry = $this->mock(BlockchainRegistry::class);
+        $registry->shouldReceive('verify')->once()->andReturn(['ok' => true, 'status' => 'not_found']);
+        $registry->shouldReceive('reconcilePermitReceipt')->once()->andReturn(['ok' => true, 'status' => 'pending']);
+        $registry->shouldNotReceive('issue');
+
+        (new RecordPermitOnBlockchain($document->id, reconcileOnly: true))->handle($registry);
+
+        $record->refresh();
+        $this->assertSame($hash, $record->tx_hash);
+        $this->assertSame('signed', $record->signed_transaction);
+        $this->assertNull($record->recorded_at);
+    }
+
+    public function test_retry_stops_on_an_unverified_saved_receipt(): void
+    {
+        $document = $this->makeDocument();
+        $hash = '0x'.str_repeat('3', 64);
+        $record = BlockchainRecord::factory()->for($document)->create(['tx_hash' => $hash]);
+        $registry = $this->mock(BlockchainRegistry::class);
+        $registry->shouldReceive('verify')->once()->andReturn(['ok' => true, 'status' => 'not_found']);
+        $registry->shouldReceive('reconcilePermitReceipt')->once()->andReturn(['ok' => false]);
+        $registry->shouldNotReceive('issue');
+
+        try {
+            (new RecordPermitOnBlockchain($document->id))->handle($registry);
+            $this->fail('An unverified receipt must stop the retry.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('The saved issuance receipt could not be verified.', $exception->getMessage());
+            $this->assertSame($hash, $record->fresh()->tx_hash);
+        }
+    }
+
+    public function test_recovery_uses_the_revocation_event_timestamp_and_does_not_send_again(): void
+    {
+        $document = $this->makeDocument(['revoked_at' => now()]);
+        $hash = '0x'.str_repeat('4', 64);
+        $record = BlockchainRecord::factory()->for($document)->create(['recorded_at' => now(), 'revoke_tx_hash' => $hash]);
+        $timestamp = 1797033600;
+        $registry = $this->mock(BlockchainRegistry::class);
+        $registry->shouldReceive('verify')->once()->andReturn(['ok' => true, 'status' => 'revoked']);
+        $registry->shouldReceive('reconcilePermitReceipt')->once()->withArgs(fn ($candidate, $uuid, $contract, $revoking) => $candidate->is($record) && $uuid === $document->document_uuid && $revoking)
+            ->andReturn(['ok' => true, 'status' => 'confirmed', 'timestamp' => $timestamp]);
+        $registry->shouldNotReceive('revoke');
+
+        (new RevokePermitOnBlockchain($document->id, reconcileOnly: true))->handle($registry);
+
+        $record->refresh();
+        $this->assertSame($hash, $record->revoke_tx_hash);
+        $this->assertSame($timestamp, $record->revoked_at->getTimestamp());
+    }
+
     /**
      * @param  array<string, mixed>  $attributes
      */

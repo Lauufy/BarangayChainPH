@@ -23,6 +23,7 @@ const ABI = [
     "function verify(bytes32 documentId, bytes32 fileHash) view returns (uint8)",
     "function getRecord(bytes32 documentId) view returns (bool exists, bytes32 fileHash, address issuer, uint64 issuedAt, uint64 revokedAt)",
     "event DocumentIssued(bytes32 indexed documentId, bytes32 fileHash, address indexed issuer, uint64 issuedAt)",
+    "event DocumentRevoked(bytes32 indexed documentId, address indexed revokedBy, uint64 revokedAt)",
     "error NotOwner()",
     "error NotIssuer()",
     "error NotDocumentIssuer()",
@@ -212,7 +213,7 @@ async function run([command, uuid, hash, version, fieldsHash]) {
     }
 
     if (
-        !["prepare-revoke", "submit-revocation", "prepare-issue", "prepare-versioned", "submit-signed", "issue", "issue-versioned", "revoke", "verify", "get", "get-versioned", "find-issuance-tx"].includes(
+        !["prepare-revoke", "submit-revocation", "prepare-issue", "prepare-versioned", "submit-signed", "issue", "issue-versioned", "revoke", "verify", "get", "get-versioned", "find-issuance-tx", "find-revocation-tx", "issuance-receipt", "revocation-receipt"].includes(
             command
         ) ||
         !uuid
@@ -228,26 +229,59 @@ async function run([command, uuid, hash, version, fieldsHash]) {
 
     const network = await assertChain(provider, address);
 
-    if (command === "find-issuance-tx") {
+    if (command === "issuance-receipt" || command === "revocation-receipt") {
+        const revoking = command === "revocation-receipt";
+        const receipt = await provider.getTransactionReceipt(hash);
+        if (!receipt || await receipt.confirmations() < (network.chainId === 1n ? 3 : 1)) {
+            return { ok: true, status: "pending" };
+        }
+
+        const transaction = await provider.getTransaction(hash);
+        const registryAddress = ethers.getAddress(address);
+        const registry = new ethers.Interface(ABI);
+        const call = transaction && registry.parseTransaction({ data: transaction.data });
+        const methods = revoking ? ["revoke"] : ["issue", "issueVersioned"];
+        if (receipt.hash !== hash.toLowerCase() || transaction?.hash !== receipt.hash ||
+            receipt.to !== registryAddress || transaction.to !== registryAddress ||
+            !methods.includes(call?.name) || call.args[0] !== documentId) {
+            return { ok: false, error: "Saved transaction does not match this registry operation." };
+        }
+        if (receipt.status === 0) {
+            return { ok: true, status: "reverted" };
+        }
+
+        const eventName = revoking ? "DocumentRevoked" : "DocumentIssued";
+        const event = receipt.logs.filter(log => log.address === registryAddress)
+            .map(log => registry.parseLog(log))
+            .find(log => log?.name === eventName && log.args.documentId === documentId);
+        if (receipt.status !== 1 || !event) {
+            return { ok: false, error: "The receipt has no matching registry event." };
+        }
+
+        return { ok: true, status: "confirmed", timestamp: Number(revoking ? event.args.revokedAt : event.args.issuedAt) };
+    }
+
+    if (command === "find-issuance-tx" || command === "find-revocation-tx") {
 
         const reader = new ethers.Contract(address, ABI, provider);
         const record = await reader.getRecord(documentId);
-        if (!record.exists) {
+        const revoking = command === "find-revocation-tx";
+        const timestamp = Number(revoking ? record.revokedAt : record.issuedAt);
+        if (!record.exists || !timestamp) {
             return { ok: true, found: false };
         }
 
-        // The contract stores the issue block's timestamp. Find that block
+        // The contract stores the event block's timestamp. Find that block
         // without sending an unbounded eth_getLogs request to the RPC.
         let lower = 0;
         let upper = await provider.getBlockNumber();
-        const issuedAt = Number(record.issuedAt);
         while (lower < upper) {
             const middle = Math.floor((lower + upper) / 2);
             const block = await provider.getBlock(middle);
             if (!block) {
                 throw new Error("Could not read a block while recovering the issuance transaction.");
             }
-            if (block.timestamp < issuedAt) {
+            if (block.timestamp < timestamp) {
                 lower = middle + 1;
             } else {
                 upper = middle;
@@ -255,18 +289,20 @@ async function run([command, uuid, hash, version, fieldsHash]) {
         }
 
         const events = await reader.queryFilter(
-            reader.filters.DocumentIssued(documentId),
+            revoking ? reader.filters.DocumentRevoked(documentId) : reader.filters.DocumentIssued(documentId),
             lower,
             lower
         );
         const event = events.at(-1);
 
-        return event
+        const confirmations = network.chainId === 1n ? 3 : 1;
+        return event && (await provider.getBlockNumber()) - event.blockNumber + 1 >= confirmations
             ? {
                   ok: true,
                   found: true,
                   txHash: event.transactionHash,
                   blockNumber: event.blockNumber,
+                  timestamp,
               }
             : { ok: true, found: false };
     }

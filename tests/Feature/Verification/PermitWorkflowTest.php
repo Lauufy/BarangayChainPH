@@ -26,7 +26,7 @@ class PermitWorkflowTest extends TestCase
     use RefreshDatabase;
 
     #[DataProvider('sanLuisCertificateTypes')]
-    public function test_residency_and_cedula_issue_a_single_page_with_the_san_luis_layout(string $type): void
+    public function test_permits_issue_a_single_page_with_the_san_luis_layout(string $type): void
     {
         Storage::fake('supabase');
 
@@ -54,6 +54,9 @@ class PermitWorkflowTest extends TestCase
     public static function sanLuisCertificateTypes(): array
     {
         return [
+            'business clearance' => [ServiceRequest::BUSINESS_CLEARANCE],
+            'barangay clearance' => [ServiceRequest::BARANGAY_CLEARANCE],
+            'indigency' => [ServiceRequest::CERTIFICATE_OF_INDIGENCY],
             'residency' => [ServiceRequest::CERTIFICATE_OF_RESIDENCY],
             'cedula' => [ServiceRequest::COMMUNITY_TAX_CERTIFICATE],
         ];
@@ -88,8 +91,14 @@ class PermitWorkflowTest extends TestCase
 
         Pdf::shouldReceive('loadView')
             ->once()
-            ->withArgs(function (string $view, array $data): bool {
-                $this->assertSame('permits.san-luis', $view);
+            ->withArgs(function (string $template, array $data): bool {
+                $this->assertSame('permits.san-luis', $template);
+                $html = view($template, $data)->render();
+                $this->assertMatchesRegularExpression(
+                    '/<header>.*PERMIT NUMBER:\s*<strong>'.preg_quote($data['document']->document_number, '/').'<\/strong>.*<\/header>/sU',
+                    $html,
+                );
+                $this->assertStringNotContainsString($data['application']->reference_number, $html);
 
                 $verificationUrl = route('permits.verify.form', [
                     'ref' => $data['document']->document_uuid,

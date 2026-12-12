@@ -15,6 +15,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class PermitVerificationTest extends TestCase
@@ -78,12 +79,19 @@ class PermitVerificationTest extends TestCase
             ->assertViewHas('status', 'expired');
     }
 
-    public function test_exact_issued_pdf_checks_the_chain_and_shows_verified_details(): void
+    #[DataProvider('verificationReferences')]
+    public function test_exact_issued_pdf_checks_the_chain_and_shows_verified_details(string $referenceType): void
     {
         [$document, $pdf] = $this->issue();
         $this->mockChain($document);
 
-        $this->upload($document->document_uuid, $pdf)
+        $reference = match ($referenceType) {
+            'qr' => $document->document_uuid,
+            'permit' => $document->document_number,
+            'legacy' => strtolower($document->serviceRequest->reference_number),
+        };
+
+        $this->upload($reference, $pdf)
             ->assertOk()
             ->assertViewIs('permits.result')
             ->assertViewHas('status', 'valid')
@@ -97,6 +105,15 @@ class PermitVerificationTest extends TestCase
             'service_request_id' => $document->service_request_id,
             'result' => 'valid',
         ]);
+    }
+
+    public static function verificationReferences(): array
+    {
+        return [
+            'QR reference' => ['qr'],
+            'printed permit number' => ['permit'],
+            'older printed application reference' => ['legacy'],
+        ];
     }
 
     public function test_scan_requests_the_original_pdf_for_authentication(): void
@@ -147,6 +164,17 @@ class PermitVerificationTest extends TestCase
         $this->mock(PermitFields::class)->shouldReceive('differences')->once()->andReturn([]);
 
         $this->upload($first->document_uuid, $otherPdf)->assertViewHas('status', 'invalid');
+    }
+
+    public function test_another_permits_original_pdf_cannot_verify_under_an_older_printed_reference(): void
+    {
+        [$first] = $this->issue();
+        [, $otherPdf] = $this->issue('Another Holder');
+        $this->mock(BlockchainRegistry::class)->shouldNotReceive('lookup');
+        $this->mock(PermitFields::class)->shouldReceive('differences')->once()->andReturn([]);
+
+        $this->upload($first->serviceRequest->reference_number, $otherPdf)
+            ->assertViewHas('status', 'invalid');
     }
 
     public function test_reissued_original_is_revoked_and_links_to_its_replacement(): void

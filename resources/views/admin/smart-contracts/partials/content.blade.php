@@ -108,8 +108,10 @@
 
         // ---- Operational controls ----
         $canPause = !$problem && !empty($info['isOwner']);
-        $canRecover = !$problem && (!empty($info['issuerAuthorized']) || !empty($info['isOwner']));
-        $recoverMessage = 'Reconcile eligible permits with the registry and retry unconfirmed issuance?';
+        $canRecover = !$problem;
+        $canRetry = $canRecover &&
+            ($network !== 'mainnet' || config('blockchain.mainnet_writes_enabled')) &&
+            (!empty($info['issuerAuthorized']) || !empty($info['isOwner']));
 
         $actions = [
             [
@@ -128,23 +130,26 @@
                     ? 'Pause new issuance? Existing permits can still be verified and revoked.'
                     : 'Resume issuance and queue permits held during the pause?',
                 'enabled' => $canPause,
+                'busy' => 'Updating recording state…',
                 'pause' => true,
             ],
             [
-                'title' => 'Retry failed',
+                'title' => 'Retry failed or stalled',
                 'label' => 'Retry failed transactions',
-                'description' => 'Sends failed permit transactions to the blockchain again.',
+                'description' => 'Checks earlier attempts and retries eligible unsent, failed, or stalled transactions.',
                 'url' => route('admin.smart-contracts.recovery', 'retry'),
-                'message' => $recoverMessage,
-                'enabled' => $canRecover,
+                'message' => 'Check earlier attempts and retry eligible unsent, failed, or stalled transactions?',
+                'enabled' => $canRetry,
+                'busy' => 'Requesting retry…',
             ],
             [
                 'title' => 'Recover pending',
                 'label' => 'Recover pending transactions',
-                'description' => 'Checks unconfirmed transactions against the registry and updates their status.',
+                'description' => 'Looks up confirmations and missing transaction hashes.',
                 'url' => route('admin.smart-contracts.recovery', 'recover'),
-                'message' => $recoverMessage,
+                'message' => 'Look up existing blockchain confirmations and update the ledger?',
                 'enabled' => $canRecover,
+                'busy' => 'Requesting confirmation checks…',
             ],
         ];
 
@@ -153,13 +158,6 @@
     @endphp
 
     <div class="admin-module space-y-4">
-        @if (session('registry_notice'))
-            <p role="status"
-                class="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100">
-                {{ session('registry_notice') }}
-            </p>
-        @endif
-
         @if ($problem)
             <p role="alert"
                 class="rounded-lg border border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
@@ -262,6 +260,7 @@
                             <form method="POST" action="{{ $action['url'] }}" data-confirm-label="{{ $action['label'] }}"
                                 data-confirm-title="{{ $action['label'] }}"
                                 data-confirm-text="{{ $action['message'] }}"
+                                data-busy="{{ $action['busy'] }}"
                                 class="flex flex-col justify-between gap-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
                                 @csrf
                                 @if ($action['pause'] ?? false)
@@ -275,7 +274,10 @@
                                 </div>
 
                                 <button class="{{ $button }} w-full"
-                                    @disabled(!$action['enabled'])>{{ $action['label'] }}</button>
+                                    @disabled(!$action['enabled'])>
+                                    <span data-action-label>{{ $action['label'] }}</span>
+                                    <span class="ml-2" data-action-spinner hidden><x-loading-indicator /></span>
+                                </button>
                             </form>
                         @endforeach
                     </div>
