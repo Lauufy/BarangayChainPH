@@ -17,6 +17,51 @@ class UserControllerTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_request_history_is_scoped_filtered_and_paginated(): void
+    {
+        $midnight = \Carbon\CarbonImmutable::parse('2026-01-02', 'Asia/Manila')->setTimezone(config('app.timezone'));
+        $admin = User::factory()->create(['role' => 'admin']);
+        $user = User::factory()->create(['role' => 'citizen']);
+        $url = route('admin.users.history', 'account-'.$user->id);
+        $this->actingAs($admin)->getJson($url)->assertOk()->assertSee('No requests yet');
+        ServiceRequest::factory()->create(['reference_number' => 'OTHER-ACCOUNT']);
+        ServiceRequest::factory()->for($user)->count(5)->create(['created_at' => $midnight->subSecond()]);
+        $latest = ServiceRequest::factory()->for($user)->create([
+            'created_at' => $midnight, 'status' => 'approved', 'request_type' => 'reissue',
+        ]);
+        IssuedDocument::factory()->for($latest)->create(['expires_at' => $midnight->addMonths(13), 'revoked_at' => null]);
+        $history = $this->getJson($url)->assertOk()->assertSee('Page 1 of 2')->assertDontSee('Feb 2, 2027')
+            ->assertSee('Reissue')->assertDontSee('OTHER-ACCOUNT');
+        $preview = route('admin.permits.show', $latest);
+        $this->assertStringContainsString('href="'.$preview.'"', $history->json('html'));
+        $this->get($preview)->assertOk()->assertSee('Request type')->assertSee('Reissue')
+            ->assertSee('Date issued')->assertSee('Expiry date')->assertSee('Feb 2, 2027');
+        $this->getJson($url.'?page=2')->assertDontSee($latest->reference_number);
+        $this->getJson($url.'?sort=oldest')->assertDontSee($latest->reference_number);
+        $this->getJson($url.'?from=2026-01-02&to=2026-01-02')->assertSee($latest->reference_number)->assertDontSee('Pending');
+        $this->getJson($url.'?status=rejected')->assertSee('No matching requests');
+        $this->getJson($url.'?status=invalid&from=bad')->assertUnprocessable()->assertJsonValidationErrors(['from', 'status']);
+        $this->getJson(route('admin.users.history', 'account-'.$admin->id))->assertNotFound();
+        $this->get(route('admin.users.index', ['full' => 1]))->assertOk()->assertSee('Request History')->assertDontSee($latest->reference_number);
+    }
+
+    public function test_request_history_permissions_and_walk_in_ownership(): void
+    {
+        $resident = CitizenProfile::create(['full_name' => 'Walk In']);
+        $url = route('admin.users.history', 'resident-'.$resident->id);
+        $walkIn = ServiceRequest::factory()->create([
+            'user_id' => null, 'citizen_profile_id' => $resident->id, 'submission_channel' => 'walk_in',
+        ]);
+        $other = ServiceRequest::factory()->create(['citizen_profile_id' => $resident->id]);
+        foreach (['users.view', 'permits.review', 'residents.view'] as $missing) {
+            $permissions = array_values(array_diff(['users.view', 'permits.review', 'residents.view'], [$missing]));
+            $this->actingAs(User::factory()->create(['role' => 'staff', 'permissions' => $permissions]))
+                ->getJson($url)->assertForbidden();
+        }
+        $this->actingAs(User::factory()->create(['role' => 'admin']))->getJson($url)
+            ->assertOk()->assertSee($walkIn->reference_number)->assertDontSee($other->reference_number);
+    }
+
     private const BLOCKED_DELETE_MESSAGE = 'This user has issued permits and cannot be deleted. Issued permits must be preserved for QR verification and blockchain records.';
 
     public function test_total_citizens_counts_all_citizen_accounts_and_current_accountless_residents_once(): void
@@ -157,7 +202,9 @@ class UserControllerTest extends TestCase
         $allResponse->assertOk()
             ->assertSee('id="viewUserModal"', false)
             ->assertSee('id="editUserModal"', false)
-            ->assertSee('Open full resident profile');
+            ->assertDontSee('Open full resident profile')
+            ->assertSee('id="viewResidentIssueSignInBtn"', false)
+            ->assertSee('Issue Sign-In Details');
 
         $table = $this->actingAs($admin)->get(route('admin.users.sections.table'));
         $table->assertOk()
@@ -213,7 +260,9 @@ class UserControllerTest extends TestCase
             ->assertSee('No online account')
             ->assertSee('No email address')
             ->assertDontSee('Identity:')
-            ->assertDontSee('Citizen')
+            ->assertSee('Linked Citizen')
+            ->assertSee('data-label="Role"', false)
+            ->assertViewHas('rows', fn (Collection $rows): bool => $rows->where('role', 'Citizen')->count() === 2)
             ->assertSee('aria-label="View"', false)
             ->assertSee("openDirectoryModal('resident-{$resident->id}')", false)
             ->assertSee('Account Status')

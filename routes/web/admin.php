@@ -63,6 +63,9 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
 
         // User management.
         Route::middleware('permission:users.view')->group(function () {
+            Route::get('/users/history/{record}', [UserController::class, 'requestHistory'])
+                ->where('record', '(account|resident)-[1-9][0-9]{0,17}')
+                ->middleware('permission:permits.review')->name('users.history');
             // List, create, update, and delete users.
             Route::resource('users', UserController::class)->only(['index', 'store', 'update', 'destroy'])
                 ->middlewareFor('store', 'permission:users.add')

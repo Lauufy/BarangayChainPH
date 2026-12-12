@@ -2,6 +2,8 @@
 <x-admin.modal id="viewUserModal" title="Record details" subtitle="Account and resident profile information."
     size="max-w-3xl">
 
+    <div id="viewUserLayout">
+    <div class="min-w-0">
     {{-- Identity --}}
     <div class="flex items-center gap-4 p-6">
         <div
@@ -44,6 +46,40 @@
         <p class="mt-1 text-sm text-(--gray-700) dark:text-(--gray-200)"><span id="viewUserPermissionCount">0</span> permission(s) granted</p>
     </div>
 
+    </div>
+    @if (auth()->user()->hasPermission('permits.review'))
+        <section id="userHistory" hidden class="min-w-0 border-(--gray-200) p-5 max-lg:border-t lg:border-l dark:border-white/10"
+            data-url="{{ route('admin.users.history', 'RECORD') }}">
+            @php
+                $historyStatuses = collect(\App\Http\Controllers\Admin\UserController::HISTORY_STATUSES)
+                    ->mapWithKeys(fn ($value) => [$value => ucfirst(str_replace('_', ' ', $value))]);
+            @endphp
+            <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <h3 class="text-lg font-semibold">Request History</h3>
+                <div class="ml-auto grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-1.5
+                    sm:flex sm:w-auto sm:max-w-full sm:flex-wrap sm:justify-end sm:gap-2 [&_.table-control]:bg-none!
+                    max-sm:[&_.table-control]:h-10! max-sm:[&_.table-control]:text-xs!
+                    max-sm:[&_select.table-control]:pl-6! max-sm:[&_select.table-control]:pr-1.5!
+                    max-sm:[&_summary.table-control]:gap-1 max-sm:[&_summary.table-control]:px-2!
+                    max-sm:[&_svg.absolute]:left-1.5 max-sm:[&_svg.absolute]:size-3.5 max-sm:[&_summary_svg]:size-3.5">
+                    <span class="relative inline-flex min-w-0">
+                        <svg aria-hidden="true" class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 5h18l-7 8v5l-4 2v-7L3 5Z" /></svg>
+                        <x-tables.filter type="select" param="status" title="Request status"
+                            :options="['' => 'Status'] + $historyStatuses->all()"
+                            class="table-control w-full! pl-9! bg-none! text-ellipsis sm:w-40!" />
+                    </span>
+                    <x-tables.date-filter action="" :params="[]" from="history_from" to="history_to" align="right" />
+                    <x-tables.sort action="" :params="[]" />
+                </div>
+            </div>
+            <div data-loading hidden role="status"><x-loading-indicator /> Loading request history…</div>
+            <div data-error hidden role="alert" class="text-sm text-red-600 dark:text-red-300">
+                <span></span> <button type="button" class="underline">Retry</button>
+            </div>
+            <div data-results aria-live="polite"></div>
+        </section>
+    @endif
+    </div>
     <x-slot:footer>
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <button type="button" id="viewUserPermissionsBtn"
@@ -98,6 +134,95 @@
                 initialized = modal;
                 const $ = (id) => document.getElementById(id);
                 let currentId = null;
+                const panel = $('userHistory');
+                const dates = panel?.querySelector('[data-table-date]');
+                const dateForm = dates?.querySelector('form');
+                const fields = {
+                    status: panel?.querySelector('[name="status"]'),
+                    sort: panel?.querySelector('[name="sort"]'),
+                    from: dateForm?.querySelector('[data-date-from]'),
+                    to: dateForm?.querySelector('[data-date-to]'),
+                };
+                let appliedDates = {};
+                function applyDates() {
+                    appliedDates = { from: fields.from.value, to: fields.to.value };
+                    dates.querySelector('summary').toggleAttribute('data-active', !!(appliedDates.from || appliedDates.to));
+                    dates.open = false;
+                }
+                function clearDates() {
+                    fields.from.value = fields.to.value = '';
+                    fields.to.min = fields.from.min;
+                    applyDates();
+                }
+                const results = panel?.querySelector('[data-results]');
+                const error = panel?.querySelector('[data-error]');
+                const loading = panel?.querySelector('[data-loading]');
+                let pending, record, page;
+
+                async function loadHistory(next = 1) {
+                    pending?.abort();
+                    pending = new AbortController();
+                    const { signal } = pending;
+                    page = next;
+                    results.replaceChildren();
+                    error.hidden = true;
+                    loading.hidden = false;
+                    for (const field of Object.values(fields)) {
+                        field.removeAttribute('aria-invalid');
+                        field.classList.remove('ring-2', 'ring-red-500');
+                    }
+                    const url = new URL(panel.dataset.url.replace('RECORD', record));
+                    url.search = new URLSearchParams({ ...appliedDates, status: fields.status.value, sort: fields.sort.value });
+                    url.searchParams.set('page', page);
+                    try {
+                        const response = await fetch(url, { signal, headers: { Accept: 'application/json' } });
+                        const data = await response.json();
+                        if (signal.aborted) return;
+                        if (response.status === 422 && data.errors) {
+                            for (const name of Object.keys(data.errors)) {
+                                const field = fields[name];
+                                field?.setAttribute('aria-invalid', 'true');
+                                field?.classList.add('ring-2', 'ring-red-500');
+                            }
+                            error.querySelector('span').textContent = Object.values(data.errors).flat().join(' ');
+                            error.hidden = false;
+                        } else if (response.ok && typeof data.html === 'string') {
+                            results.innerHTML = data.html;
+                        } else {
+                            throw new Error();
+                        }
+                    } catch {
+                        if (signal.aborted) return;
+                        error.querySelector('span').textContent = 'Unable to load request history.';
+                        error.hidden = false;
+                    } finally {
+                        if (!signal.aborted) loading.hidden = true;
+                    }
+                }
+                fields.status?.addEventListener('change', () => loadHistory());
+                panel?.addEventListener('submit', event => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (event.target === dateForm) applyDates();
+                    loadHistory();
+                });
+                dateForm?.querySelector('a').addEventListener('click', event => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    clearDates();
+                    loadHistory();
+                });
+                dates?.addEventListener('toggle', () => {
+                    if (!dates.open) return;
+                    fields.from.value = appliedDates.from || '';
+                    fields.to.value = appliedDates.to || '';
+                    fields.to.min = fields.from.value || fields.from.min;
+                });
+                error?.querySelector('button').addEventListener('click', () => loadHistory(page));
+                results?.addEventListener('click', event => {
+                    const button = event.target.closest('[data-history-page]');
+                    if (button) loadHistory(Number(button.dataset.historyPage));
+                });
 
                 window.openDirectoryModal = function(key) {
                     const u = (window.directoryRecords || {})[key];
@@ -158,6 +283,26 @@
 
                     modal.classList.remove('hidden');
                     modal.classList.add('flex');
+                    if (panel) {
+                        pending?.abort();
+                        record = key;
+                        const dialog = modal.firstElementChild;
+                        dialog.classList.toggle('max-w-3xl', !isCitizen);
+                        dialog.classList.toggle('max-w-6xl', isCitizen);
+                        const body = modal.querySelector('[data-modal-body]');
+                        body.classList.toggle('lg:flex', isCitizen);
+                        $('viewUserLayout').className = isCitizen
+                            ? 'w-full lg:grid lg:grid-cols-[35%_65%] lg:grid-rows-[minmax(0,1fr)] lg:[&>*]:overflow-y-auto'
+                            : '';
+                        $('viewUserLayout').firstElementChild.scrollTop = panel.scrollTop = 0;
+                        panel.hidden = !isCitizen;
+                        results.replaceChildren();
+                        fields.status.value = '';
+                        fields.sort.value = 'newest';
+                        clearDates();
+                        body.scrollTop = 0;
+                        if (isCitizen) loadHistory();
+                    }
                 };
 
                 window.openViewUserModal = function(id) {
@@ -165,6 +310,7 @@
                 };
 
                 window.closeViewUserModal = function() {
+                    pending?.abort();
                     modal.classList.add('hidden');
                     modal.classList.remove('flex');
                 };

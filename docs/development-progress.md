@@ -687,3 +687,21 @@ The migration files show that the catch-all RLS migration only covers tables pre
 - Removed the staff reissue dialog from admin/permits/review.blade.php. Moved eligible resident requests from citizen/documents/partials/preview.blade.php to partials/table.blade.php using components/tables/action.blade.php, ServiceRequestEligibility and the existing request modal. Updated ServiceRequestController::previewDocument, citizen-document-preview.js and DocumentReissueTest.
 - Updated citizen/services/index.blade.php for full-width single actions and equal paired buttons. Corrected local PDFTOPPM_PATH after a runtime update. The installed path is version-specific. Laravel rendered a synthetic PDF to PNG. No schema changes.
 - Vite passed. Focused SQLite run passed 45/47 with 489 assertions. StaffPermissionsTest failures concern recent dashboard requests and role selection. Browser layout verification pending.
+
+### Citizen request history in the directory View modal
+
+- Updated routes/web/admin.php, Admin/UserController::requestHistory, admin/users/view-user.blade.php and the new admin/users/partials/request-history.blade.php. Added coverage in tests/Feature/Admin/UserControllerTest.php.
+- Reused visibleToCitizen, issuedDocuments, AdminTableQuery, the admin modal, loading indicator, badges and table actions. History requires users.view and permits.review. Accountless walk-ins also require residents.view. No schema or live data changes.
+- Vite build and modal JavaScript syntax passed. In-memory SQLite history tests passed 2/2 with 26 assertions. UserControllerTest passed 21/23 with 177 assertions. Existing directory assertions for Open full resident profile and Citizen remain unresolved. Browser layout verification pending.
+
+### Request history filters and mobile layout
+
+- Updated admin/users/view-user.blade.php and admin/users/partials/request-history.blade.php to reuse tables.filter, date-filter, sort, table and row. Controls align to the right and wrap on narrow screens. Stacked rows retain all seven fields below 640px.
+- Updated UserControllerTest to check the replacement sign-in action and both citizen roles instead of requiring the retired profile link and rejecting a fixture name. No controller, database or shared component changes in this refinement.
+- In-memory SQLite UserControllerTest passed 23/23 with 201 assertions. Vite, JavaScript syntax and simulated filter, date apply, pagination and clear checks passed. Visual browser verification remains pending.
+
+### Compact citizen history and permit review
+
+- Updated admin/users/partials/request-history.blade.php to use automatic column sizing, compact spacing and five columns with request type under the service. Reused stacked mobile rows, badges and the View link. UserController::requestHistory no longer loads documents for the list.
+- PermitController::show displays the request type and available approval, issue and expiry dates alongside existing submission details in Manila time. No database changes.
+- UserControllerTest passed 23/23 (208 assertions) including the View destination and expiry. PermitWorkflowTest passed 16/16 (109 assertions) on isolated SQLite. Vite and git diff --check passed. Browser sizing remains unverified.

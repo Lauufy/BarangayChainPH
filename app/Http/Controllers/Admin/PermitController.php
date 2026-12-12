@@ -193,7 +193,7 @@ class PermitController extends Controller
             'Civil status' => $application->civil_status,
             'Contact number' => $application->contact_number,
             'Email' => $application->user?->email ?: $application->citizenProfile?->contact_email,
-            'Date submitted' => $application->created_at->timezone(config('app.timezone'))->format('M j, Y g:i A'),
+            'Date submitted' => $application->created_at?->timezone('Asia/Manila')->format('M j, Y g:i A') ?? 'Timestamp unavailable',
             'Permit number' => $application->permit_number,
             'Prints remaining' => $isApproved
                 ? $application->printsRemaining().' of '.$application->effectivePrintLimit()
@@ -211,6 +211,12 @@ class PermitController extends Controller
             $requestDetails[$fieldLabels[$key] ?? ucfirst(str_replace('_', ' ', $key))] = $value;
         }
 
+        $requestDetails = [
+            'Request type' => $application->isReissue() ? 'Reissue' : 'New',
+            'Date approved' => $application->approved_at?->timezone('Asia/Manila')->format('M j, Y g:i A'),
+            'Date issued' => $activeDocument?->issued_at?->timezone('Asia/Manila')->format('M j, Y g:i A'),
+            'Expiry date' => $activeDocument?->expires_at?->timezone('Asia/Manila')->format('M j, Y'),
+        ] + $requestDetails;
         $requestDetails['Cancellation reason'] = $application->cancellation_reason;
         $requestDetails = array_filter($requestDetails, fn ($value) => filled($value));
 

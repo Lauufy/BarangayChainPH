@@ -216,6 +216,41 @@ class UserController extends Controller
             : 0;
     }
 
+    public const HISTORY_STATUSES = [
+        ServiceRequest::PENDING, ServiceRequest::PROCESSING, ServiceRequest::RESUBMISSION_REQUIRED,
+        ServiceRequest::APPROVED, ServiceRequest::REJECTED, ServiceRequest::CANCELLED,
+    ];
+
+    public function requestHistory(Request $request, string $record): JsonResponse
+    {
+        [$kind, $id] = explode('-', $record);
+        $query = ServiceRequest::query();
+        if ($kind === 'resident') {
+            abort_unless($request->user()->hasPermission('residents.view'), 403);
+            $resident = CitizenProfile::query()->activeInRegistry()->whereNull('user_id')->findOrFail($id);
+            $query->where('citizen_profile_id', $resident->id)->whereNull('user_id')
+                ->where('submission_channel', 'walk_in');
+        } else {
+            $query->visibleToCitizen(User::where('role', 'citizen')->findOrFail($id));
+        }
+
+        $filters = $request->validate([
+            ...AdminTableQuery::rules($request->query()),
+            'status' => ['nullable', 'string', Rule::in(self::HISTORY_STATUSES)],
+            'page' => ['sometimes', 'integer', 'between:1,1000000'],
+        ]);
+        if ($filters['status'] ?? null) {
+            $query->where('status', $filters['status']);
+        }
+        AdminTableQuery::dates($query, $filters, 'created_at');
+        $history = AdminTableQuery::order($query, $filters, 'created_at')
+            ->paginate(5);
+
+        return response()->json([
+            'html' => view('admin.users.partials.request-history', compact('history', 'filters'))->render(),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
     public function sectionTable(Request $request): View
     {
         return view('admin.users.partials.table', $this->tableData($request, $this->directoryFilters($request)));
