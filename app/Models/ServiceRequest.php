@@ -37,6 +37,8 @@ use Illuminate\Support\Str;
     'contact_number',
     'reference_number',
     'service_type',
+    'request_type',
+    'original_issued_document_id',
     'applicant_name',
     'address',
     'age',
@@ -66,6 +68,10 @@ class ServiceRequest extends Model
     public const BUSINESS_CLEARANCE = 'business_clearance';
 
     public const COMMUNITY_TAX_CERTIFICATE = 'community_tax_certificate';
+
+    public const TYPE_NEW = 'new';
+
+    public const TYPE_REISSUE = 'reissue';
 
     // Statuses
     public const PENDING = 'pending';
@@ -165,6 +171,16 @@ class ServiceRequest extends Model
     public function issuedDocuments(): HasMany
     {
         return $this->hasMany(IssuedDocument::class);
+    }
+
+    public function originalIssuedDocument(): BelongsTo
+    {
+        return $this->belongsTo(IssuedDocument::class);
+    }
+
+    public function isReissue(): bool
+    {
+        return $this->request_type === self::TYPE_REISSUE;
     }
 
     public function hasConfirmedDocument(): bool

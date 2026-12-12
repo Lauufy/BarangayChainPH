@@ -98,7 +98,7 @@
                     <p class="{{ $message }}">
                         This clearance has been replaced by a new document with reference number
                         <a class="break-all font-semibold underline"
-                            href="{{ route('permits.verify.form', ['ref' => $document->replacement->document_uuid]) }}">{{ $document->replacement->document_uuid }}</a>.
+                            href="{{ route('permits.verify.form', ['ref' => $document->replacement->document_uuid]) }}">{{ $document->replacement->service_request_id === $document->service_request_id ? $document->replacement->document_uuid : $document->replacement->document_number }}</a>.
                     </p>
                 @endif
 

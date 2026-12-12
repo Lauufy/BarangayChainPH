@@ -28,6 +28,7 @@ use Illuminate\Notifications\Notification;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -102,19 +103,67 @@ class PermitController extends Controller
 
     private function tableData(Request $request, PermitsExport $export): array
     {
+        $tabs = ['all' => 'All', ServiceRequest::TYPE_NEW => 'Request', ServiceRequest::TYPE_REISSUE => 'Reissue'];
+        $statuses = [
+            ServiceRequest::PENDING => 'Pending',
+            ServiceRequest::PROCESSING => 'Processing',
+            ServiceRequest::RESUBMISSION_REQUIRED => 'Resubmission required',
+            ServiceRequest::APPROVED => 'Approved',
+            ServiceRequest::REJECTED => 'Rejected',
+            ServiceRequest::CANCELLED => 'Cancelled',
+        ];
+        $tab = $request->query('permits_tab');
+        $tab = is_string($tab) && isset($tabs[$tab]) ? $tab : 'all';
+        $status = $request->query('permits_status');
+        $status = is_string($status) && isset($statuses[$status]) ? $status : '';
+        $sort = $request->query('sort') === 'asc' ? 'asc' : 'desc';
+        $search = $request->query('search');
+        $search = is_string($search) ? Str::substr(trim($search), 0, 100) : '';
         $perPage = $request->integer('per_page', 10);
         $perPage = in_array($perPage, [10, 15, 25, 50], true) ? $perPage : 10;
-        $requests = $export->query($request)->paginate($perPage)->appends($request->except('search'));
-        $total = $export->query($request)->count();
 
-        return compact('requests', 'total');
+        $queryParams = array_filter([
+            'permits_tab' => $tab,
+            'permits_status' => $status,
+            'search' => $search,
+            'sort' => $sort,
+            'per_page' => $perPage,
+            'full' => $request->boolean('full') ? 1 : null,
+        ], fn ($value): bool => $value !== '' && $value !== null);
+
+        $query = $export->query($request)
+            ->with('citizenProfile')
+            ->when($tab !== 'all', fn (Builder $query) => $query->where('request_type', $tab))
+            ->when($status !== '', fn (Builder $query) => $query->where('status', $status));
+
+        if ($search !== '') {
+            $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], Str::lower($search)).'%';
+            $serviceTypes = collect(config('barangay_services.services'))
+                ->filter(fn (array $service): bool => Str::contains($service['title'], $search, ignoreCase: true))
+                ->pluck('type');
+            $matchingStatuses = array_keys(array_filter($statuses, fn (string $label): bool => Str::contains($label, $search, ignoreCase: true)));
+
+            $query->where(fn (Builder $matches) => $matches
+                ->whereRaw("LOWER(applicant_name) LIKE ? ESCAPE '!'", [$like])
+                ->orWhereRaw("LOWER(reference_number) LIKE ? ESCAPE '!'", [$like])
+                ->orWhereRaw("LOWER(permit_number) LIKE ? ESCAPE '!'", [$like])
+                ->orWhereIn('service_type', $serviceTypes)
+                ->orWhereIn('status', $matchingStatuses));
+        }
+
+        $requests = $query->reorder('created_at', $sort)->orderBy('id', $sort)
+            ->paginate($perPage)
+            ->setPath(route('admin.permits.index'))
+            ->appends($queryParams);
+
+        return compact('requests', 'tabs', 'statuses', 'tab', 'status', 'sort', 'search', 'queryParams');
     }
 
     public function show(ServiceRequest $serviceRequest, AuditLogsExport $auditExport): View
     {
         $application = $serviceRequest->load([
             'user', 'citizenProfile', 'processor', 'submitter', 'identityChecker',
-            'issuedDocuments.blockchainRecord', 'documents',
+            'issuedDocuments.blockchainRecord', 'originalIssuedDocument', 'documents',
             'revisions' => fn ($query) => $query->latest('id'),
         ]);
         $status = $application->status;
@@ -147,6 +196,10 @@ class PermitController extends Controller
 
         $fieldLabels = collect($application->serviceConfig()['fields'] ?? [])->pluck('label', 'key');
         $requestDetails = ['Purpose' => $application->purpose];
+        if ($application->isReissue()) {
+            $requestDetails['Original document number'] = $application->originalIssuedDocument?->document_number;
+            $requestDetails['Current address'] = $application->address;
+        }
 
         foreach ($application->details ?? [] as $key => $value) {
             $requestDetails[$fieldLabels[$key] ?? ucfirst(str_replace('_', ' ', $key))] = $value;
@@ -323,6 +376,10 @@ class PermitController extends Controller
         try {
             $document = $documentIssuer->issue($serviceRequest, $expiresAt, $request->user()->id);
         } catch (RuntimeException $e) {
+            if ($e->getMessage() === 'The original document is no longer available for replacement.') {
+                return $this->back($serviceRequest, 'error', $e->getMessage());
+            }
+
             if (str_starts_with($e->getMessage(), 'Only ') || str_starts_with($e->getMessage(), 'An issued document')) {
                 return $this->back($serviceRequest, 'error', 'This application is no longer assigned to you for review or has already received a decision. Refresh to see its current status.');
             }
@@ -369,6 +426,9 @@ class PermitController extends Controller
         try {
             $document = $documentIssuer->reissue($serviceRequest, $expiresAt);
         } catch (Throwable $e) {
+            if ($e instanceof RuntimeException && $e->getMessage() === 'A citizen reissue is already in progress.') {
+                return $this->back($serviceRequest, 'error', $e->getMessage());
+            }
             report($e);
 
             return $this->back(

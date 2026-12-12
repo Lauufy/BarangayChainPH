@@ -193,6 +193,25 @@ class WalkInApplicationTest extends TestCase
             ->assertSee($registerUrl, false);
     }
 
+    public function test_walk_in_form_back_link_uses_the_residents_service_picker_for_admin_and_staff(): void
+    {
+        foreach (['admin', 'staff'] as $role) {
+            $actor = User::factory()->create([
+                'role' => $role,
+                'permissions' => ['permits.review', 'permits.walk-in'],
+            ]);
+            $resident = $this->resident($actor);
+            $services = route('admin.permits.walk-in.services', $resident);
+            $form = route('admin.permits.walk-in.create', [$resident, 'certificate-of-indigency']);
+
+            $this->actingAs($actor)->get($form)->assertOk()
+                ->assertSee('id="back-button" href="'.$services.'"', false)
+                ->assertSee('>Back</a>', false)
+                ->assertDontSee(route('citizen.services'));
+            $this->get($services)->assertOk()->assertSee('Choose Barangay Service');
+        }
+    }
+
     public function test_authorized_staff_can_submit_an_accountless_walk_in_and_print_its_acknowledgment(): void
     {
         $staff = User::factory()->create([
@@ -201,15 +220,16 @@ class WalkInApplicationTest extends TestCase
         ]);
         $resident = $this->resident($staff);
 
-        $this->actingAs($staff)->post(route('admin.permits.walk-in.store', [$resident, 'certificate-of-indigency']), [
+        $response = $this->actingAs($staff)->post(route('admin.permits.walk-in.store', [$resident, 'certificate-of-indigency']), [
             'purpose' => 'Scholarship',
             'agree_truth' => '1',
             'verification_method' => 'original_id_seen',
             'consent_method' => 'verbal',
             'resident_confirmed' => '1',
-        ])->assertRedirect();
+        ]);
 
         $application = ServiceRequest::query()->firstOrFail();
+        $response->assertRedirect(route('admin.permits.walk-in.acknowledgment', $application));
         $this->assertNull($application->user_id);
         $this->assertSame($resident->id, $application->citizen_profile_id);
         $this->assertSame('walk_in', $application->submission_channel);
@@ -236,6 +256,8 @@ class WalkInApplicationTest extends TestCase
             'permissions' => ['permits.review', 'permits.walk-in'],
         ]);
         $resident = $this->resident($staff);
+        $form = route('admin.permits.walk-in.create', [$resident, 'certificate-of-indigency']);
+        $services = route('admin.permits.walk-in.services', $resident);
         $url = route('admin.permits.walk-in.store', [$resident, 'certificate-of-indigency']);
         $payload = [
             'purpose' => 'Scholarship',
@@ -244,17 +266,21 @@ class WalkInApplicationTest extends TestCase
             'consent_method' => 'written',
         ];
 
-        $this->actingAs($staff)->from(route('admin.permits.walk-in.create', [$resident, 'certificate-of-indigency']))
+        $this->actingAs($staff)->from(route('citizen.services'))
             ->post($url, $payload)
-            ->assertRedirect(route('admin.permits.walk-in.create', [$resident, 'certificate-of-indigency']))
-            ->assertSessionHasErrors('resident_confirmed');
+            ->assertRedirect($form)
+            ->assertSessionHasErrors('resident_confirmed')
+            ->assertSessionHasInput('purpose', 'Scholarship');
+        $this->get($form)->assertOk()
+            ->assertSee('id="back-button" href="'.$services.'"', false)
+            ->assertDontSee(route('citizen.services'));
         $this->assertDatabaseCount('service_requests', 0);
 
         $payload['resident_confirmed'] = '1';
         $this->actingAs($staff)->post($url, $payload)->assertRedirect();
-        $this->actingAs($staff)->from(route('admin.permits.walk-in.create', [$resident, 'certificate-of-indigency']))
+        $this->actingAs($staff)->from(route('citizen.services'))
             ->post($url, $payload)
-            ->assertRedirect(route('admin.permits.walk-in.create', [$resident, 'certificate-of-indigency']))
+            ->assertRedirect($form)
             ->assertSessionHas('error');
         $this->assertDatabaseCount('service_requests', 1);
     }

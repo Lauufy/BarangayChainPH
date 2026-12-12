@@ -53,6 +53,13 @@ class DocumentIssuer
                 throw new RuntimeException('Only applications under review can be approved.');
             }
 
+            if ($application->isReissue()) {
+                $original = $application->originalIssuedDocument()->lockForUpdate()->first();
+                if (! $original || ! $original->isValid() || $original->replaced_by !== null) {
+                    throw new RuntimeException('The original document is no longer available for replacement.');
+                }
+            }
+
             $documentNumber = $application->permit_number ?? ServiceRequest::generatePermitNumber();
 
             $document = $this->createDocument(
@@ -89,6 +96,11 @@ class DocumentIssuer
 
             if (! $previous) {
                 throw new RuntimeException('No active document is available for reissuance.');
+            }
+
+            if (ServiceRequestEligibility::activeReissue($previous)
+                || ($application->isReissue() && $application->originalIssuedDocument?->replaced_by === null)) {
+                throw new RuntimeException('A citizen reissue is already in progress.');
             }
 
             return $this->replaceDocument($application, $previous, $uploadedPath, $expiresAt);

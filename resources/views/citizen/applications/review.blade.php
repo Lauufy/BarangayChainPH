@@ -201,11 +201,11 @@
                             </span>
 
                             <p class="mt-2 px-0.5 text-[10px] font-semibold leading-tight sm:text-xs md:text-sm">
-                                {{ $blockchainConfirmed ?? false ? 'Blockchain confirmed' : 'Authenticated' }}
+                                {{ $replacement ? 'Replaced' : ($blockchainConfirmed ? 'Blockchain confirmed' : 'Authenticated') }}
                             </p>
                             <p
                                 class="text-(--gray-500) dark:text-(--gray-400) hidden text-[10px] font-normal sm:block md:text-xs">
-                                {{ $blockchainConfirmed ?? false ? 'PDF ready to download' : 'Awaiting blockchain confirmation' }}
+                                {{ $replacement ? $replacement->document_number : ($blockchainConfirmed ? 'PDF ready to download' : 'Awaiting blockchain confirmation') }}
                             </p>
                         </li>
                     @endunless
@@ -239,7 +239,12 @@
             @endif
 
             {{-- Approved banner --}}
-            @if ($application->status === 'approved')
+            @if ($replacement)
+                <p class="m-3 rounded-md bg-slate-100 p-3 text-sm sm:m-5 dark:bg-slate-800">
+                    Replaced by document {{ $replacement->document_number }}.
+                    <a href="{{ route('citizen.documents') }}" class="font-semibold underline">View documents</a>
+                </p>
+            @elseif ($application->status === 'approved')
                 <div
                     class="bg-(--blue-900) m-3 flex flex-wrap items-center justify-between gap-3 rounded-md px-3 py-3 text-white sm:m-5 sm:gap-4 sm:rounded-lg sm:px-5 sm:py-4">
                     <div class="flex items-center gap-2 sm:gap-3">

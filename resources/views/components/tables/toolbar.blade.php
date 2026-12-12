@@ -83,7 +83,7 @@
         @endif
     </div>
 
-    @if ($queryAction)
+    @if ($queryAction && ($search || count($queryFilters)))
         <div class="ml-auto grid w-full gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:justify-end">
             @if ($search)
                 <x-tables.search compact :placeholder="$searchPlaceholder" />

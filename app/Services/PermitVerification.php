@@ -80,12 +80,16 @@ class PermitVerification
         }
 
         $revoked = $current->revoked_at !== null;
+        // A citizen replacement takes effect on confirmation of the new document.
+        // The old document's on-chain revocation is processed separately.
+        $replacedAcrossRequests = $revoked && $current->replacement !== null
+            && $current->replacement->service_request_id !== $current->service_request_id;
         if (
             ($chain['exists'] ?? false) !== true
             || ! hash_equals('0x'.$hash, strtolower((string) ($chain['fileHash'] ?? '')))
             || ! hash_equals($current->file_hash, $hash)
             || ! is_int($chain['revokedAt'] ?? null)
-            || (($chain['revokedAt'] > 0) !== $revoked)
+            || (($chain['revokedAt'] > 0) !== $revoked && ! $replacedAcrossRequests)
             || ($current->canonical_fields === null && ($chain['version'] ?? 0) !== 0)
             || ($current->canonical_fields !== null && (
                 ($chain['version'] ?? null) !== $current->version

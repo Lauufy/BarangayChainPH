@@ -52,6 +52,8 @@ class PermitVerificationController extends Controller
                 || $application->issuedDocuments()->where('version', '>', $document->version)->exists()
             ) {
                 $result['reason'] = 'This permit is no longer current.';
+            } elseif ($application->isReissue() && $document->version === 1 && $document->blockchainRecord?->recorded_at === null) {
+                $result['status'] = 'unavailable';
             } else {
                 $result['status'] = $document->isExpired() ? 'expired' : 'valid';
             }

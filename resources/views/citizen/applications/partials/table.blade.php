@@ -23,7 +23,12 @@
             @endphp
             <x-tables.row :reference="$application->reference_number" :person="$application->applicant_name" :note="$application->purpose">
                 <td data-reference class="whitespace-nowrap font-semibold text-slate-900 dark:text-slate-100">{{ $application->reference_number }}</td>
-                <td data-title class="text-slate-600 dark:text-slate-300">{{ $application->serviceTitle() }}</td>
+                <td data-title class="text-slate-600 dark:text-slate-300">
+                    {{ $application->serviceTitle() }}
+                    @if ($application->isReissue())
+                        <x-tables.badge variant="info">Reissue</x-tables.badge>
+                    @endif
+                </td>
                 <x-tables.detail data-date label="Date submitted" class="whitespace-nowrap text-slate-600 dark:text-slate-300">
                     {{ $application->created_at->timezone(config('app.timezone'))->format('M j, Y g:i A') }}
                 </x-tables.detail>

@@ -72,4 +72,64 @@
             </div>
         </x-slot:footer>
     </x-admin.modal>
+
+    <x-admin.modal id="citizen-document-reissue" title="Request Reissue" size="max-w-xl"
+        :close-on-backdrop="false" trap-focus>
+        <form id="citizen-reissue-form" method="POST" enctype="multipart/form-data" novalidate
+            class="space-y-4 px-5 py-4 sm:px-6">
+            @csrf
+            <dl class="grid grid-cols-2 gap-3 rounded-lg bg-slate-100 p-3 text-sm dark:bg-white/5">
+                @foreach (['name' => 'Document name', 'reference' => 'Reference number', 'number' => 'Document number', 'issued' => 'Issue date', 'expiry' => 'Expiry date'] as $key => $label)
+                    <div @class(['min-w-0', 'col-span-full' => $key === 'name'])>
+                        <dt class="text-xs text-slate-600 dark:text-slate-300">{{ $label }}</dt>
+                        <dd data-reissue-detail="{{ $key }}" class="break-words font-semibold"></dd>
+                    </div>
+                @endforeach
+            </dl>
+
+            <p data-reissue-message role="alert" class="text-sm text-rose-700 dark:text-rose-300" hidden></p>
+            @foreach ([
+                'contact_number' => 'Contact number',
+                'address' => 'Current address',
+                'purpose' => 'Purpose',
+                'other_purpose' => 'Specify purpose',
+                'reissue_reason' => 'Reason for reissue',
+                'requirements.reissue_support' => 'Supporting file (optional)',
+                'agree_truth' => 'I confirm that the information in this request is correct.',
+            ] as $field => $label)
+                <div @if ($field === 'other_purpose') data-reissue-other hidden @endif>
+                    @switch($field)
+                        @case('contact_number')
+                            <x-form.input :name="$field" :label="$label" type="tel" autocomplete="tel" light required :use-old="false" />
+                            @break
+                        @case('purpose')
+                            <x-form.input :name="$field" :label="$label" type="select" light required :use-old="false" />
+                            @break
+                        @case('reissue_reason')
+                            <x-form.input :name="$field" :label="$label" type="textarea" rows="3" maxlength="1000" light required :use-old="false" />
+                            @break
+                        @case('requirements.reissue_support')
+                            <x-form.upload-docu id="reissue-support" name="requirements[reissue_support]" :label="$label" compact />
+                            @break
+                        @case('agree_truth')
+                            <x-form.checkbox :name="$field" required>{{ $label }}</x-form.checkbox>
+                            @break
+                        @default
+                            <x-form.input :name="$field" :label="$label" maxlength="500" light required :use-old="false" />
+                    @endswitch
+                    <p data-reissue-error="{{ $field }}" id="reissue-error-{{ $loop->index }}"
+                        class="mt-1 text-xs font-medium text-rose-700 dark:text-rose-300" hidden></p>
+                </div>
+            @endforeach
+        </form>
+
+        <x-slot:footer>
+            <div class="flex justify-end gap-2">
+                <x-form.button color="slate" data-modal-close>Cancel</x-form.button>
+                <x-form.button type="submit" form="citizen-reissue-form" color="blue" loading-text="Submitting reissue…">
+                    Submit
+                </x-form.button>
+            </div>
+        </x-slot:footer>
+    </x-admin.modal>
 @endsection

@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\BlockchainRecord;
 use App\Models\IssuedDocument;
+use App\Services\AuditLogger;
 use App\Services\BlockchainRegistry;
 use App\Services\PermitFields;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -48,14 +49,18 @@ class RecordPermitOnBlockchain implements ShouldBeUnique, ShouldQueue
 
     private function record(BlockchainRegistry $registry): void
     {
-        $document = IssuedDocument::with('blockchainRecord')->find($this->issuedDocumentId);
+        $document = IssuedDocument::with(['blockchainRecord', 'serviceRequest'])->find($this->issuedDocumentId);
 
         // Row gone, revoked, or already recorded: nothing to do
         if (
             ! $document
             || ($document->revoked_at && $document->canonical_fields === null)
-            || ($document->blockchainRecord?->recorded_at && filled($document->blockchainRecord?->tx_hash))
         ) {
+            return;
+        }
+        if ($document->blockchainRecord?->recorded_at && filled($document->blockchainRecord?->tx_hash)) {
+            $this->save($document, []);
+
             return;
         }
 
@@ -155,7 +160,7 @@ class RecordPermitOnBlockchain implements ShouldBeUnique, ShouldQueue
                 }
             }
 
-            if (! $this->reconcileOnly) {
+            if (! $this->reconcileOnly && (! $this->isCitizenReplacement($document) || filled($values['tx_hash'] ?? null))) {
                 $values['recorded_at'] ??= now();
             }
             $this->save($document, $values);
@@ -214,10 +219,34 @@ class RecordPermitOnBlockchain implements ShouldBeUnique, ShouldQueue
     // Save the chain details in the permit's blockchain record (creates it if missing)
     private function save(IssuedDocument $document, array $values): void
     {
-        DB::transaction(fn () => BlockchainRecord::updateOrCreate(
-            ['issued_document_id' => $document->id],
-            $values + ['network' => $document->blockchainRecord?->anchorNetwork() ?? config('blockchain.network'), 'error' => null]
-        ));
+        DB::transaction(function () use ($document, $values): void {
+            $record = $values === [] ? $document->blockchainRecord : BlockchainRecord::updateOrCreate(
+                ['issued_document_id' => $document->id],
+                $values + ['network' => $document->blockchainRecord?->anchorNetwork() ?? config('blockchain.network'), 'error' => null]
+            );
+            $application = $document->serviceRequest;
+            if (! $this->isCitizenReplacement($document)
+                || $record?->recorded_at === null || blank($record->tx_hash)) {
+                return;
+            }
+
+            $original = $application->originalIssuedDocument()->lockForUpdate()->firstOrFail();
+            if ($original->isValid() && $original->replaced_by === null) {
+                $original->update(['replaced_by' => $document->id, 'revoked_at' => now()]);
+                app(AuditLogger::class)->log('document_replaced', $original, newValues: [
+                    'replaced_by' => $document->id,
+                ], actor: $application->processor);
+            }
+
+            if ($original->replaced_by === $document->id && $original->blockchainRecord?->revoked_at === null) {
+                RevokePermitOnBlockchain::dispatch($original->id)->afterCommit();
+            }
+        });
+    }
+
+    private function isCitizenReplacement(IssuedDocument $document): bool
+    {
+        return $document->version === 1 && $document->serviceRequest?->isReissue() === true;
     }
 
     // Runs after all tries fail. Save the reason so you can see it later.

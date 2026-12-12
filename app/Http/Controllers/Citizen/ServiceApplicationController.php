@@ -4,17 +4,22 @@ namespace App\Http\Controllers\Citizen;
 
 use App\Http\Controllers\Controller;
 use App\Models\CitizenProfile;
+use App\Models\IssuedDocument;
 use App\Models\ServiceRequest;
 use App\Models\User;
 use App\Notifications\CitizenSubmissionReceived;
+use App\Services\AuditLogger;
+use App\Services\ServiceRequestEligibility;
 use App\Support\Phone;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use RuntimeException;
 use Throwable;
@@ -26,14 +31,28 @@ class ServiceApplicationController extends Controller
 
     private const MAX_FILE_KB = 10240; // 10 MB
 
+    public function __construct(private ServiceRequestEligibility $eligibility) {}
+
+    public function index(Request $request): View
+    {
+        $user = $request->user();
+
+        return view('citizen.services.index', [
+            'identityStatus' => $user->identityStatus(),
+            'verified' => $user->isIdentityVerified(),
+            'blockers' => $this->eligibility->blockers($user),
+        ]);
+    }
+
     public function create(Request $request, string $slug): View|RedirectResponse
     {
         $service = $this->service($slug);
         $user = $request->user();
         $profile = $user->citizenProfile;
+        $blocker = $this->eligibility->blockers($user, $service['type'])->get($service['type']);
 
-        if ($profile && $this->pendingQuery($profile, $service)->exists()) {
-            return $this->pendingBlocked();
+        if ($blocker !== null) {
+            return $this->serviceBlocked($blocker['message']);
         }
 
         $applicant = $this->applicant($user);
@@ -73,10 +92,11 @@ class ServiceApplicationController extends Controller
             'maxMb' => self::MAX_FILE_KB / 1024,
             'adminAssisted' => false,
             'formAction' => route('citizen.'.$slug.'.store'),
+            'backUrl' => route('citizen.services'),
         ]);
     }
 
-    public function store(Request $request, string $slug): RedirectResponse
+    public function store(Request $request, string $slug): RedirectResponse|JsonResponse
     {
         $service = $this->service($slug);
         $user = $request->user();
@@ -86,6 +106,11 @@ class ServiceApplicationController extends Controller
             return redirect()
                 ->route('citizen.identity-verification')
                 ->with('warning', 'Please verify your identity before applying.');
+        }
+
+        $blocker = $this->eligibility->blockers($user, $service['type'])->get($service['type']);
+        if ($blocker !== null) {
+            return $this->submissionBlocked($request, $blocker['message']);
         }
 
         // Applicant details always come from the verified profile, never from the form
@@ -131,8 +156,8 @@ class ServiceApplicationController extends Controller
             return back()->withInput()->with('error', 'Your application could not be submitted. Please try again.');
         }
 
-        if (! $serviceRequest) {
-            return $this->pendingBlocked();
+        if (is_string($serviceRequest)) {
+            return $this->submissionBlocked($request, $serviceRequest);
         }
 
         $this->notifyAdmins($applicant['name'], $serviceRequest);
@@ -140,6 +165,83 @@ class ServiceApplicationController extends Controller
         return redirect()
             ->route('citizen.applications')
             ->with('success', "Your request {$serviceRequest->reference_number} was submitted for barangay processing.");
+    }
+
+    public function storeReissue(Request $request, IssuedDocument $document): RedirectResponse|JsonResponse
+    {
+        $user = $request->user();
+        $original = ServiceRequest::query()->visibleToCitizen($user)->findOrFail($document->service_request_id);
+        $document->setRelation('serviceRequest', $original);
+        $status = $this->eligibility->reissueStatus($user, $document);
+        if ($status !== null) {
+            return $this->reissueFailure($request, $status, 409);
+        }
+
+        $applicant = $this->applicant($user);
+        if ($applicant === null) {
+            return $this->reissueFailure($request, 'Complete your citizen profile before requesting a reissue.', 422);
+        }
+
+        $data = $request->validate([
+            'contact_number' => ['required', Phone::rule()],
+            'address' => ['required', 'string', 'max:500'],
+            'purpose' => ['required', 'string', Rule::in($this->eligibility->reissuePurposes($original))],
+            'other_purpose' => ['exclude_unless:purpose,Other', 'required', 'string', 'max:500'],
+            'reissue_reason' => ['required', 'string', 'max:1000'],
+            'requirements.reissue_support' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:'.self::MAX_FILE_KB],
+            'agree_truth' => ['accepted'],
+        ], attributes: [
+            'requirements.reissue_support' => 'supporting file',
+            'agree_truth' => 'confirmation',
+        ]);
+
+        $contact = Phone::normalize($data['contact_number']);
+        $purpose = $data['other_purpose'] ?? $data['purpose'];
+        $details = array_replace($original->details ?? [], [
+            'purpose' => $purpose,
+            'reissue_reason' => $data['reissue_reason'],
+        ]);
+        if (array_key_exists('contact_number', $details)) {
+            $details['contact_number'] = $contact;
+        }
+        $service = $original->serviceConfig();
+        $service['requirements'] = ['reissue_support' => 'Reissue supporting file'];
+        $storedPaths = [];
+
+        try {
+            $reissue = $this->persistApplication(
+                $request, $service, $user->citizenProfile, $user,
+                array_replace($applicant, ['address' => $data['address'], 'contact_number' => $contact]),
+                $details, $purpose,
+                ['submission_channel' => 'online', 'request_type' => ServiceRequest::TYPE_REISSUE, 'original_issued_document_id' => $document->id],
+                $storedPaths, $document
+            );
+        } catch (Throwable $exception) {
+            report($exception);
+            $this->deleteFiles($storedPaths);
+
+            return $this->reissueFailure($request, 'Your reissue request could not be submitted. Please try again.', 500);
+        }
+
+        if (is_string($reissue)) {
+            return $this->reissueFailure($request, $reissue, 409);
+        }
+
+        $this->notifyAdmins($applicant['name'], $reissue);
+        $message = "Your reissue request {$reissue->reference_number} was submitted for barangay processing.";
+        $url = route('citizen.applications');
+        $request->session()->flash('success', $message);
+
+        return $request->expectsJson()
+            ? response()->json(['message' => $message, 'url' => $url], 201)
+            : redirect()->to($url);
+    }
+
+    private function reissueFailure(Request $request, string $message, int $status): RedirectResponse|JsonResponse
+    {
+        return $request->expectsJson()
+            ? response()->json(['message' => $message], $status)
+            : back()->withInput()->with('error', $message);
     }
 
     public function walkIn(Request $request): View
@@ -225,14 +327,19 @@ class ServiceApplicationController extends Controller
                 ->with('warning', 'Complete the required resident profile details before submitting this application.');
         }
 
-        $data = $request->validate([
-            ...$this->rules($service),
-            'verification_method' => ['required', Rule::in(['original_id_seen', 'barangay_record_checked'])],
-            'consent_method' => ['required', Rule::in(['verbal', 'written'])],
-            'resident_confirmed' => ['accepted'],
-        ], [
-            'resident_confirmed.accepted' => 'Confirm that the resident reviewed and confirmed the application details.',
-        ] + $this->messages($service), $this->attributes($service));
+        $formUrl = route('admin.permits.walk-in.create', [$resident, $slug]);
+        try {
+            $data = $request->validate([
+                ...$this->rules($service),
+                'verification_method' => ['required', Rule::in(['original_id_seen', 'barangay_record_checked'])],
+                'consent_method' => ['required', Rule::in(['verbal', 'written'])],
+                'resident_confirmed' => ['accepted'],
+            ], [
+                'resident_confirmed.accepted' => 'Confirm that the resident reviewed and confirmed the application details.',
+            ] + $this->messages($service), $this->attributes($service));
+        } catch (ValidationException $exception) {
+            throw $exception->redirectTo($formUrl);
+        }
 
         $applicant = $this->profileApplicant($resident);
         [$details, $purpose] = $this->resolveDetails($service, $data);
@@ -272,11 +379,13 @@ class ServiceApplicationController extends Controller
             report($exception);
             $this->deleteFiles($storedPaths);
 
-            return back()->withInput()->with('error', 'The application could not be submitted. Please try again.');
+            return redirect()->to($formUrl)->withInput()
+                ->with('error', 'The application could not be submitted. Please try again.');
         }
 
         if (! $serviceRequest) {
-            return back()->withInput()->with('error', 'This resident already has an open application for this service. Review it before submitting another.');
+            return redirect()->to($formUrl)->withInput()
+                ->with('error', 'This resident already has an open application for this service. Review it before submitting another.');
         }
 
         $this->notifyAdmins($applicant['name'], $serviceRequest);
@@ -302,11 +411,13 @@ class ServiceApplicationController extends Controller
         array $details,
         string $purpose,
         array $metadata,
-        array &$storedPaths
-    ): ?ServiceRequest {
-        return DB::transaction(function () use ($request, $service, $profile, $user, $applicant, $details, $purpose, $metadata, &$storedPaths): ?ServiceRequest {
+        array &$storedPaths,
+        ?IssuedDocument $reissueDocument = null,
+    ): ServiceRequest|string|null {
+        return DB::transaction(function () use ($request, $service, $profile, $user, $applicant, $details, $purpose, $metadata, &$storedPaths, $reissueDocument): ServiceRequest|string|null {
+            $lockedUser = null;
             if ($user !== null) {
-                User::query()->lockForUpdate()->findOrFail($user->id);
+                $lockedUser = User::query()->lockForUpdate()->findOrFail($user->id);
             }
 
             // The stable resident row serializes submissions even when no matching request exists yet.
@@ -315,7 +426,22 @@ class ServiceApplicationController extends Controller
                 throw new RuntimeException('Resident account changed during submission.');
             }
 
-            if ($this->pendingQuery($lockedProfile, $service)->exists()) {
+            if ($reissueDocument !== null) {
+                $lockedDocument = IssuedDocument::query()->lockForUpdate()->findOrFail($reissueDocument->id);
+                $original = ServiceRequest::query()->visibleToCitizen($lockedUser)->find($lockedDocument->service_request_id);
+                if ($original === null) {
+                    return 'This document is unavailable for reissue.';
+                }
+                $lockedDocument->setRelation('serviceRequest', $original);
+                if (($status = $this->eligibility->reissueStatus($lockedUser, $lockedDocument)) !== null) {
+                    return $status;
+                }
+            } elseif ($metadata['submission_channel'] === 'online') {
+                $blocker = $this->eligibility->blockers($lockedUser, $service['type'])->get($service['type']);
+                if ($blocker !== null) {
+                    return $blocker['message'];
+                }
+            } elseif ($this->pendingQuery($lockedProfile, $service)->exists()) {
                 return null;
             }
 
@@ -328,7 +454,7 @@ class ServiceApplicationController extends Controller
                 'address' => $applicant['address'],
                 'age' => $applicant['age'],
                 'civil_status' => $applicant['civil_status'],
-                'contact_number' => $details['contact_number'] ?? $details['business_contact_number'] ?? $applicant['contact_number'],
+                'contact_number' => $reissueDocument !== null ? $applicant['contact_number'] : ($details['contact_number'] ?? $details['business_contact_number'] ?? $applicant['contact_number']),
                 'purpose' => $purpose,
                 'details' => $details,
                 'status' => ServiceRequest::PENDING,
@@ -364,6 +490,13 @@ class ServiceApplicationController extends Controller
                         'body' => "Your request {$serviceRequest->reference_number} was submitted. The barangay will post updates here.",
                         'is_system' => true,
                     ]);
+            }
+
+            if ($reissueDocument !== null) {
+                app(AuditLogger::class)->log('document_reissue_requested', $serviceRequest, newValues: [
+                    'original_issued_document_id' => $reissueDocument->id,
+                    'status' => ServiceRequest::PENDING,
+                ], actor: $user);
             }
 
             return $serviceRequest;
@@ -554,7 +687,7 @@ class ServiceApplicationController extends Controller
 
     // Helpers
 
-    /** The user's open (pending or processing) requests for this service. */
+    /** Open requests for a resident starting a staff-assisted application. */
     private function pendingQuery(CitizenProfile $profile, array $service): Builder
     {
         return ServiceRequest::query()->where('citizen_profile_id', $profile->id)
@@ -617,7 +750,7 @@ class ServiceApplicationController extends Controller
 
             if ($admins->isNotEmpty()) {
                 Notification::send($admins, new CitizenSubmissionReceived(
-                    'New permit request',
+                    $serviceRequest->isReissue() ? 'Permit reissue request' : 'New permit request',
                     "{$applicantName} submitted {$serviceRequest->reference_number} for review.",
                     route('admin.permits.show', $serviceRequest),
                 ));
@@ -627,11 +760,18 @@ class ServiceApplicationController extends Controller
         }
     }
 
-    private function pendingBlocked(): RedirectResponse
+    private function submissionBlocked(Request $request, string $message): RedirectResponse|JsonResponse
+    {
+        return $request->expectsJson()
+            ? response()->json(['message' => $message], 409)
+            : $this->serviceBlocked($message);
+    }
+
+    private function serviceBlocked(string $message): RedirectResponse
     {
         return redirect()
-            ->route('citizen.applications')
-            ->with('error', 'You already have an open request for this service.');
+            ->route('citizen.services')
+            ->with('error', $message);
     }
 
     private function profileIncomplete(): RedirectResponse

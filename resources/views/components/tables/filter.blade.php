@@ -14,6 +14,8 @@
     'reset' => [],
     'type' => 'menu',
     'clearUrl' => null,
+    'queryAction' => null,
+    'queryParams' => [],
 ])
 
 @if ($type === 'date')
@@ -53,8 +55,13 @@
         @endif
 
         @foreach ($choices as $value => $text)
-            @php $isActive = $selected === (string) $value; @endphp
-            <a href="{{ request()->fullUrlWithQuery(array_merge($resetQuery, [$param => $value === '' ? null : $value])) }}"
+            @php
+                $isActive = $selected === (string) $value;
+                $url = $queryAction
+                    ? url()->query($queryAction, ($value === '' ? [] : [$param => $value]) + \Illuminate\Support\Arr::except($queryParams, [$param, 'page', ...$reset]))
+                    : request()->fullUrlWithQuery(array_merge($resetQuery, [$param => $value === '' ? null : $value]));
+            @endphp
+            <a href="{{ $url }}"
                 @if ($isActive) aria-current="true" @endif
                 class="flex items-center justify-between rounded-md px-2 py-2 text-sm text-(--gray-800) hover:bg-(--gray-50) dark:text-(--gray-100) dark:hover:bg-(--blue-800)">
                 {{ $text }}

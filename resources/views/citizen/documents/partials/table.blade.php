@@ -9,12 +9,15 @@
                     {{ $document->updated_at->timezone(config('app.timezone'))->format('M j, Y g:i A') }}
                 </x-tables.detail>
                 @php
-                    $anchor = $document->issuedDocuments->whereNull('revoked_at')->sortByDesc('version')->first()?->blockchainRecord;
+                    $latest = $document->issuedDocuments->sortByDesc('version');
+                    $active = $latest->firstWhere('revoked_at', null);
+                    $anchor = $active?->blockchainRecord;
                     $confirmed = $anchor?->recorded_at !== null && $anchor->revoked_at === null;
+                    $replaced = $active === null && $latest->first()?->replaced_by !== null;
                 @endphp
                 <x-tables.detail label="Status" always>
-                    <x-tables.badge status :variant="$confirmed ? 'success' : 'warning'" class="normal-case!">
-                        {{ $confirmed ? 'Blockchain confirmed' : 'Awaiting blockchain confirmation' }}
+                    <x-tables.badge status :variant="$replaced ? 'neutral' : ($confirmed ? 'success' : 'warning')" class="normal-case!">
+                        {{ $replaced ? 'Replaced' : ($confirmed ? 'Blockchain confirmed' : 'Awaiting blockchain confirmation') }}
                     </x-tables.badge>
                 </x-tables.detail>
                 <x-tables.detail side="full" class="text-center">

@@ -135,3 +135,122 @@ if (modal) {
         }
     });
 }
+
+const reissueModal = document.getElementById('citizen-document-reissue');
+
+if (reissueModal) {
+    const form = document.getElementById('citizen-reissue-form');
+    const submit = reissueModal.querySelector('[type="submit"]');
+    const closeButtons = reissueModal.querySelectorAll('[data-modal-close]');
+    const message = form.querySelector('[data-reissue-message]');
+    const purpose = form.elements.namedItem('purpose');
+    const other = form.querySelector('[data-reissue-other]');
+    const file = form.elements.namedItem('requirements[reissue_support]');
+    const errorFields = [...form.querySelectorAll('[data-reissue-error]')];
+
+    function syncPurpose() {
+        other.hidden = purpose.value !== 'Other';
+        form.elements.namedItem('other_purpose').disabled = other.hidden;
+    }
+
+    function showErrors(errors = {}) {
+        let firstInvalid;
+        for (const error of errorFields) {
+            const field = error.parentElement.querySelector('input, select, textarea');
+            const text = errors[error.dataset.reissueError]?.[0] || '';
+            error.textContent = text;
+            error.hidden = !text;
+            if (text) {
+                field.setAttribute('aria-invalid', 'true');
+                field.setAttribute('aria-describedby', error.id);
+                firstInvalid ??= field;
+            } else if (field.getAttribute('aria-describedby') === error.id) {
+                field.removeAttribute('aria-invalid');
+                field.removeAttribute('aria-describedby');
+            }
+        }
+        return firstInvalid;
+    }
+
+    document.addEventListener('click', event => {
+        const trigger = event.target.closest('[data-reissue-url]');
+        if (!trigger) return;
+
+        form.reset();
+        file.dispatchEvent(new Event('change', { bubbles: true }));
+        form.action = trigger.dataset.reissueUrl;
+        for (const entry of form.querySelectorAll('[data-reissue-detail]')) {
+            const key = entry.dataset.reissueDetail;
+            entry.textContent = trigger.getAttribute(`data-reissue-${key}`) || '—';
+        }
+        form.elements.namedItem('contact_number').value = trigger.dataset.reissueContact || '';
+        form.elements.namedItem('address').value = trigger.dataset.reissueAddress || '';
+        const options = JSON.parse(trigger.dataset.reissuePurposes);
+        purpose.replaceChildren(new Option('Select purpose', ''), ...options.map(option => new Option(option, option)));
+        syncPurpose();
+        showErrors();
+        message.hidden = true;
+        reissueModal.querySelector('[data-modal-body]').scrollTop = 0;
+    });
+
+    purpose.addEventListener('change', syncPurpose);
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && submit.disabled && !reissueModal.classList.contains('hidden')) {
+            event.stopImmediatePropagation();
+        }
+    }, true);
+
+    new MutationObserver(() => {
+        const open = !reissueModal.classList.contains('hidden');
+        if (modal) {
+            modal.inert = open;
+            // The shared modal restores focus before this observer removes inert.
+            if (!open) modal.querySelector('[data-reissue-url]')?.focus();
+        }
+    }).observe(reissueModal, { attributes: true, attributeFilter: ['class'] });
+
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (submit.disabled) return;
+
+        const body = new FormData(form);
+        let validationErrors;
+        let failure = 'Your reissue request could not be submitted. Please try again.';
+        let redirecting = false;
+        showErrors();
+        message.hidden = true;
+        startLoading(submit);
+        closeButtons.forEach(button => { button.disabled = true; });
+
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST',
+                headers: { Accept: 'application/json' },
+                body,
+            });
+            if (response.status === 201 && !response.redirected) {
+                const result = await response.json();
+                window.location.assign(result.url);
+                redirecting = true;
+            } else if ([409, 422].includes(response.status)) {
+                const result = await response.json();
+                validationErrors = result.errors;
+                failure = validationErrors ? 'Check the highlighted fields and try again.' : result.message;
+            } else if (response.status === 429) {
+                failure = 'Too many submission attempts. Wait a minute and try again.';
+            } else if (response.redirected || [401, 419].includes(response.status)) {
+                failure = 'Your session expired. Refresh the page and sign in again.';
+            }
+        } catch {
+            failure = 'The submission could not be confirmed. Check My Applications before trying again.';
+        } finally {
+            if (!redirecting) {
+                stopLoading(submit);
+                closeButtons.forEach(button => { button.disabled = false; });
+                message.textContent = failure;
+                message.hidden = false;
+                showErrors(validationErrors)?.focus();
+            }
+        }
+    });
+}

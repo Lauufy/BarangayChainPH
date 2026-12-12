@@ -23,8 +23,7 @@ Route::middleware(['auth', 'nocache', 'role:citizen'])
         Route::get('/dashboard', [CitizenDashboardController::class, 'index'])->name('dashboard');
         Route::get('/dashboard/sections/recent', [CitizenDashboardController::class, 'recentRequests'])->name('dashboard.sections.recent');
 
-        // Services list page (it loads its own data).
-        Route::view('/services', 'citizen.services.index')->name('services');
+        Route::get('/services', [ServiceApplicationController::class, 'index'])->name('services');
 
         Route::get('/applications/{serviceRequest}/resubmit', [PermitResubmissionController::class, 'edit'])->name('resubmissions.edit');
         Route::post('/applications/{serviceRequest}/resubmit', [PermitResubmissionController::class, 'submit'])->name('resubmissions.submit');
@@ -135,6 +134,9 @@ Route::middleware(['auth', 'nocache', 'role:citizen'])
 
         // Routes that need a verified identity.
         Route::middleware('identity.verified')->group(function () {
+            Route::post('/documents/{document}/reissue', [ServiceApplicationController::class, 'storeReissue'])
+                ->middleware('throttle:service-submissions')->name('documents.reissue');
+
             // Update the profile details.
             Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
             // Upload a new profile photo.

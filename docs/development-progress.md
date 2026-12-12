@@ -581,3 +581,30 @@ The migration files show that the catch-all RLS migration only covers tables pre
 
 - The shared public verification layout now specifies a light color scheme, with white page and header backgrounds. The header uses the regular BarangayChain PH logo. The QR and upload Blockchain Viewer panels use their existing white styling.
 - Chrome checked a synthetic QR scan and a full PDF upload under emulated light and dark device preferences. The page, header, and viewer stayed white in all four cases, and the four Blockchain Viewer screenshots matched pixel for pixel. The focused home, security header, and verification suites passed 31 tests with 213 assertions. Pint and the production build passed. No database or blockchain data changes were required.
+
+## Citizen service request eligibility
+
+- `ServiceRequestEligibility` loads the citizen's authorized requests and issued documents in bulk. `ServiceApplicationController` uses the same result for the services list, direct form access, and submission. A second submission check runs inside the existing transaction after the user and resident rows are locked.
+- The citizen services Blade view keeps blocked cards visible with a disabled request button, a status or expiry notice, and a link to the existing application. The citizen route reuses the existing application controller, and blocked browser requests reuse the citizen error toast. Legacy documents without an expiry remain active while unrevoked.
+- The eligibility, submission rate-limit, citizen modules, walk-in, and resident-linking feature suites passed 40 tests with 482 assertions on in-memory SQLite. The tests cover the eligibility states, direct GET and POST, owner and service isolation, bulk queries, and a request appearing between the initial read and the transaction recheck. Pint, Blade compilation, and the Vite production build passed. The walk-in PDF test needed a run outside the Windows sandbox to read its temporary images.
+- This phase required no migration or hosted data change. The transaction recheck was tested in SQLite. A two-connection PostgreSQL concurrency test and a mobile browser check were outside this verification run.
+
+## Citizen document reissue
+
+- Citizens can request reissue from the document preview. Barangay Clearance and Certificate of Residency are enabled in `config/barangay_services.php`. A type can override the 30-day default window. Eligibility uses Manila dates and requires verified identity, document ownership, a current, blockchain-confirmed original, and no open reissue for that document.
+- The citizen controllers and Blade views reuse the document preview, shared modal, loading buttons, upload field, application persistence, private supporting-document storage, and request tickets. Staff Permit Management shows All, Request, and Reissue with server-side search, status filters, and ascending or descending submission dates. My Applications lists requests awaiting a decision or with a closed outcome other than approval. My Documents identifies replaced originals.
+- The service request migration adds `request_type` with a `new` default and an optional foreign key to the original issued document. Staff use the existing permit review flow. The issuance job saves blockchain confirmation and marks the original replaced in the same database transaction, then queues the original's on-chain revocation.
+- The focused feature and regression run passed 96 tests with 873 assertions on in-memory SQLite and mocked blockchain calls, including QR image rendering with the installed Poppler executable. The run covers eligibility, the opening-date boundary, ownership, duplicates, list query combinations, the old PDF during pending confirmation, and replacement after confirmation. Pint, Blade compilation, and the Vite build passed.
+- The migration remains pending on hosted Supabase. No live blockchain transaction was sent. PostgreSQL concurrency and browser interaction were outside this verification run.
+
+### Permit Management list controls
+
+- Moved All, Request, Reissue, and submission-date sorting from My Applications to Permit Management. The staff controller and permit table reuse the existing tab toolbar, Filter menu, sort select, and pager. The server applies search and status before pagination and keeps those values when changing tabs, sort, or page.
+- Restored the citizen applications list and its normal submission redirect. Citizens still see pending reissues there and can request reissue in My Documents. The relocation uses the existing request type migration.
+- The focused regression run passed 26 tests with 327 assertions. The final Filter menu and reissue run passed 9 tests with 130 assertions. Pint and the Vite build passed. The broader staff run still reported the dashboard recent-permit ordering and user role validation failures.
+
+## Walk-in form navigation
+
+- The shared application form renders Back using the entry controller's named route. For admins and staff, the first step returns to the current resident's walk-in service picker. For citizens, it returns to Services. Later steps and privacy Cancel stay within the form.
+- Walk-in submission errors redirect to the named walk-in form and preserve input. Successful submissions open the staff acknowledgment. The breadcrumb, permission middleware, and database required no changes.
+- Updated the service application controller, shared create view, and the walk-in and citizen submission feature tests. The focused run passed 38 tests with 493 assertions. Pint, the Vite build, and `git diff --check` passed.

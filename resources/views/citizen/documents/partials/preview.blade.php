@@ -36,6 +36,25 @@
     </header>
 
     <div class="space-y-3 px-0 pb-3 sm:px-3">
+        @if ($showReissue)
+            <div class="flex flex-wrap items-center gap-3">
+                <x-form.button color="blue" aria-haspopup="dialog"
+                    :disabled="$reissueStatus !== null" :aria-describedby="$reissueStatus ? 'document-reissue-status' : null"
+                    :data-modal-open="$reissueStatus === null ? 'citizen-document-reissue' : null"
+                    :data-reissue-url="$reissueStatus === null ? route('citizen.documents.reissue', $permit) : null"
+                    :data-reissue-name="$application->serviceTitle()" :data-reissue-reference="$application->reference_number"
+                    :data-reissue-number="$permit->document_number"
+                    :data-reissue-issued="$permit->issued_at?->timezone('Asia/Manila')->format('F j, Y')"
+                    :data-reissue-expiry="$permit->expires_at?->timezone('Asia/Manila')->format('F j, Y')"
+                    :data-reissue-contact="$reissueContact" :data-reissue-address="$reissueAddress"
+                    :data-reissue-purposes="json_encode($reissuePurposes)">
+                    Request Reissue
+                </x-form.button>
+                @if ($reissueStatus)
+                    <p id="document-reissue-status" class="text-sm">{{ $reissueStatus }}</p>
+                @endif
+            </div>
+        @endif
 
         {{-- Preview --}}
         @if ($pages !== [])
@@ -48,7 +67,9 @@
             </div>
         @else
             <p class="px-1 py-4 text-sm text-slate-600 dark:text-slate-300">
-                @if (! $permit)
+                @if ($replacement)
+                    Replaced by document {{ $replacement->document_number }}.
+                @elseif (! $permit)
                     Awaiting document clearance. The digital permit will appear here once it is confirmed.
                 @elseif ($pdfReady)
                     The preview is unavailable. Use Download below if you have downloads remaining.
@@ -58,6 +79,8 @@
             </p>
         @endif
 
-        <x-blockchain-proof :state="$issuanceState" :network="$issuanceNetwork" :hash="$issuanceHash" :url="$issuanceUrl" />
+        @unless ($replacement)
+            <x-blockchain-proof :state="$issuanceState" :network="$issuanceNetwork" :hash="$issuanceHash" :url="$issuanceUrl" />
+        @endunless
     </div>
 </article>

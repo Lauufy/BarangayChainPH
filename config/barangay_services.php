@@ -32,10 +32,13 @@
 
 return [
 
+    'reissue_window_days' => 30,
+
     'services' => [
 
         'barangay-clearance' => [
             'type' => 'barangay_clearance',
+            'allow_reissue' => true,
             'title' => 'Barangay Clearance',
             'description' => 'Request a clearance for employment, business, or other official purposes.',
             'icon' => 'M8 7V3m8 4V3M4 11h16M5 5h14a1 1 0 0 1 1 1v13H4V6a1 1 0 0 1 1-1Z',
@@ -57,6 +60,7 @@ return [
 
         'certificate-of-residency' => [
             'type' => 'certificate_of_residency',
+            'allow_reissue' => true,
             'title' => 'Certificate of Residency',
             'description' => 'Request proof of residency within the barangay.',
             'icon' => 'M3 10.5 12 3l9 7.5M5 9v11h14V9M9 20v-6h6v6',

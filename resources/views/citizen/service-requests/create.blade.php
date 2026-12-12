@@ -1,7 +1,7 @@
 @extends(($adminAssisted ?? false) ? 'layouts.admin' : 'layouts.citizen')
 
 @section('title', $service['title'])
-@section('back_url', $backUrl ?? route('citizen.services'))
+@section('back_url', $backUrl)
 @section('back_title', $backTitle ?? 'Services Requests')
 
 @section('content')
@@ -92,8 +92,8 @@
         {{-- Actions (mobile: fixed bottom bar) --}}
         <div id="actions-bar"
             class="{{ $line }} bg-(--white) dark:bg-(--gray-800) fixed inset-x-0 bottom-0 z-20 flex gap-2 border-t p-3 shadow-[0_-2px_8px_rgba(0,0,0,0.06)] sm:static sm:z-auto sm:justify-end sm:border-0 sm:bg-transparent sm:p-0 sm:pt-2 sm:shadow-none dark:sm:bg-transparent">
-            <button type="button" id="back-button"
-                class="{{ $btn }} border-(--gray-300) bg-(--white) text-(--gray-700) hover:bg-(--gray-50) focus-visible:ring-(--blue-300) dark:border-(--gray-600) dark:bg-(--gray-800) dark:text-(--gray-200) dark:hover:bg-(--gray-700) flex-1 border sm:flex-none">Back</button>
+            <a id="back-button" href="{{ $backUrl }}"
+                class="{{ $btn }} border-(--gray-300) bg-(--white) text-(--gray-700) hover:bg-(--gray-50) focus-visible:ring-(--blue-300) dark:border-(--gray-600) dark:bg-(--gray-800) dark:text-(--gray-200) dark:hover:bg-(--gray-700) flex-1 border sm:flex-none">Back</a>
 
             <div id="next-wrap" class="flex-2 sm:flex-none">
                 <button type="button" id="next-button"
@@ -260,8 +260,12 @@
                 if (FormValidation.validatePanel(panel)) goTo(step + 1);
             });
 
-            $('back-button').addEventListener('click', () => step === 1 ? location.href = @json(route('citizen.services')) :
-                goTo(step - 1));
+            $('back-button').addEventListener('click', (event) => {
+                if (step > 1) {
+                    event.preventDefault();
+                    goTo(step - 1);
+                }
+            });
 
             // Enter goes to the next step instead of submitting
             form.addEventListener('keydown', (e) => {

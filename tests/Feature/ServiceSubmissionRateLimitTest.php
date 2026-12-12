@@ -32,7 +32,8 @@ class ServiceSubmissionRateLimitTest extends TestCase
         for ($attempt = 1; $attempt < 5; $attempt++) {
             $this->actingAs($citizen)
                 ->post($submissionRoute, $this->validSubmission())
-                ->assertRedirect(route('citizen.applications'));
+                ->assertRedirect(route('citizen.services'))
+                ->assertSessionHas('error');
         }
 
         $this->actingAs($citizen)
@@ -58,7 +59,10 @@ class ServiceSubmissionRateLimitTest extends TestCase
         foreach (array_keys(config('barangay_services.services')) as $slug) {
             $response = $this->get(route('citizen.'.$slug))->assertOk()
                 ->assertSeeInOrder(['data-panel="1"', 'data-panel="2"', 'Preview your document', 'data-panel="3"', 'Review and confirmation'], false)
-                ->assertDontSee('data-panel="4"', false);
+                ->assertDontSee('data-panel="4"', false)
+                ->assertSee('id="back-button" href="'.route('citizen.services').'"', false)
+                ->assertSee('>Back</a>', false)
+                ->assertDontSee('/admin/permits/walk-in');
 
             $response->assertSee('profile_email')->assertSee('profile_date_of_birth')
                 ->assertDontSee('profile_status')->assertDontSee('profile_consent_ip');

@@ -61,6 +61,9 @@
                     <span aria-hidden="true">·</span>
                     Submitted {{ $details['Date submitted'] }}
                 </p>
+                @if ($application->isReissue())
+                    <x-tables.badge variant="info">Reissue</x-tables.badge>
+                @endif
             </div>
 
             <div class="flex flex-wrap items-center gap-3">

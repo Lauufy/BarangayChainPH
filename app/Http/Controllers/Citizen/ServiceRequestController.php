@@ -8,6 +8,7 @@ use App\Models\ServiceRequest;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\IssuedPdfPreview;
+use App\Services\ServiceRequestEligibility;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -92,12 +93,15 @@ class ServiceRequestController extends Controller
         return $documents;
     }
 
-    public function previewDocument(Request $request, ServiceRequest $serviceRequest, IssuedPdfPreview $preview): View
+    public function previewDocument(Request $request, ServiceRequest $serviceRequest, IssuedPdfPreview $preview, ServiceRequestEligibility $eligibility): View
     {
         $this->authorizeVisibility($request->user(), $serviceRequest);
         abort_unless($serviceRequest->status === ServiceRequest::APPROVED, 404);
 
         $document = $this->currentDocument($serviceRequest);
+        $replacement = $document === null
+            ? $serviceRequest->issuedDocuments()->latest('version')->first()?->replacement
+            : null;
         $anchor = $document?->blockchainRecord;
         $confirmed = $anchor?->recorded_at && $anchor->revoked_at === null;
         $issuanceHash = filled($anchor?->tx_hash) ? $anchor->tx_hash : null;
@@ -128,6 +132,10 @@ class ServiceRequestController extends Controller
             note: $auditNote,
         );
 
+        $citizen = $request->user();
+        $showReissue = $confirmed && ($serviceRequest->serviceConfig()['allow_reissue'] ?? false) && $citizen->isIdentityVerified();
+        $profile = $showReissue ? $citizen->citizenProfile : null;
+
         return view('citizen.documents.partials.preview', [
             'application' => $serviceRequest,
             'permit' => $confirmed ? $document : null,
@@ -137,6 +145,12 @@ class ServiceRequestController extends Controller
             'issuanceUrl' => $anchor?->transactionUrl($issuanceHash),
             'pdfReady' => $pdfReady,
             'pages' => $pages,
+            'replacement' => $replacement,
+            'showReissue' => $showReissue,
+            'reissueStatus' => $showReissue ? $eligibility->reissueStatus($citizen, $document) : null,
+            'reissuePurposes' => $showReissue ? $eligibility->reissuePurposes($serviceRequest) : [],
+            'reissueContact' => $citizen->phone ?: $serviceRequest->contact_number,
+            'reissueAddress' => $profile?->address ?: ($profile?->full_address ?: $serviceRequest->address),
         ]);
     }
 
@@ -150,6 +164,9 @@ class ServiceRequestController extends Controller
         return view('citizen.applications.review', [
             'application' => $serviceRequest,
             'blockchainConfirmed' => $serviceRequest->hasConfirmedDocument(),
+            'replacement' => $serviceRequest->status === ServiceRequest::APPROVED
+                ? $serviceRequest->issuedDocuments()->latest('version')->first()?->replacement
+                : null,
             'documentTitle' => $serviceRequest->serviceTitle(),
             'ticket' => $ticket,
             'directOwner' => $directOwner,
