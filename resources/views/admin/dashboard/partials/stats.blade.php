@@ -1,7 +1,18 @@
+@if ($can('contracts.view') && !empty($stats['blockchain_warnings']))
+    <section role="status" class="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+        <h2 class="font-semibold">Blockchain processing needs attention</h2>
+        <ul class="my-2 list-disc ps-5">
+            @foreach ($stats['blockchain_warnings'] as $warning)
+                <li>{{ $warning }}</li>
+            @endforeach
+        </ul>
+        <a href="{{ route('admin.smart-contracts.index') }}" class="font-semibold underline">Check Smart Contract Management</a>
+    </section>
+@endif
 @if (($stats['unrecorded_permits'] ?? 0) > 0 && $can('permits.review'))
     <div class="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
         {{ $stats['unrecorded_permits'] }} approved permit(s) not confirmed on the blockchain yet.
-        Open the permit and press "Record on blockchain".
+        Check the permit status before requesting another attempt.
         <a href="{{ route('admin.permits.index') }}" class="font-semibold underline">Go to Permit Management</a>
     </div>
 @endif

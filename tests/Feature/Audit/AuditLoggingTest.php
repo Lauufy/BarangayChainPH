@@ -9,13 +9,17 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\StartsPermitReview;
 use Tests\TestCase;
 
 /** Covers automatic audit events, actor context, and sensitive-value redaction. */
 class AuditLoggingTest extends TestCase
 {
     use RefreshDatabase;
+    use StartsPermitReview;
 
     public function test_create_update_and_delete_events_are_recorded_with_only_changed_fields(): void
     {
@@ -188,12 +192,15 @@ class AuditLoggingTest extends TestCase
     public function test_staff_approval_records_the_status_change(): void
     {
         Storage::fake('supabase');
+        Queue::fake();
+        Notification::fake();
 
         $staff = User::factory()->create([
             'role' => 'staff',
             'permissions' => ['permits.review', 'permits.approve'],
         ]);
         $serviceRequest = $this->createServiceRequest();
+        $this->startReview($staff, $serviceRequest);
 
         $this->actingAs($staff)
             ->post(route('admin.permits.approve', $serviceRequest), [
@@ -201,24 +208,18 @@ class AuditLoggingTest extends TestCase
             ])
             ->assertRedirect(route('admin.permits.show', $serviceRequest));
 
-        $log = AuditLog::query()
-            ->where('subject_type', ServiceRequest::class)
-            ->where('subject_id', (string) $serviceRequest->id)
-            ->where('action', 'status_changed')
-            ->firstOrFail();
-
-        $this->assertSame($staff->id, $log->user_id);
-        $this->assertSame(ServiceRequest::PENDING, $log->old_values['status']);
-        $this->assertSame(ServiceRequest::APPROVED, $log->new_values['status']);
+        $this->assertDecisionHistory($serviceRequest, $staff, ServiceRequest::APPROVED);
     }
 
     public function test_staff_rejection_records_the_status_change_and_note(): void
     {
+        Notification::fake();
         $staff = User::factory()->create([
             'role' => 'staff',
             'permissions' => ['permits.review', 'permits.reject'],
         ]);
         $serviceRequest = $this->createServiceRequest();
+        $this->startReview($staff, $serviceRequest);
 
         $this->actingAs($staff)
             ->post(route('admin.permits.reject', $serviceRequest), [
@@ -226,15 +227,26 @@ class AuditLoggingTest extends TestCase
             ])
             ->assertRedirect(route('admin.permits.show', $serviceRequest));
 
-        $log = AuditLog::query()
-            ->where('subject_type', ServiceRequest::class)
-            ->where('subject_id', (string) $serviceRequest->id)
-            ->where('action', 'status_changed')
-            ->firstOrFail();
-
-        $this->assertSame(ServiceRequest::PENDING, $log->old_values['status']);
-        $this->assertSame(ServiceRequest::REJECTED, $log->new_values['status']);
+        $log = $this->assertDecisionHistory($serviceRequest, $staff, ServiceRequest::REJECTED);
         $this->assertSame('Missing supporting details', $log->new_values['rejection_reason']);
+    }
+
+    private function assertDecisionHistory(ServiceRequest $application, User $reviewer, string $decision): AuditLog
+    {
+        $this->assertSame($decision, $application->refresh()->status);
+        $events = AuditLog::query()->forSubject($application)
+            ->where('action', 'status_changed')->orderBy('id')->get();
+
+        $this->assertCount(2, $events);
+        $this->assertSame([ServiceRequest::PENDING, ServiceRequest::PROCESSING], $events->pluck('old_values.status')->all());
+        $this->assertSame([ServiceRequest::PROCESSING, $decision], $events->pluck('new_values.status')->all());
+        foreach ($events as $event) {
+            $this->assertSame($reviewer->id, $event->user_id);
+            $this->assertSame('success', $event->outcome);
+            $this->assertNotNull($event->occurred_at_utc);
+        }
+
+        return $events->last();
     }
 
     public function test_audit_log_cannot_be_updated(): void

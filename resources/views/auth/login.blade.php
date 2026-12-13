@@ -25,6 +25,11 @@
         {{-- Errors (the wrapper lets the script hide them for a different account) --}}
         <div data-lockout-error>
             <x-feedbacks.form-errors />
+            @if ($errors->first('password') === 'Invalid credentials.')
+                <p class="mb-4 text-sm text-(--gray-600) dark:text-(--gray-300)">
+                    Need help signing in? Please contact barangay staff.
+                </p>
+            @endif
         </div>
 
         {{-- Login form (data-validate = check fields after the user stops typing) --}}

@@ -8,6 +8,7 @@ use App\Jobs\RevokePermitOnBlockchain;
 use App\Models\BlockchainRecord;
 use App\Models\ContractDeployment;
 use App\Services\AuditLogger;
+use App\Services\BlockchainHealthService;
 use App\Services\BlockchainRegistry;
 use App\Support\AdminTableQuery;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -20,8 +21,7 @@ use Throwable;
 
 class SmartContractController extends Controller
 {
-    /** States an operator can act on with the recovery controls. */
-    private const ATTENTION_STATES = ['pending', 'submitted', 'failed', 'paused'];
+    public function __construct(private BlockchainHealthService $health) {}
 
     public function index(Request $request, BlockchainRegistry $registry): View
     {
@@ -46,6 +46,7 @@ class SmartContractController extends Controller
      *     active: ?ContractDeployment,
      *     problem: ?string,
      *     attention: array<string, int>,
+     *     health: array,
      *     deployments: LengthAwarePaginator,
      *     network: string,
      *     isAdmin: bool
@@ -61,14 +62,12 @@ class SmartContractController extends Controller
         $active = ContractDeployment::active();
         $info = $registry->contractInfo();
         $problem = $this->configurationError($active, $info);
+        if ($problem === null && $active && $info) {
+            $this->health->checkRegistry($active, $info);
+        }
 
-        $counts = BlockchainRecord::query()
-            ->selectRaw(BlockchainRecord::STATE_SQL.' as state, count(*) as total')
-            ->groupBy('state')
-            ->pluck('total', 'state');
-        $attention = collect(self::ATTENTION_STATES)
-            ->mapWithKeys(fn ($state) => [$state => (int) ($counts[$state] ?? 0)])
-            ->all();
+        $records = $this->health->records($active);
+        $signals = $this->health->processes();
 
         $deployments = ContractDeployment::query();
         AdminTableQuery::dates($deployments, $filters, 'deployed_at');
@@ -77,7 +76,8 @@ class SmartContractController extends Controller
             'info' => $info,
             'active' => $active,
             'problem' => $problem,
-            'attention' => $attention,
+            'attention' => $records['attention'],
+            'health' => $records + ['signals' => $signals, 'warnings' => $this->health->warnings($info, $signals)],
             'deployments' => AdminTableQuery::order($deployments, $filters, 'deployed_at')
                 ->paginate(8, ['*'], 'deployments')
                 ->setPath(route('admin.smart-contracts.index'))
@@ -205,8 +205,7 @@ class SmartContractController extends Controller
         };
         $reconcileOnly = $action === 'recover';
         $count = 0;
-        BlockchainRecord::whereIn('network', $active->active_network === 'sepolia' ? ['live', 'sepolia'] : [$active->active_network])
-            ->where(fn ($q) => $q->whereRaw('lower(contract) = ?', [strtolower($active->contract_address)])->orWhereNull('contract'))
+        $this->health->registryRecords($active)
             ->where(function ($query) use ($states, $action, $reconcileOnly) {
                 $query->whereRaw(BlockchainRecord::STATE_SQL.' in ('.implode(',', array_fill(0, count($states), '?')).')', $states);
                 if ($action === 'retry') {

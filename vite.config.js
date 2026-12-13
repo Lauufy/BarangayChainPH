@@ -14,6 +14,8 @@ export default defineConfig({
         tailwindcss(),
     ],
     server: {
+        // Browsers lowercase the Herd hostname during the WebSocket handshake.
+        allowedHosts: ['barangaychainph.test'],
         watch: {
             ignored: ['**/storage/framework/views/**'],
         },

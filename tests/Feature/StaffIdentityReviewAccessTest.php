@@ -84,7 +84,7 @@ class StaffIdentityReviewAccessTest extends TestCase
             ->assertNotFound();
     }
 
-    public function test_identity_search_query_is_ignored_and_client_search_keeps_the_pager(): void
+    public function test_identity_search_filters_results_and_preserves_the_query_across_pages(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
 
@@ -102,7 +102,7 @@ class StaffIdentityReviewAccessTest extends TestCase
 
         $otherUser = User::factory()->create(['role' => 'citizen', 'name' => 'Unrelated Citizen']);
         IdentityVerification::factory()->create(['user_id' => $otherUser->id]);
-        $draftUser = User::factory()->create(['role' => 'citizen', 'name' => 'Unsubmitted Draft Citizen']);
+        $draftUser = User::factory()->create(['role' => 'citizen', 'name' => 'Needle Unsubmitted Draft Citizen']);
         IdentityVerification::factory()->create([
             'user_id' => $draftUser->id,
             'status' => IdentityVerification::DRAFT,
@@ -116,14 +116,15 @@ class StaffIdentityReviewAccessTest extends TestCase
 
         $response->assertOk()
             ->assertSee('Needle Citizen A')
-            ->assertSee('Unrelated Citizen')
+            ->assertDontSee('Unrelated Citizen')
             ->assertDontSee('Unsubmitted Draft Citizen')
-            ->assertViewHas('verifications', fn ($verifications): bool => $verifications->total() === 12)
+            ->assertViewHas('verifications', fn ($verifications): bool => $verifications->total() === 11
+                && $verifications->count() === 10 && str_contains($verifications->nextPageUrl(), 'search=Needle'))
             ->assertSee('data-table-key="identity-verifications"', false)
             ->assertSee('placeholder="Search citizen, email, or status"', false)
             ->assertSee('aria-label="Pagination"', false)
-            ->assertDontSee('name="search"', false)
-            ->assertDontSee('search=')
+            ->assertSee('name="search"', false)
+            ->assertSee('search=Needle')
             ->assertSee('Next page', false);
     }
 }

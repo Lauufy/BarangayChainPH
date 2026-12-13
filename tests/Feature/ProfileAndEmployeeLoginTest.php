@@ -32,7 +32,7 @@ class ProfileAndEmployeeLoginTest extends TestCase
                 ->assertSee(ucfirst($role))
                 ->assertSee($user->name)
                 ->assertSee($user->email)
-                ->assertSee('Account security')
+                ->assertSee('Account Security')
                 ->assertSee('Change Password')
                 ->assertSee('Two-Factor Authentication')
                 ->assertSee('profile-password-modal')
@@ -46,7 +46,8 @@ class ProfileAndEmployeeLoginTest extends TestCase
             if ($role !== 'citizen') {
                 $response->assertSee('Employment')->assertSee('Employee ID');
             } else {
-                $response->assertSee('Verified details');
+                $response->assertSee('Account Information')
+                    ->assertSee('Profile editing is available only after your identity verification is approved.');
             }
         }
     }

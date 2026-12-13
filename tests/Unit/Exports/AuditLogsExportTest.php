@@ -19,18 +19,30 @@ class AuditLogsExportTest extends TestCase
             'subject_id' => '42',
             'old_values' => ['status' => 'pending'],
             'new_values' => ['status' => 'approved'],
-            'created_at' => Carbon::parse('2026-11-16 13:15:00', 'UTC'),
+            'occurred_at_utc' => Carbon::parse('2026-11-16 13:15:00', 'UTC'),
+            'actor_name' => 'Alex Staff',
+            'actor_reference' => 'EMP-12',
+            'user_role' => 'staff',
+            'outcome' => 'success',
         ]);
-        $log->setRelation('user', new User(['name' => 'Alex Staff']));
+        $log->id = 17;
+        $log->setRelation('user', new User(['name' => 'Renamed Account']));
 
         $export = new AuditLogsExport;
 
-        $this->assertSame(['Date & Time', 'User', 'Action', 'Record', 'Changes'], $export->headings());
         $this->assertSame([
-            $log->created_at->timezone(config('app.timezone'))->format('M j, Y g:i A'),
-            'Alex Staff',
-            'Service request updated',
-            'Service request #42',
+            'Audit ID', 'Performed By', 'Role', 'Module', 'Action', 'Affected Record ID',
+            'Outcome', 'Date & Time (PHT)', 'Details',
+        ], $export->headings());
+        $this->assertSame([
+            '17',
+            'Alex Staff (#EMP-12)',
+            'staff',
+            'Service Requests',
+            'Service Requests Updated',
+            'Service Request #42',
+            'Success',
+            'November 16, 2026, 9:15:00 PM (PHT)',
             'Status: pending -> approved',
         ], $export->row($log));
     }

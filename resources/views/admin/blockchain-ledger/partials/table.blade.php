@@ -1,4 +1,5 @@
 @use('Illuminate\Support\Str')
+@inject('health', 'App\Services\BlockchainHealthService')
 
 <x-tables.card live-query="blockchain-ledger" :paginator="$records" :searchable="false" :per-page-options="[5, 10, 15, 25]" item-label="records">
     <x-tables.toolbar key="blockchain-ledger" :search-url="route('admin.blockchain-ledger.sections.table')" :total="$total" total-label="All Transactions" :search="true"
@@ -42,6 +43,12 @@
                         }">
                             {{ ucfirst($record->issuanceState()) }}
                         </x-tables.badge>
+                        @if ($since = $health->stalledSince($record))
+                            <span class="block text-xs font-semibold text-amber-800 dark:text-amber-300">
+                                {{ $record->revoke_tx_hash ? 'Revocation' : 'Issuance' }} overdue
+                            </span>
+                            <span class="block text-xs">Submitted {{ $since->timezone('Asia/Manila')->format('M j, Y g:i A') }} Manila</span>
+                        @endif
                     @endif
                 </td>
                 <td data-date data-label="Recorded" class="sm:whitespace-nowrap">

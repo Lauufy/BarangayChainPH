@@ -68,7 +68,7 @@
             'failed' => 'Failed',
             'paused' => 'Paused',
         ];
-        $attentionTotal = array_sum($attention);
+        $canViewLedger = auth()->user()->hasPermission('blockchain.view');
 
         // ---- Contract details ----
         $details = [
@@ -180,6 +180,42 @@
             @endforeach
         </div>
 
+        <section class="{{ $panel }}" aria-labelledby="processing-health">
+            <h2 id="processing-health" class="{{ $heading }}">Processing health</h2>
+            <p class="{{ $subheading }}">Manila time. Refresh status to check again. Heartbeats show process activity. Check the ledger for transaction results.</p>
+            <dl class="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                @foreach ($health['signals'] as $signal)
+                    <div>
+                        <dt class="{{ $subheading }}">{{ $signal['label'] }}</dt>
+                        <dd class="mt-1">
+                            <x-tables.badge :variant="match ($signal['status']) { 'Recent' => 'success', 'Overdue' => 'danger', default => 'neutral' }">{{ $signal['status'] }}</x-tables.badge>
+                            <span class="mt-1 block text-xs">{{ $signal['last']?->format('M j, Y g:i A') ?? 'No heartbeat available' }}</span>
+                        </dd>
+                    </div>
+                @endforeach
+                <div>
+                    <dt class="{{ $subheading }}">Overdue submissions</dt>
+                    <dd class="mt-1 text-sm font-semibold">{{ number_format($health['stalled']) }}</dd>
+                    <dd class="mt-1 text-xs">Over {{ config('blockchain.stalled_minutes') }} minutes with a known submission time</dd>
+                </div>
+                <div>
+                    <dt class="{{ $subheading }}">Last confirmation</dt>
+                    <dd class="mt-1 text-sm font-semibold">{{ $health['last']?->format('M j, Y g:i A') ?? 'None recorded' }}</dd>
+                    <dd class="mt-1 text-xs">{{ $active ? 'Active registry' : 'All registries' }} · issuance or revocation</dd>
+                </div>
+            </dl>
+            @if ($health['warnings'] || $health['stalled'])
+                <ul role="status" class="mt-4 list-disc rounded-lg border border-amber-300 bg-amber-50 py-3 pe-4 ps-8 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+                    @foreach ($health['warnings'] as $warning)
+                        <li>{{ $warning }}</li>
+                    @endforeach
+                    @if ($health['stalled'])
+                        <li>Check the existing transaction receipts before requesting a retry.</li>
+                    @endif
+                </ul>
+            @endif
+        </section>
+
         {{-- Active contract + operational controls --}}
         <div class="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
 
@@ -189,7 +225,10 @@
                 <section class="{{ $panel }}">
                     <h2 class="{{ $heading }}">Needs Attention</h2>
                     <p class="{{ $subheading }}">
-                        {{ $attentionTotal > 0 ? 'Permit records waiting on action. Select a card to open it in the ledger.' : 'No permit records are waiting on action.' }}
+                        {{ $active ? 'Counts cover the active registry and unassigned records on its network.' : 'No active deployment. Counts cover all registries.' }}
+                        @if ($canViewLedger)
+                            Links show this status across all registries.
+                        @endif
                     </p>
 
                     <div
@@ -197,12 +236,13 @@
                         @foreach ($attentionLabels as $state => $label)
                             @php $count = $attention[$state] ?? 0; @endphp
 
-                            <a href="{{ route('admin.blockchain-ledger.index', ['status' => $state]) }}"
+                            <{{ $canViewLedger ? 'a' : 'div' }}
+                                @if ($canViewLedger) href="{{ route('admin.blockchain-ledger.index', ['status' => $state]) }}" @endif
                                 class="flex items-center justify-between gap-2 bg-white px-4 py-3 text-sm hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--blue-500) dark:bg-slate-900 dark:hover:bg-slate-800">
                                 <span class="text-slate-600 dark:text-slate-300">{{ $label }}</span>
                                 <span
                                     class="text-base font-semibold {{ $count > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-900 dark:text-slate-100' }}">{{ number_format($count) }}</span>
-                            </a>
+                            </{{ $canViewLedger ? 'a' : 'div' }}>
                         @endforeach
                     </div>
                 </section>

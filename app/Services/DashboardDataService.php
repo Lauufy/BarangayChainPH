@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\ContractDeployment;
 use App\Models\IdentityVerification;
 use App\Models\IssuedDocument;
 use App\Models\ServiceRequest;
@@ -10,6 +11,7 @@ use App\Support\AdminTableQuery;
 use App\Support\CacheVersion;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class DashboardDataService
@@ -27,7 +29,7 @@ class DashboardDataService
 
     public function stats(): array
     {
-        return CacheVersion::remember('admin.dashboard', 'admin.dashboard.stats', self::STATS_TTL, function (): array {
+        $stats = CacheVersion::remember('admin.dashboard', 'admin.dashboard.stats', self::STATS_TTL, function (): array {
             return [
                 'citizens' => $this->cardStats(
                     User::query()->where('role', 'citizen')
@@ -54,6 +56,25 @@ class DashboardDataService
                     ->count(),
             ];
         });
+
+        // Do not cache permission-specific notices with the shared dashboard totals.
+        if (auth()->user()?->hasPermission('contracts.view')) {
+            $health = app(BlockchainHealthService::class);
+            $warnings = $health->warnings(Cache::get('blockchain.info'), $health->processes());
+            $active = ContractDeployment::active();
+            if ($active) {
+                $records = $health->records($active);
+                if ($records['stalled']) {
+                    $warnings[] = $records['stalled'].' overdue blockchain submission(s). Check confirmations before retrying.';
+                }
+                if ($records['attention']['failed']) {
+                    $warnings[] = $records['attention']['failed'].' failed blockchain record(s) need review.';
+                }
+            }
+            $stats['blockchain_warnings'] = $warnings;
+        }
+
+        return $stats;
     }
 
     public function workload(User $user): ?array

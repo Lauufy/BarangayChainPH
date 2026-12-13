@@ -69,12 +69,14 @@ class MovePhoneToUsersMigrationTest extends TestCase
         DB::table('citizen_profiles')->insert([
             [
                 'user_id' => $citizen->id,
+                'resident_number' => 'CTZ-2026-01-ABC',
                 'phone' => '09171234567',
                 'created_at' => now(),
                 'updated_at' => now(),
             ],
             [
                 'user_id' => $junk->id,
+                'resident_number' => 'CTZ-2026-02-DEF',
                 'phone' => 'junk text',
                 'created_at' => now(),
                 'updated_at' => now(),

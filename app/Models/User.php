@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\Auditable;
+use App\Notifications\BlockchainHealthAlert;
 use App\Services\SupabaseStorage;
 use Carbon\CarbonInterface;
 use Database\Factories\UserFactory;
@@ -13,6 +14,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -96,6 +98,16 @@ class User extends Authenticatable implements MustVerifyEmail
     public function isStaff(): bool
     {
         return $this->role === 'staff';
+    }
+
+    public function adminNotifications(): MorphMany
+    {
+        $notifications = $this->notifications();
+        if (! $this->hasPermission('contracts.view')) {
+            $notifications->where('type', '!=', BlockchainHealthAlert::class);
+        }
+
+        return $notifications;
     }
 
     public function isAdmin(): bool

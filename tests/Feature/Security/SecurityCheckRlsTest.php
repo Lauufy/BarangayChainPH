@@ -21,6 +21,37 @@ class SecurityCheckRlsTest extends TestCase
             ->assertExitCode(Command::SUCCESS);
     }
 
+    public function test_private_request_tables_and_sequences_are_protected_on_postgres(): void
+    {
+        if (DB::getDriverName() !== 'pgsql') {
+            $this->markTestSkipped('PostgreSQL is not configured for this test run.');
+        }
+
+        foreach (['data_subject_requests', 'permit_revisions'] as $table) {
+            $relation = DB::selectOne(
+                'SELECT relrowsecurity::text AS enabled FROM pg_catalog.pg_class WHERE oid = to_regclass(?)',
+                ["public.{$table}"]
+            );
+            $this->assertSame('true', $relation?->enabled, $table);
+
+            foreach ([$table, $table.'_id_seq'] as $name) {
+                $object = DB::selectOne(<<<'SQL'
+                    SELECT c.relname, count(a.grantee) AS exposed_grants
+                    FROM pg_catalog.pg_class c
+                    LEFT JOIN LATERAL aclexplode(c.relacl) a
+                        ON a.grantee = 0 OR a.grantee IN (
+                            SELECT oid FROM pg_catalog.pg_roles WHERE rolname IN ('anon', 'authenticated')
+                        )
+                    WHERE c.oid = to_regclass(?)
+                    GROUP BY c.relname
+                    SQL, ["public.{$name}"]);
+
+                $this->assertSame($name, $object?->relname);
+                $this->assertSame(0, (int) $object->exposed_grants, $name);
+            }
+        }
+    }
+
     public function test_command_lists_public_tables_and_fails_if_any_have_rls_disabled(): void
     {
         if (DB::connection()->getDriverName() !== 'pgsql') {

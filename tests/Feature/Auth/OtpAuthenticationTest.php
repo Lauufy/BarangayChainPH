@@ -925,6 +925,7 @@ class OtpAuthenticationTest extends TestCase
     {
         $this->fakeHttp();
         $user = $this->citizen([
+            'name' => 'Marisol Cruz',
             'email' => null,
             'phone' => '+639171234567',
             'phone_verified_at' => now(),
@@ -932,7 +933,8 @@ class OtpAuthenticationTest extends TestCase
 
         $this->actingAs($user)->get(route('citizen.dashboard'))
             ->assertOk()
-            ->assertSee('+639171234567');
+            ->assertSeeText('Marisol.')
+            ->assertDontSee('9171234567');
     }
 
     public function test_identity_details_keep_the_contact_phone_in_session_until_final_submission(): void

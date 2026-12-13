@@ -396,7 +396,7 @@
                     <x-partials.theme-toggle />
 
                     {{-- Notifications --}}
-                    @php($unreadNotificationCount = auth()->user()->unreadNotifications()->count())
+                    @php($unreadNotificationCount = auth()->user()->adminNotifications()->unread()->count())
                     <details id="admin-notification-menu" class="md:relative">
                         <summary aria-label="Notifications"
                             class="focus-visible:bg-(--gray-100) hover:bg-(--gray-100) hover:text-(--gray-900) dark:hover:text-(--white) text-(--gray-500) dark:text-(--gray-400) relative flex cursor-pointer list-none rounded-lg p-2.5 outline-none transition-colors duration-200 dark:hover:bg-white/10 dark:focus-visible:bg-white/10 [&::-webkit-details-marker]:hidden">
@@ -466,7 +466,7 @@
 
                             {{-- List --}}
                             <div class="mt-2.5 max-h-80 min-h-32 space-y-1 overflow-y-auto">
-                                @forelse (auth()->user()->notifications()->latest()->limit(10)->get() as $notification)
+                                @forelse (auth()->user()->adminNotifications()->latest()->limit(10)->get() as $notification)
                                     <form method="POST"
                                         action="{{ route('admin.notifications.read', $notification->id) }}"
                                         data-notif-item data-unread="{{ $notification->read_at ? '0' : '1' }}"

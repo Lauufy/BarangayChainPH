@@ -10,22 +10,13 @@ use App\Services\BlockchainRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\StartsPermitReview;
 use Tests\TestCase;
 
 class PermitBlockchainDispatchTest extends TestCase
 {
     use RefreshDatabase;
-
-    private function startReview(User $reviewer, ServiceRequest $application): void
-    {
-        $this->actingAs($reviewer)
-            ->post(route('admin.permits.start-review', $application))
-            ->assertSessionHas('success');
-
-        $application->refresh();
-        $this->assertSame(ServiceRequest::PROCESSING, $application->status);
-        $this->assertEquals($reviewer->id, $application->processed_by);
-    }
+    use StartsPermitReview;
 
     public function test_approval_and_reissuance_queue_blockchain_record_and_revocation(): void
     {

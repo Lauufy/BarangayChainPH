@@ -8,6 +8,7 @@ use App\Models\IssuedDocument;
 use App\Models\ServiceRequest;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\BlockchainHealthService;
 use App\Support\CacheVersion;
 use App\Support\SyncVersion;
 use Illuminate\Auth\Events\Login;
@@ -22,6 +23,7 @@ use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Events\Looping;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
@@ -71,6 +73,18 @@ class AppServiceProvider extends ServiceProvider
             if ($event->user instanceof Model) {
                 app(AuditLogger::class)->log('logout', $event->user, actor: $event->user);
             }
+        });
+
+        // Looping also runs when the queue is empty. Throttle writes per worker.
+        Queue::looping(function (Looping $event): void {
+            static $next = 0;
+            $queue = config("queue.connections.{$event->connectionName}.queue", 'default');
+            if ($event->connectionName !== config('queue.default') || ! in_array($queue, explode(',', $event->queue), true)
+                || now()->timestamp < $next) {
+                return;
+            }
+            app(BlockchainHealthService::class)->heartbeat('worker');
+            $next = now()->timestamp + 30;
         });
 
         Queue::before(fn (JobProcessing $event) => AuditLogger::beginBackgroundExecution());

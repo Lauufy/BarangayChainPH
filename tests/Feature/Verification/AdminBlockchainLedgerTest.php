@@ -15,6 +15,18 @@ class AdminBlockchainLedgerTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_only_submissions_with_an_overdue_operation_timestamp_are_flagged(): void
+    {
+        $this->freezeSecond();
+        config(['blockchain.stalled_minutes' => 10]);
+        BlockchainRecord::factory()->create(['tx_hash' => '0xfresh', 'submitted_at' => now()->subMinutes(10)]);
+        BlockchainRecord::factory()->create(['tx_hash' => '0xunknown', 'created_at' => now()->subDay()]);
+        BlockchainRecord::factory()->create(['recorded_at' => now()->subDay(), 'revoke_tx_hash' => '0xold', 'revoke_submitted_at' => now()->subMinutes(11)]);
+        $this->actingAs(User::factory()->create(['role' => 'admin']))
+            ->get(route('admin.blockchain-ledger.sections.table', ['status' => 'submitted']))
+            ->assertOk()->assertSee('Revocation overdue')->assertDontSee('Issuance overdue');
+    }
+
     public function test_ledger_lists_a_recorded_permit_with_its_explorer_link(): void
     {
         $staff = User::factory()->create([

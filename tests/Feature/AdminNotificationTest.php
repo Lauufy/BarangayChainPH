@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Services\BlockchainHealthService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -10,6 +11,45 @@ use Tests\TestCase;
 class AdminNotificationTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_worker_alerts_follow_permissions_and_only_transition_on_known_signals(): void
+    {
+        $this->freezeSecond();
+        config(['blockchain.heartbeat_minutes' => 5]);
+        $health = app(BlockchainHealthService::class);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $staff = User::factory()->create(['role' => 'staff', 'permissions' => ['contracts.view']]);
+        $others = [
+            User::factory()->create(['role' => 'staff', 'permissions' => []]),
+            User::factory()->create(['role' => 'admin', 'status' => 'inactive']),
+            User::factory()->create(['role' => 'citizen']),
+        ];
+        $health->heartbeat('worker');
+        $this->travel(6)->minutes();
+        $health->checkProcessing();
+        $notice = $staff->notifications()->sole();
+        $this->assertSame('worker', $notice->data['condition']);
+        foreach ($others as $other) {
+            $this->assertFalse($other->notifications()->exists());
+        }
+        $admin->notifications()->sole()->markAsRead();
+        $health->checkProcessing();
+        $this->assertNotNull($admin->notifications()->sole()->read_at);
+        $staff->forceFill(['permissions' => []])->save();
+        $this->actingAs($staff)->get(route('admin.notifications.sections.list'))
+            ->assertOk()->assertDontSee('Blockchain alert')->assertViewHas('unreadCount', 0);
+        $this->postJson(route('admin.notifications.read', $notice->id))->assertNotFound();
+        $this->postJson(route('admin.notifications.read-all'))->assertOk();
+        $this->assertNull($notice->fresh()->read_at);
+        $this->travel(8)->days();
+        $health->checkProcessing();
+        $this->assertSame(1, $admin->notifications()->count());
+        $health->heartbeat('worker');
+        $health->checkProcessing();
+        $health->checkProcessing();
+        $this->assertFalse($admin->unreadNotifications()->sole()->data['open']);
+        $this->assertSame(1, $staff->notifications()->count());
+    }
 
     public function test_opening_admin_dashboard_keeps_notifications_unread_without_individual_read_action(): void
     {

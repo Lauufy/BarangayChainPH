@@ -8,12 +8,14 @@ use App\Models\ServiceRequest;
 use App\Models\User;
 use App\Services\AuditLogger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\StartsPermitReview;
 use Tests\TestCase;
 
 /** Covers audit record creation and the admin audit-log view. */
 class AdminAuditLogTest extends TestCase
 {
     use RefreshDatabase;
+    use StartsPermitReview;
 
     /** Check service request edits are stored and readable in the filtered log. */
     public function test_admin_can_filter_a_service_request_change(): void
@@ -104,6 +106,7 @@ class AdminAuditLogTest extends TestCase
     {
         $admin = User::factory()->create(['name' => 'Review Staff', 'role' => 'admin']);
         $application = $this->createServiceRequest();
+        $this->startReview($admin, $application);
 
         $this->actingAs($admin)
             ->get(route('admin.permits.show', $application))

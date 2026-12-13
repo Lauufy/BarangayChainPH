@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\BlockchainHealthService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -7,6 +8,15 @@ use Illuminate\Support\Facades\Schedule;
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+Schedule::call(fn () => app(BlockchainHealthService::class)->heartbeat('scheduler'))
+    ->name('blockchain-scheduler-heartbeat')
+    ->everyMinute();
+
+Schedule::call(fn () => app(BlockchainHealthService::class)->checkProcessing())
+    ->name('blockchain-processing-alerts')
+    ->everyMinute()
+    ->withoutOverlapping(5);
 
 Schedule::command('privacy:enforce-retention --force')
     ->dailyAt('02:00')

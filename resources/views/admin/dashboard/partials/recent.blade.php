@@ -9,8 +9,6 @@
             @php
                 $recentParams = request()->only(['from', 'to', 'sort', 'full']);
             @endphp
-            <x-tables.date-filter :action="route('admin.dashboard')" :params="$recentParams" />
-            <x-tables.sort :action="route('admin.dashboard')" :params="$recentParams" />
         </div>
         <x-tables.table :heads="['Reference', 'Permit Type', 'Date', 'Status', ['label' => 'Action', 'align' => 'right']]"
             :empty="$recentPermits->isEmpty()" message="No recent permit requests to display." hint="">

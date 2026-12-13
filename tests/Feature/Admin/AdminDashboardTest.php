@@ -5,12 +5,31 @@ namespace Tests\Feature\Admin;
 use App\Models\IdentityVerification;
 use App\Models\ServiceRequest;
 use App\Models\User;
+use App\Services\BlockchainHealthService;
+use App\Services\BlockchainRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
 
 class AdminDashboardTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_health_warnings_are_permission_scoped_and_do_not_call_the_rpc(): void
+    {
+        config(['blockchain.heartbeat_minutes' => 5, 'blockchain.low_balance_eth' => '0.01']);
+        $this->mock(BlockchainRegistry::class)->shouldNotReceive('contractInfo');
+        app(BlockchainHealthService::class)->heartbeat('worker');
+        $this->travel(6)->minutes();
+        Cache::put('blockchain.info', ['issuerAuthorized' => false, 'balance' => '0.01'], 30);
+        $url = route('admin.dashboard.sections.stats');
+        $this->actingAs(User::factory()->create(['role' => 'admin']))->get($url)
+            ->assertOk()->assertSee('Queue worker heartbeat overdue')->assertSee('issuer is not authorized')
+            ->assertDontSee('Low issuer balance')->assertSee(route('admin.smart-contracts.index'));
+        $staff = User::factory()->create(['role' => 'staff', 'permissions' => ['permits.review']]);
+        $this->actingAs($staff)->get($url)->assertOk()->assertDontSee('heartbeat overdue')
+            ->assertDontSee('issuer is not authorized')->assertDontSee(route('admin.smart-contracts.index'));
+    }
 
     public function test_dashboard_marks_report_charts_for_initialization(): void
     {

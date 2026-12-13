@@ -39,7 +39,7 @@ class StaffPermissionsTest extends TestCase
     public function test_recent_permit_requests_require_review_permission_on_the_dashboard(): void
     {
         $resident = User::factory()->create(['role' => 'citizen', 'name' => 'Marisol Reyes']);
-        $permit = ServiceRequest::factory()->for($resident, 'user')->create();
+        $permit = ServiceRequest::factory()->for($resident, 'user')->create(['applicant_name' => 'Sample Applicant']);
         $retrieved = 'eloquent.retrieved: '.ServiceRequest::class;
         Event::fake([$retrieved]);
 
@@ -50,12 +50,16 @@ class StaffPermissionsTest extends TestCase
             ->assertDontSee($resident->name)
             ->assertDontSee($permit->reference_number);
 
+        $this->get(route('admin.dashboard.sections.recent'))->assertForbidden();
         Event::assertNotDispatched($retrieved);
 
         $this->actingAs($this->staff(['permits.review']))
             ->get(route('admin.dashboard', ['full' => 1]))
             ->assertOk()
-            ->assertSeeTextInOrder(['Recent Permit Requests', $permit->reference_number, $resident->name]);
+            ->assertSeeTextInOrder(['Recent Permit Requests', $permit->reference_number, $permit->serviceTitle()])
+            ->assertSee(route('admin.permits.show', $permit), false)
+            ->assertDontSeeText($resident->name)
+            ->assertDontSeeText($permit->applicant_name);
     }
 
     public function test_staff_pages_need_their_permission(): void
@@ -221,25 +225,28 @@ class StaffPermissionsTest extends TestCase
         $this->assertSame(['permits.review'], $createdStaff->permissions);
         $this->assertFalse($createdStaff->hasPermission('permits.approve'));
 
-        $this->post(route('admin.users.store'), [
+        $this->from(route('admin.users.index'))->post(route('admin.users.store'), [
             'name' => 'Created Citizen',
             'email' => 'created-citizen@example.com',
             'role' => 'citizen',
             'password' => 'StrongPass123!',
             'password_confirmation' => 'StrongPass123!',
-        ])->assertRedirect(route('admin.users.index'));
+        ])->assertRedirect(route('admin.users.index'))->assertSessionHasErrors('role');
+        $this->assertDatabaseMissing('users', ['email' => 'created-citizen@example.com']);
 
-        $created = User::where('email', 'created-citizen@example.com')->firstOrFail();
-        $this->put(route('admin.users.update', $created), [
+        $citizen = User::factory()->create(['role' => 'citizen']);
+        $this->put(route('admin.users.update', $citizen), [
             'name' => 'Updated Citizen',
-            'email' => $created->email,
+            'email' => $citizen->email,
             'role' => 'citizen',
-        ])->assertRedirect(route('admin.users.index'));
-        $this->patch(route('admin.users.status', $created), ['status' => 'suspended'])
+        ])->assertRedirect(route('admin.users.index'))->assertSessionHasNoErrors();
+        $this->patch(route('admin.users.status', $citizen), ['status' => 'suspended'])
             ->assertRedirect(route('admin.users.index'));
 
-        $this->assertSame('Updated Citizen', $created->fresh()->name);
-        $this->assertSame('suspended', $created->fresh()->status);
+        $citizen->refresh();
+        $this->assertSame('Updated Citizen', $citizen->name);
+        $this->assertSame('citizen', $citizen->role);
+        $this->assertSame('suspended', $citizen->status);
     }
 
     public function test_opening_pending_permit_review_does_not_change_application_or_ticket_history(): void

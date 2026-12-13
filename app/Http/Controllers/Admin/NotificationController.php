@@ -37,19 +37,19 @@ class NotificationController extends Controller
         $filter = $request->query('filter') === 'unread' ? 'unread' : 'all';
 
         $query = $filter === 'unread'
-            ? $user->unreadNotifications()
-            : $user->notifications();
+            ? $user->adminNotifications()->unread()
+            : $user->adminNotifications();
 
         return [
             'notifications' => $query->paginate(10)->withQueryString(),
-            'unreadCount' => $user->unreadNotifications()->count(),
+            'unreadCount' => $user->adminNotifications()->unread()->count(),
             'filter' => $filter,
         ];
     }
 
     public function read(Request $request, string $id): RedirectResponse|JsonResponse
     {
-        $notification = $request->user()->notifications()->findOrFail($id);
+        $notification = $request->user()->adminNotifications()->findOrFail($id);
         $notification->markAsRead();
 
         if ($request->boolean('open')) {
@@ -64,7 +64,7 @@ class NotificationController extends Controller
     // Mark ALL unread as read.
     public function readAll(Request $request): RedirectResponse|JsonResponse
     {
-        $request->user()->unreadNotifications->markAsRead();
+        $request->user()->adminNotifications()->unread()->get()->markAsRead();
 
         return $request->expectsJson()
             ? response()->json(['ok' => true])
