@@ -1,7 +1,17 @@
 # Environment secrets (at any folder depth, so blockchain/.env is covered)
 **/.env
 **/.env.*
+**/*.env
 !**/.env.example
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.sqlite*
+**/*.dump
+**/*.sql.gz
+**/*.bak
+**/backups
 
 # Hardhat build output
 blockchain/artifacts
@@ -27,6 +37,8 @@ storage/logs/*
 storage/framework/cache/*
 storage/framework/sessions/*
 storage/framework/views/*
+storage/framework/testing
+storage/*.json
 bootstrap/cache/*.php
 *.log
 
@@ -40,6 +52,7 @@ coverage
 Dockerfile
 .dockerignore
 docker-compose*.yml
+compose*.yml
 
 # Local editor and operating-system files
 .vscode

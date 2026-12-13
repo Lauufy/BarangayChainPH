@@ -1,28 +1,84 @@
+# Hostinger beta only. Render uses the default Dockerfile command.
+name: barangaychain-beta
+
+x-beta: &beta
+  image: barangaychainph:hostinger
+  env_file:
+    - ${HOSTINGER_ENV_FILE:-/etc/barangaychain/beta.env}
+  environment: &settings
+    APP_ENV: production
+    APP_DEBUG: "false"
+    APP_TIMEZONE: Asia/Manila
+    PERMIT_MODE: beta
+    BETA_PROJECT_REF: ${BETA_PROJECT_REF:?Set the expected beta Supabase project reference}
+    DB_CONNECTION: pgsql
+    DB_URL: ""
+    DB_SSLMODE: verify-full
+    DB_SSLROOTCERT: /run/secrets/postgres-ca
+    QUEUE_CONNECTION: database
+    DB_QUEUE_CONNECTION: pgsql
+    DB_QUEUE_RETRY_AFTER: "150"
+    CACHE_STORE: database
+    DB_CACHE_CONNECTION: pgsql
+    SESSION_DRIVER: database
+    SESSION_CONNECTION: pgsql
+    SESSION_SECURE_COOKIE: "true"
+    SESSION_ENCRYPT: "true"
+    RUN_MIGRATIONS: "false"
+    BLOCKCHAIN_NETWORK: sepolia
+    BLOCKCHAIN_NODE_PATH: /usr/local/bin/node
+    BLOCKCHAIN_MAINNET_WRITES_ENABLED: "false"
+    BLOCKCHAIN_MAINNET_ISSUER_KEY: ""
+    PRIVACY_RETENTION_ENABLED: "false"
+    DEACTIVATED_ACCOUNT_PURGE_ENABLED: "false"
+    PORT: "10000"
+  volumes:
+    - app-storage:/var/www/html/storage
+  secrets:
+    - postgres-ca
+  restart: unless-stopped
+  init: true
+  stop_grace_period: 180s
+
+x-background: &background
+  <<: *beta
+  pull_policy: never
+  user: www-data
+  stop_signal: SIGTERM
+  depends_on:
+    app:
+      condition: service_healthy
+  # Apache's /up probe does not apply to CLI processes.
+  healthcheck:
+    disable: true
+
 services:
   app:
-    image: barangaychainph:hostinger
+    <<: *beta
     build:
       context: .
       dockerfile: Dockerfile
-    env_file:
-      - .env
-    environment:
-      APP_ENV: production
-      APP_DEBUG: "false"
-      DB_CONNECTION: pgsql
-      PORT: "10000"
-      RUN_MIGRATIONS: "false"
-      SESSION_SECURE_COOKIE: "true"
-      TRUSTED_PROXIES: "*"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+      args:
+        HOSTINGER_BETA: "1"
+    command: ["/usr/local/bin/start-app.sh", "web"]
     ports:
       - "127.0.0.1:10000:10000"
-    volumes:
-      - app-storage:/var/www/html/storage
-    restart: unless-stopped
-    init: true
-    stop_grace_period: 60s
+
+  worker:
+    <<: *background
+    command: ["/usr/local/bin/start-app.sh", "worker"]
+
+  scheduler:
+    <<: *background
+    environment:
+      <<: *settings
+      BLOCKCHAIN_ISSUER_KEY: ""
+      BLOCKCHAIN_SEPOLIA_ISSUER_KEY: ""
+    command: ["/usr/local/bin/start-app.sh", "scheduler"]
+
+secrets:
+  postgres-ca:
+    file: ${HOSTINGER_DB_CA:-/etc/barangaychain/postgres-ca.crt}
 
 volumes:
   app-storage:
