@@ -11,10 +11,14 @@
     @if ($pdfReady)
         data-download-url="{{ route('citizen.applications.print', $application) }}"
         data-document-uuid="{{ $permit?->document_uuid }}"
+        @if ($permit?->isBeta()) data-beta-download @endif
         data-downloads-remaining="{{ $application->printsRemaining() }}"
     @endif>
 
     {{-- Header --}}
+    @if ($permit)
+        <x-partials.beta-notice :document="$permit" class="mb-2 rounded-md" />
+    @endif
     <header class="{{ $panelClasses }} mx-0 mb-2 flex items-center justify-between p-2 sm:mx-2.5 sm:p-4">
         <div class="min-w-0 wrap-anywhere">
             <p class="text-[10px] sm:text-xs">
@@ -64,7 +68,7 @@
         @endif
 
         @unless ($replacement)
-            <x-blockchain-proof :state="$issuanceState" :network="$issuanceNetwork" :hash="$issuanceHash" :url="$issuanceUrl" />
+            <x-blockchain-proof :state="$issuanceState" :network="$issuanceNetwork" :hash="$issuanceHash" :url="$issuanceUrl" :beta="$permit?->isBeta()" />
         @endunless
     </div>
 </article>

@@ -207,7 +207,9 @@ class ServiceRequest extends Model
 
     public static function generatePermitNumber(): string
     {
-        return 'PERMIT-'.now()->format('Ymd').'-'.Str::upper(Str::random(8));
+        $prefix = config('app.permit_mode') === 'official' ? 'PERMIT-' : IssuedDocument::BETA_PREFIX;
+
+        return $prefix.now('Asia/Manila')->format('Ymd').'-'.Str::upper(Str::random(8));
     }
 
     /** This request's entry in config/barangay_services.php (empty if the service was removed). */

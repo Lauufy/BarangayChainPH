@@ -85,6 +85,9 @@ class BlockchainRegistry
     private function submitPermitTransaction(array $args, ?string $contract, ?string $network): array
     {
         $document = IssuedDocument::where('document_uuid', $args[1])->firstOrFail();
+        if ($document->isBeta() && ! in_array($network ?? config('blockchain.network'), ['sepolia', 'live'], true)) {
+            throw new RuntimeException('Beta permits require Sepolia.');
+        }
         $record = $document->blockchainRecord()->firstOrCreate([], [
             'network' => $network ?? config('blockchain.network'), 'contract' => $contract ?? config('blockchain.contract'),
         ]);
@@ -232,7 +235,8 @@ class BlockchainRegistry
         }
 
         $writes = in_array($command, ['prepare-issue', 'prepare-versioned', 'submit-signed', 'prepare-revoke', 'submit-revocation', 'pause', 'unpause'], true);
-        if ($writes && $profile === 'mainnet' && config('blockchain.mainnet_writes_enabled') !== true) {
+        if ($writes && $profile === 'mainnet' && (config('app.permit_mode') !== 'official'
+            || config('blockchain.mainnet_writes_enabled') !== true)) {
             throw new RuntimeException('Ethereum mainnet writes are disabled.');
         }
 

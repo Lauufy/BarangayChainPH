@@ -176,7 +176,7 @@ class ServiceRequestController extends Controller
         $documentUuid = $request->validate(['document_uuid' => 'nullable|uuid'])['document_uuid'] ?? null;
 
         try {
-            $printData = $this->recordPrint($serviceRequest, $staffPrint ? null : $request->user(), $documentUuid);
+            $printData = $this->recordPrint($request, $serviceRequest, $staffPrint ? null : $request->user(), $documentUuid);
         } catch (HttpException $e) {
             // Logged here because the transaction rolls back anything written inside it.
             if ($e->getStatusCode() === 409) {
@@ -274,9 +274,9 @@ class ServiceRequestController extends Controller
     }
 
     // Locks the request, checks the printable document and counts the print.
-    private function recordPrint(ServiceRequest $serviceRequest, ?User $citizen, ?string $documentUuid): ?array
+    private function recordPrint(Request $request, ServiceRequest $serviceRequest, ?User $citizen, ?string $documentUuid): ?array
     {
-        return DB::transaction(function () use ($serviceRequest, $citizen, $documentUuid) {
+        return DB::transaction(function () use ($request, $serviceRequest, $citizen, $documentUuid) {
             $locked = $this->lock($serviceRequest);
             $staffPrint = $citizen === null;
             if ($citizen !== null) {
@@ -297,6 +297,12 @@ class ServiceRequestController extends Controller
 
             abort_if($documentUuid !== null && $printData['document']->document_uuid !== $documentUuid,
                 412, 'This document has changed. Reopen the preview and try again.');
+
+            if ($printData['document']->isBeta()) {
+                $request->validate(['beta_acknowledged' => 'accepted'], [
+                    'beta_acknowledged.accepted' => 'Confirm that this copy is for testing only before printing or downloading.',
+                ]);
+            }
 
             if (! $staffPrint) {
                 $locked->increment('print_count');

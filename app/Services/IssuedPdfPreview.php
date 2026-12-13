@@ -24,7 +24,7 @@ class IssuedPdfPreview
         $type = $document->serviceRequest->service_type;
         if (! extension_loaded('gd')
             || ! DocumentIssuer::usesSanLuisTemplate($type)
-            || ! preg_match('/\APERMIT-[0-9]{8}-[A-Z0-9]{8}\z/', $document->document_number)
+            || ! preg_match('/\APERMIT-(?:BETA-)?[0-9]{8}-[A-Z0-9]{8}\z/', $document->document_number)
             || blank($document->file_path)
             || blank($document->file_hash)) {
             return null;
@@ -38,7 +38,7 @@ class IssuedPdfPreview
         File::ensureDirectoryExists(config('dompdf.options.temp_dir'));
         $referencePdf = Pdf::loadView('permits.san-luis', [
             'type' => $type,
-            'document' => (object) ['document_number' => $document->document_number],
+            'document' => $document,
             'publicHeaderOnly' => true,
         ])->output();
 

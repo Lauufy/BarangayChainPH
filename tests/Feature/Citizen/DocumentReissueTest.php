@@ -115,6 +115,7 @@ class DocumentReissueTest extends TestCase
 
     public function test_the_original_is_replaced_only_when_the_new_document_is_confirmed(): void
     {
+        config(['app.permit_mode' => 'beta']);
         Storage::fake('supabase');
         Bus::fake([RecordPermitOnBlockchain::class, RevokePermitOnBlockchain::class]);
         $citizen = $this->citizen();
@@ -148,7 +149,9 @@ class DocumentReissueTest extends TestCase
         $job->handle($registry);
         $this->assertNull($original->fresh()->revoked_at);
         $this->assertNull($new->fresh()->blockchainRecord->recorded_at);
-        $this->get(route('permits.verify.form', ['ref' => $original->document_uuid]))->assertSeeText('Valid document');
+        $this->get(route('permits.verify.form', ['ref' => $original->document_uuid]))
+            ->assertViewHas('status', 'valid')
+            ->assertSeeText('Beta record found');
         $this->get(route('permits.verify.form', ['ref' => $new->document_uuid]))->assertSeeText('Cannot verify right now');
         $verification = app(PermitVerification::class);
         $upload = UploadedFile::fake()->createWithContent('original.pdf', $originalPdf);

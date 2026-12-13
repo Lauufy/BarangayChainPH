@@ -28,6 +28,7 @@ class PermitWorkflowTest extends TestCase
     #[DataProvider('sanLuisCertificateTypes')]
     public function test_permits_issue_a_single_page_with_the_san_luis_layout(string $type): void
     {
+        config(['app.permit_mode' => 'beta']);
         Storage::fake('supabase');
 
         $application = ServiceRequest::create([
@@ -46,6 +47,8 @@ class PermitWorkflowTest extends TestCase
         $pdf = Storage::disk('supabase')->get($document->file_path);
 
         $this->assertStringStartsWith('%PDF', $pdf);
+        $this->assertMatchesRegularExpression('/^PERMIT-BETA-\d{8}-[A-Z0-9]{8}$/', $document->document_number);
+        $this->assertSame($document->document_number, $document->canonical_fields['number']);
         $this->assertSame(1, preg_match_all('/\/Type \/Page\b/', $pdf));
         $this->assertGreaterThanOrEqual(3, substr_count($pdf, '/Subtype /Image'));
         $this->assertSame(hash('sha256', $pdf), $document->file_hash);
@@ -64,6 +67,7 @@ class PermitWorkflowTest extends TestCase
 
     public function test_issued_document_qr_uses_the_active_environment_host(): void
     {
+        config(['app.permit_mode' => 'beta']);
         Storage::fake('supabase');
         URL::forceRootUrl('https://barangay.example');
         URL::forceScheme('https');
@@ -94,6 +98,8 @@ class PermitWorkflowTest extends TestCase
             ->withArgs(function (string $template, array $data): bool {
                 $this->assertSame('permits.san-luis', $template);
                 $html = view($template, $data)->render();
+                $this->assertStringContainsString('NOT VALID FOR OFFICIAL TRANSACTIONS', $html);
+                $this->assertStringNotContainsString('OFFICIAL DOCUMENT OF BARANGAY SAN LUIS', $html);
                 $this->assertMatchesRegularExpression(
                     '/<header>.*PERMIT NUMBER:\s*<strong>'.preg_quote($data['document']->document_number, '/').'<\/strong>.*<\/header>/sU',
                     $html,
@@ -125,6 +131,7 @@ class PermitWorkflowTest extends TestCase
 
     public function test_pending_application_can_be_approved_with_an_authenticated_pdf(): void
     {
+        config(['app.permit_mode' => 'beta']);
         Storage::fake('supabase');
 
         $user = User::factory()->create([
@@ -177,7 +184,10 @@ class PermitWorkflowTest extends TestCase
         $this->post(route('citizen.applications.print', $application))->assertStatus(423);
         $this->assertSame(0, $application->fresh()->print_count);
         $document->blockchainRecord()->create(['recorded_at' => now(), 'tx_hash' => '0x'.str_repeat('a', 64)]);
-        $this->post(route('citizen.applications.print', $application))
+        $this->postJson(route('citizen.applications.print', $application))
+            ->assertUnprocessable()->assertJsonValidationErrors('beta_acknowledged');
+        $this->assertSame(0, $application->fresh()->print_count);
+        $this->post(route('citizen.applications.print', $application), ['beta_acknowledged' => '1'])
             ->assertDownload($document->document_number.'.pdf')
             ->assertContent($pdfContent);
         $this->assertNotNull($document->qr_code_generated_at);
@@ -441,6 +451,37 @@ class PermitWorkflowTest extends TestCase
         ]);
 
         $this->assertDatabaseCount('issued_documents', 0);
+    }
+
+    public function test_a_mode_switch_cannot_reclassify_or_replace_a_beta_permit(): void
+    {
+        Storage::fake('supabase');
+        config(['app.permit_mode' => 'beta']);
+        $application = ServiceRequest::factory()->create(['status' => ServiceRequest::PROCESSING]);
+        $issuer = app(DocumentIssuer::class);
+        $original = $issuer->issue($application);
+        config(['app.permit_mode' => 'official']);
+
+        try {
+            $issuer->reissue($application);
+            $this->fail('Cross-mode reissuance must be rejected.');
+        } catch (\RuntimeException $error) {
+            $this->assertStringContainsString('permit mode', $error->getMessage());
+        }
+
+        $this->assertTrue($original->refresh()->isBeta());
+        $this->assertNull($original->revoked_at);
+        $this->assertSame(1, $application->issuedDocuments()->count());
+        $this->assertSame($original->file_hash, hash('sha256', Storage::disk('supabase')->get($original->file_path)));
+    }
+
+    public function test_beta_cannot_issue_on_mainnet_even_when_writes_are_enabled(): void
+    {
+        Storage::fake('supabase');
+        config(['app.permit_mode' => 'beta', 'blockchain.network' => 'mainnet', 'blockchain.mainnet_writes_enabled' => true]);
+        $application = ServiceRequest::factory()->create(['status' => ServiceRequest::PROCESSING]);
+        $this->expectExceptionMessage('Beta permits require Sepolia.');
+        app(DocumentIssuer::class)->issue($application);
     }
 
     public function test_approved_application_can_be_reissued_with_a_new_document_version(): void

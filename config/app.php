@@ -60,6 +60,9 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
+    // Independent of APP_ENV so a hosted beta can use production settings.
+    'permit_mode' => env('PERMIT_MODE', 'beta'),
+
     'asset_url' => env('ASSET_URL'),
 
     /*
@@ -73,7 +76,7 @@ return [
     |
     */
 
-   'timezone' => env('APP_TIMEZONE', 'Asia/Manila'),
+    'timezone' => env('APP_TIMEZONE', 'Asia/Manila'),
 
     /*
     |--------------------------------------------------------------------------

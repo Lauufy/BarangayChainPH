@@ -46,6 +46,7 @@
     </a>
 
     {{-- Header --}}
+    <x-feedbacks.t-confirmation />
     <header
         class="border-(--blue-700)/10 text-(--blue-700) dark:bg-(--blue-850)/96 bg-white/96 dark:text-(--off-white) sticky top-0 z-50 border-b backdrop-blur-md dark:border-white/10">
 
@@ -330,6 +331,7 @@
                 @endauth
             </div>
         </div>
+        <x-partials.beta-notice />
     </header>
 
     @hasSection('flush')

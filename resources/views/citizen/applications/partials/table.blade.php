@@ -47,7 +47,9 @@
                             <x-tables.action label="Messages" icon="message" :href="route('citizen.tickets.show', $application)" />
                         @endif
                         @if ($canPrint)
-                            <x-tables.action :label="'Download PDF (' . $application->printsRemaining() . ' remaining)'" icon="download" :action="route('citizen.applications.print', $application)">Download PDF</x-tables.action>
+                            <x-tables.action :label="'Download PDF (' . $application->printsRemaining() . ' remaining)'" icon="download"
+                                :data-beta-download="str_starts_with((string) $application->permit_number, \App\Models\IssuedDocument::BETA_PREFIX) ? 'true' : null"
+                                :action="route('citizen.applications.print', $application)">Download PDF</x-tables.action>
                         @endif
                         @if ($canCancel)
                             <x-tables.action label="Cancel Application" icon="x" variant="danger"

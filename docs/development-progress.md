@@ -705,3 +705,38 @@ The migration files show that the catch-all RLS migration only covers tables pre
 - Updated admin/users/partials/request-history.blade.php to use automatic column sizing, compact spacing and five columns with request type under the service. Reused stacked mobile rows, badges and the View link. UserController::requestHistory no longer loads documents for the list.
 - PermitController::show displays the request type and available approval, issue and expiry dates alongside existing submission details in Manila time. No database changes.
 - UserControllerTest passed 23/23 (208 assertions) including the View destination and expiry. PermitWorkflowTest passed 16/16 (109 assertions) on isolated SQLite. Vite and git diff --check passed. Browser sizing remains unverified.
+
+## 2026-12-13 — Blockchain Phase 1 readiness assessment
+
+- Updated docs/blockchain-deployment.md and this log. Reused PermitRegistry, Laravel configuration, contract_deployments, the queue tables and existing test suites. No application, schema or live data changes. No transactions submitted.
+- Read-only checks confirmed the successful Sepolia deployment, matching runtime, current owner, authorized funded issuer, unpaused registry and one matching active synchronized Supabase row. One local worker was visible. Zero queued or failed jobs at inspection. Database retry interval 150 seconds, permit job timeout 120 seconds.
+- Hardhat passed 33 tests. PHPUnit on isolated SQLite ran 82 tests with 516 assertions, 79 passed, one failure and two errors. PHPUnit also flagged one risky test. PermitBlockchainDispatchTest attempts approval directly on pending applications without assigned review. DocumentIssuer::issue requires PROCESSING and checks reviewer assignment. Approval never reaches the intended blockchain scenarios.
+- Pending approval for a focused test correction and rerun. Preserve reviewer authorization. Public source verification, Hostinger worker operation and live synthetic issuance, verification and revocation remain unconfirmed.
+
+## 2026-12-13 — Blockchain Phase 1B completed
+
+- Updated tests/Feature/Verification/PermitBlockchainDispatchTest.php and this log. All four scenarios use the existing start-review route and check the assigned reviewer and processing status before approval. The outage scenario mocks the versioned registry lookup and checks the stored failure, absent transaction hash and absent confirmation time.
+- Isolated SQLite with mocked blockchain calls passed 4/4 dispatch tests (43 assertions) and 82/82 in the broader regression run (548 assertions). PHPUnit reported no risky tests on rerun. The earlier summary did not identify the risky test or its cause. Pint formatted the test file. git diff --check passed.
+- No application, authorization, schema or live data changes. Live Sepolia lifecycle testing using synthetic data awaits separate approval. Hostinger worker operation and explorer source verification remain open.
+
+## 2026-12-13 — Phase 2 synthetic Sepolia lifecycle
+
+- Updated docs/blockchain-deployment.md and this log. Reused deployment synchronization, DocumentIssuer, RecordPermitOnBlockchain, RevokePermitOnBlockchain, PermitVerification, the QR route and ledger view. No application or schema changes. Isolated SQLite and private local files only. Two public Sepolia transactions consumed test ETH.
+- Confirmed issuance in block 12326214 and revocation in 12326221. Both receipt events matched the document ID. The PDF digest matched the issuance event. Original PDF and local QR status changed from valid to revoked. The modified PDF remained invalid. Both links rendered in the isolated ledger.
+- Direct job execution and a simulated local revocation did not exercise the hosted staff workflow. Public phone scanning, Hostinger worker operation, hosted database integration and Etherscan page visibility remain unverified. See the deployment record for the exact scope and transaction evidence.
+
+## 2026-12-13 — Phase 3A beta permit safeguards
+
+- .env.example and config/app.php define PERMIT_MODE independently of APP_ENV. The default is beta. Only official selects standard numbering. Unknown modes block issuance. Use separate databases and storage for hosted beta and official operation. No migration or historical conversion was performed.
+- app/Models/ServiceRequest.php and IssuedDocument.php use the stored PERMIT-BETA- prefix and Manila date. app/Services/DocumentIssuer.php checks the mode before rendering and prevents cross-mode replacements. BlockchainRegistry.php limits beta permits to Sepolia and blocks Mainnet writes in beta even when the Mainnet switch is enabled. IssuedPdfPreview.php accepts both number formats while retaining hash and pixel checks.
+- resources/views/permits/san-luis.blade.php and pdf.blade.php include warnings, watermarks and beta footers before hashing. result.blade.php distinguishes database QR matches from verified uploads and retains invalid, expired and revoked statuses.
+- Tests updated in tests/Feature/Verification/PermitWorkflowTest.php, PermitVerificationTest.php, PermitBlockchainJobsTest.php and tests/Feature/Citizen/DocumentReissueTest.php. Final SQLite regression run with mocked blockchain passed 92/92 (674 assertions), including the corrected citizen QR expectation. Pint and git diff --check passed. Both sample templates rendered on one page. The San Luis sample QR decoded to the expected synthetic URL.
+- Existing unprefixed samples retain their previous presentation. Keep those separate from official records. Phase 3B staff and citizen notices, hosted HTTPS QR scans and environment isolation remain pending. No live transactions, Supabase writes or smart contract changes.
+
+## 2026-12-13 — Phase 3B staff and resident beta safeguards
+
+- Added resources/views/components/partials/beta-notice.blade.php to the admin and citizen layouts and document previews. Updated admin/permits/review, admin/document-authentication/index and partials/table, citizen/documents/partials/table and preview, citizen/applications/partials/table, components/blockchain-proof and resources/js/global/citizen-document-preview.js. Reused existing badges, confirmation dialog, loading buttons, validated document version and print counter.
+- Citizen/ServiceRequestController::printApplication and recordPrint require acknowledgment on beta copies before a download is counted or a staff print is returned. Admin/PermitController::recordRelease checks acknowledgment on the locked beta document before writing the simulated release with the actual actor and timestamp. Existing unprefixed records keep their previous behavior. Keep real records out of the beta environment.
+- Expanded PermitWorkflowTest and AdminDocumentAuthenticationTest. SQLite regression run passed 116/116 (1,066 assertions) with mocked blockchain. Pint, ten changed Blade template compilation and syntax checks, Vite build and git diff --check passed.
+- Playwright with headless Chrome used synthetic Laravel responses and intercepted requests at 1280x800 and 375x800. Verified banners, approval, mobile View Details, download cancel and recovery after an intentional 422, print cancellation and simulated release submission. My Applications filters out approved permits so its fallback direct action was not exercised in Chrome.
+- No schema changes, live Supabase writes or blockchain transactions. Still pending separate hosted beta storage and database, HTTPS QR scan, deployment worker verification and real-device checks.

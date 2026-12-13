@@ -58,6 +58,7 @@ class DocumentIssuer
                 if (! $original || ! $original->isValid() || $original->replaced_by !== null) {
                     throw new RuntimeException('The original document is no longer available for replacement.');
                 }
+                $this->assertPermitMode($original);
             }
 
             $documentNumber = $application->permit_number ?? ServiceRequest::generatePermitNumber();
@@ -169,6 +170,17 @@ class DocumentIssuer
         return $document;
     }
 
+    private function assertPermitMode(IssuedDocument $document): void
+    {
+        $mode = config('app.permit_mode');
+        if (! in_array($mode, ['beta', 'official'], true) || $document->isBeta() !== ($mode === 'beta')) {
+            throw new RuntimeException('The document does not match the configured permit mode.');
+        }
+        if ($document->isBeta() && ! in_array(config('blockchain.network'), ['sepolia', 'live'], true)) {
+            throw new RuntimeException('Beta permits require Sepolia.');
+        }
+    }
+
     /** Builds the document record, renders the PDF and stores it. Does not save the record. */
     private function createDocument(
         ServiceRequest $application,
@@ -192,6 +204,7 @@ class DocumentIssuer
             'qr_code_generated_at' => $issuedAt,
         ]);
 
+        $this->assertPermitMode($document);
         $document->canonical_fields = PermitFields::snapshot($document, $application);
 
         $details = $application->details ?? [];

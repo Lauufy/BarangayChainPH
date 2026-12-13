@@ -7,7 +7,9 @@
 
     @php
         // One colour set per status, used across the whole card
-        $tone = match ($status) {
+        $beta = $document?->isBeta() ?? false;
+        $betaMatch = $beta && $status === 'valid';
+        $tone = match ($betaMatch ? 'beta' : $status) {
             'valid' => [
                 'card' => 'bg-emerald-50 dark:bg-emerald-950/40',
                 'line' => 'border-emerald-200 dark:border-emerald-900',
@@ -15,7 +17,7 @@
                 'title' => 'text-emerald-900 dark:text-emerald-200',
                 'badge' => 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-900 dark:text-emerald-200 dark:border-emerald-800',
             ],
-            'expired', 'unavailable' => [
+            'beta', 'expired', 'unavailable' => [
                 'card' => 'bg-amber-50 dark:bg-amber-950/40',
                 'line' => 'border-amber-200 dark:border-amber-900',
                 'icon' => 'bg-amber-500',
@@ -60,7 +62,7 @@
                         <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                             <h2 id="permit-status" class="{{ $tone['title'] }} text-base font-bold sm:text-xl">
                                 {{ match ($status) {
-                                    'valid' => 'Valid document',
+                                    'valid' => $beta ? ($qr ? 'Beta record found' : 'Verified beta document') : 'Valid document',
                                     'revoked' => 'Permit Revoked',
                                     'invalid' => $qr ? 'Not valid' : 'File could not be authenticated',
                                     'expired' => 'Expired',
@@ -68,7 +70,7 @@
                                 } }}
                             </h2>
                             <span
-                                class="{{ $tone['badge'] }} rounded border px-2 py-0.5 text-[10px] font-semibold tracking-wide sm:px-2.5 sm:text-[11px]">{{ strtoupper($status) }}</span>
+                                class="{{ $tone['badge'] }} rounded border px-2 py-0.5 text-[10px] font-semibold tracking-wide sm:px-2.5 sm:text-[11px]">{{ $betaMatch ? 'BETA' : strtoupper($status) }}</span>
                         </div>
                         @if ($status === 'revoked' && isset($document->revoked_at))
                             <p class="mt-0.5 text-xs font-medium text-red-900 sm:text-sm dark:text-red-200">
@@ -78,7 +80,14 @@
                     </div>
                 </div>
 
-                @if ($reason || $status !== 'expired' || isset($document->expires_at))
+                @if ($beta)
+                    <p class="{{ $message }}"><strong>For beta testing only. Not valid for official transactions.</strong>
+                        @if (!$qr && $betaMatch)
+                            The original PDF matches the Ethereum Sepolia testnet record.
+                        @endif
+                    </p>
+                @endif
+                @if (!$betaMatch && ($reason || $status !== 'expired' || isset($document->expires_at)))
                     <p class="{{ $message }}">
                         {{ $reason ??
                             match ($status) {
@@ -215,7 +224,7 @@
             </div>
             @if ($hasDetails)
                 <footer class="{{ $tone['line'] }} border-t px-3 py-3 text-center text-xs text-slate-600 sm:px-6 dark:text-slate-300">
-                    Issued at <strong>BarangayChain PH</strong>, the official website of {{ $barangayName }}.
+                    Issued at <strong>BarangayChain PH</strong>{{ $beta ? ' for beta testing only.' : ', the official website of ' . $barangayName . '.' }}
                 </footer>
             @endif
         </section>

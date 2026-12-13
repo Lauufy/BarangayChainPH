@@ -2,22 +2,37 @@
 
 Public information only. This file contains **no keys and no secrets**.
 
-Last updated: TODO
+Last checked 2026-12-13 (Asia/Manila)
 
 ## Deployment evidence
 
-Fill in each TODO only after checking the deployed contract and its transaction on Sepolia. Do not treat source configuration or an old deployment note as proof of the live deployment.
+The Sepolia RPC returned a successful creation receipt. The address matches Laravel and the single active Sepolia registration in Supabase. Runtime bytecode matched the local Hardhat artifact exactly.
 
 | Item | Value |
 |---|---|
-| Network | TODO — confirm the live deployment network (intended demo network: Sepolia) |
-| Chain ID | TODO — confirm the live chain ID (Sepolia: `11155111`) |
-| Contract address | TODO — verify the live `PermitRegistry` address |
-| Deployment transaction hash + Sepolia Etherscan link | `PASTE-THE-DEPLOYMENT-TRANSACTION-HASH-HERE` — TODO; link: <https://sepolia.etherscan.io/tx/PASTE-THE-DEPLOYMENT-TRANSACTION-HASH-HERE> |
-| Deployment block | TODO — confirm from the deployment transaction receipt |
-| Deployer address | TODO — confirm from the deployment transaction |
-| Verified-source link | TODO — add the verified contract source link on Sepolia Etherscan |
-| Date | TODO — record the deployment date |
+| Network | Ethereum Sepolia testnet |
+| Chain ID | 11155111 |
+| Contract | [0xc4b7b0828fabc1a797a2c99e6dab7a4140f8aaeb](https://sepolia.etherscan.io/address/0xc4b7b0828fabc1a797a2c99e6dab7a4140f8aaeb) |
+| Deployment transaction | [0xfb04fa1a4441f3f241f4ef15a267a0099f36bd81a73f404060375de1ffdd70ac](https://sepolia.etherscan.io/tx/0xfb04fa1a4441f3f241f4ef15a267a0099f36bd81a73f404060375de1ffdd70ac) |
+| Deployment block | 12203589 |
+| Deployer and current owner | 0xC7dc19702AA48c0B2D000C33c4B343265B8FFF21 |
+| Deployment time | 2026-11-24 15:55:36 UTC (23:55:36 Manila) |
+| Public source verification | [Etherscan source tab](https://sepolia.etherscan.io/address/0xc4b7b0828fabc1a797a2c99e6dab7a4140f8aaeb#code) status unconfirmed |
+
+The registry was unpaused. The configured issuer was authorized and had a positive test ETH balance. Recheck funding and permissions before future tests.
+
+## Synthetic permit evidence — 2026-12-13
+
+Laravel used a separate SQLite database and local PDF storage. The existing issuance and revocation jobs ran directly against Sepolia. Both receipts returned success on chain 11155111 at the registry above. Both events matched the Keccak-256 digest of the same synthetic UUID.
+
+| Event | Block | Block time in Manila | Transaction |
+|---|---:|---|---|
+| DocumentIssued | 12326214 | 10:30:00 | [0x36d9f077ade870464f8d3eac1a5ac0d6571b70affbf035e2042bf280cea159c7](https://sepolia.etherscan.io/tx/0x36d9f077ade870464f8d3eac1a5ac0d6571b70affbf035e2042bf280cea159c7) |
+| DocumentRevoked | 12326221 | 10:31:24 | [0x9ad1e722ffea56b91c0fb333fc66447a8bd0910d18d54a03c4757785271480e5](https://sepolia.etherscan.io/tx/0x9ad1e722ffea56b91c0fb333fc66447a8bd0910d18d54a03c4757785271480e5) |
+
+The issuance event matched the original PDF SHA-256 digest `c3bb0e0370241ab2fb150c8399e5f5d3d0c8358f83158f10293b77b21fb4a9ca`. The verification service returned valid before revocation and revoked afterward. Appending a PDF comment made the copy invalid in both checks. The rendered admin ledger contained both transaction links. Receipts were verified through RPC. The explorer pages could not be independently opened.
+
+The QR decoded from the rendered PDF matched the isolated verification URL for UUID `2108d0d5-6842-4897-ac2e-15ef6d35d830`. The local HTTP route showed valid and then revoked using database status. The original PDF check also queried Sepolia. The reserved beta.invalid host prevents public access to this sample. No hosted phone scan, live Supabase write, browser approval, or background worker was tested. The local revocation timestamp was set directly before invoking the revocation job.
 
 Contract source in this repository: `blockchain/contracts/PermitRegistry.sol` (Solidity 0.8.24).
 
@@ -79,7 +94,7 @@ For each issued permit, the contract stores an opaque document ID (a hash of the
 
 ## How anyone can check this
 
-Once the TODO deployment evidence is filled and verified, you do not need an account on the explorer to view public addresses or transactions.
+You do not need an account on the explorer to view public addresses or transactions.
 
 1. **See the transactions.** Open the verified contract link from the checklist above. Each permit issued appears as a transaction to this contract. Open one: the status should be **Success**, **To** should be the contract address, and **From** should be an authorized issuer.
 2. **Start from the ledger.** The admin Blockchain Ledger page lists every recorded permit with a link to its transaction on the explorer.

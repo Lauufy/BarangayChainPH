@@ -51,6 +51,33 @@ class AdminDocumentAuthenticationTest extends TestCase
         ]);
     }
 
+    public function test_beta_release_requires_acknowledgment_and_preserves_the_first_actor(): void
+    {
+        config(['app.permit_mode' => 'beta']);
+        $document = $this->issuePermit(ServiceRequest::generatePermitNumber(), 'Beta Sample');
+        $pdf = '%PDF-1.4 beta sample';
+        Storage::fake('local')->put($document->file_path, $pdf);
+        $document->update(['qr_code_generated_at' => now(), 'file_hash' => hash('sha256', $pdf)]);
+        $this->confirmDocument($document, 'a');
+        $operator = User::factory()->create(['role' => 'admin']);
+        $url = route('admin.permits.release', $document->serviceRequest);
+        $data = ['document_id' => $document->id, 'release_method' => 'resident_pickup'];
+        $this->actingAs($operator)->get(route('admin.document-authentication.index', ['document' => $document->id]))
+            ->assertOk()->assertSee('Beta testing environment')->assertSee('Simulated beta release');
+        config(['app.permit_mode' => 'official']);
+        $print = route('admin.permits.print', $document->serviceRequest);
+        $this->postJson($print, ['beta_acknowledged' => 'no'])->assertUnprocessable()->assertJsonValidationErrors('beta_acknowledged');
+        $this->post($print, ['beta_acknowledged' => '1'])->assertOk()->assertContent($pdf);
+        $this->assertSame(0, $document->serviceRequest->fresh()->print_count);
+        $this->postJson($url, $data)->assertUnprocessable()->assertJsonValidationErrors('beta_acknowledged');
+        $this->assertNull($document->refresh()->released_at);
+        $data['beta_acknowledged'] = '1';
+        $this->post($url, $data)->assertSessionHas('success', 'Simulated beta release recorded.');
+        $this->assertNotNull($document->refresh()->released_at);
+        $this->actingAs(User::factory()->create(['role' => 'admin']))->post($url, $data)->assertSessionHas('error');
+        $this->assertSame($operator->id, $document->refresh()->released_by);
+    }
+
     public function test_page_lists_an_issued_document(): void
     {
         $document = $this->issuePermit('PERMIT-AUTH-1', 'Maria Santos');

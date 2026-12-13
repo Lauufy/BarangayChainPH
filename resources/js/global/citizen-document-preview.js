@@ -1,5 +1,36 @@
 import { startLoading, stopLoading } from './data-loading';
 
+function confirmBetaDownload() {
+    return window.tConfirmation({
+        title: 'Download beta document?',
+        text: 'This copy is for testing only. You cannot use it for employment, business or government transactions. Downloading uses one copy from your allowance.',
+        confirmLabel: 'Download',
+    });
+}
+
+// Direct table actions are replaced during live updates.
+document.addEventListener('submit', async event => {
+    const button = event.target.querySelector('button[data-beta-download]');
+    if (!button) return;
+    event.preventDefault();
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+        if (!await confirmBetaDownload() || !button.isConnected) return;
+        const form = event.target;
+        const acknowledgment = document.createElement('input');
+        acknowledgment.type = 'hidden';
+        acknowledgment.name = 'beta_acknowledged';
+        acknowledgment.value = '1';
+        form.append(acknowledgment);
+        form.submit();
+        acknowledgment.remove();
+    } finally {
+        button.disabled = false;
+        button.focus();
+    }
+});
+
 const modal = document.getElementById('citizen-document-preview');
 
 if (modal) {
@@ -97,13 +128,21 @@ if (modal) {
         let failure = '';
         downloading = true;
         showMessage(error);
-        startLoading(button);
 
         try {
+            const data = new FormData(form);
+            if (content.querySelector('[data-beta-download]')) {
+                if (!await confirmBetaDownload() || submittedUuid !== uuid.value || form.hidden) {
+                    button.focus();
+                    return;
+                }
+                data.set('beta_acknowledged', '1');
+            }
+            startLoading(button);
             const response = await fetch(form.action, {
                 method: 'POST',
                 headers: { Accept: 'application/json' },
-                body: new FormData(form),
+                body: data,
             });
             if (response.ok && response.headers.get('Content-Type') === 'application/pdf') {
                 const filename = response.headers.get('Content-Disposition')?.match(/filename="([\w.-]+)"/)?.[1];
@@ -117,6 +156,8 @@ if (modal) {
                 message = 'Download started.';
             } else if (response.status === 403) {
                 if (submittedUuid === uuid.value) remaining = 0;
+            } else if (response.status === 422) {
+                failure = 'Reopen the preview and confirm the beta download notice.';
             } else if (response.status === 412 || response.status === 423) {
                 failure = 'The document’s clearance or version has changed. Close and reopen the preview.';
             } else if (response.redirected || [401, 419].includes(response.status)) {

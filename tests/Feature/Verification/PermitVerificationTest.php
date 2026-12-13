@@ -49,7 +49,10 @@ class PermitVerificationTest extends TestCase
 
     public function test_qr_scan_shows_valid_with_masked_details(): void
     {
+        config(['app.permit_mode' => 'official']);
         [$document] = $this->issue();
+        config(['app.permit_mode' => 'beta']);
+        $this->assertMatchesRegularExpression('/^PERMIT-\d{8}-[A-Z0-9]{8}$/', $document->document_number);
         $hash = '0x'.str_repeat('a', 64);
         config(['blockchain.networks.sepolia.explorer_url' => 'https://sepolia.etherscan.io']);
         BlockchainRecord::factory()->for($document)->create([
@@ -88,6 +91,7 @@ class PermitVerificationTest extends TestCase
 
     public function test_qr_preview_hides_private_pdf_pixels_and_rejects_an_unrecognized_header(): void
     {
+        config(['app.permit_mode' => 'beta']);
         try {
             $poppler = new Process([config('permit-verification.pdftoppm'), '-v'], timeout: 5);
             $poppler->run();
@@ -109,7 +113,11 @@ class PermitVerificationTest extends TestCase
         $document = app(DocumentIssuer::class)->issue($application);
 
         $url = route('permits.verify.form', ['ref' => $document->document_uuid]);
+        config(['app.permit_mode' => 'official']);
         $response = $this->get($url)->assertOk()
+            ->assertSee('Beta record found')
+            ->assertSee('The QR scan checks the barangay database')
+            ->assertDontSee('Verified beta document')
             ->assertSee('Personal details hidden')
             ->assertDontSee('Private Holder')
             ->assertDontSee('Private Street');
@@ -169,7 +177,9 @@ class PermitVerificationTest extends TestCase
     #[DataProvider('verificationReferences')]
     public function test_exact_issued_pdf_checks_the_chain_and_shows_verified_details(string $referenceType): void
     {
+        config(['app.permit_mode' => 'beta']);
         [$document, $pdf] = $this->issue();
+        config(['app.permit_mode' => 'official']);
         $this->mockChain($document);
         $pages = [base64_encode('page one'), base64_encode('page two')];
         $this->mock(IssuedPdfPreview::class)->shouldReceive('render')->once()->with($pdf)->andReturn($pages);
@@ -185,6 +195,9 @@ class PermitVerificationTest extends TestCase
             ->assertViewIs('permits.result')
             ->assertViewHas('status', 'valid')
             ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertSee('Verified beta document')
+            ->assertSee('Not valid for official transactions.')
+            ->assertSee('Ethereum Sepolia testnet record')
             ->assertSeeInOrder(['Document details', 'Blockchain Viewer', 'Status lifecycle', 'Document preview', 'data:image/png;base64,'.$pages[0], 'data:image/png;base64,'.$pages[1], 'Issued at <strong>BarangayChain PH</strong>'], false)
             ->assertViewHas('details', fn (array $details): bool => array_keys($details) === ['Document type', 'Permit number', 'Holder', 'Issued', 'Expires'])
             ->assertSee('Confirmed on blockchain')

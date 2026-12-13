@@ -16,6 +16,17 @@ class PermitBlockchainDispatchTest extends TestCase
 {
     use RefreshDatabase;
 
+    private function startReview(User $reviewer, ServiceRequest $application): void
+    {
+        $this->actingAs($reviewer)
+            ->post(route('admin.permits.start-review', $application))
+            ->assertSessionHas('success');
+
+        $application->refresh();
+        $this->assertSame(ServiceRequest::PROCESSING, $application->status);
+        $this->assertEquals($reviewer->id, $application->processed_by);
+    }
+
     public function test_approval_and_reissuance_queue_blockchain_record_and_revocation(): void
     {
         Queue::fake();
@@ -39,10 +50,10 @@ class PermitBlockchainDispatchTest extends TestCase
             'status' => ServiceRequest::PENDING,
         ]);
 
-        $this->actingAs($staff)
-            ->post(route('admin.permits.approve', $application), [
-                'expires_at' => now()->addMonths(6)->toDateString(),
-            ])
+        $this->startReview($staff, $application);
+        $this->post(route('admin.permits.approve', $application), [
+            'expires_at' => now()->addMonths(6)->toDateString(),
+        ])
             ->assertRedirect(route('admin.permits.show', $application));
 
         $firstDocument = $application->issuedDocuments()->firstOrFail();
@@ -87,7 +98,7 @@ class PermitBlockchainDispatchTest extends TestCase
         // The registry says the blockchain cannot be reached
         $registry = $this->mock(BlockchainRegistry::class);
         $registry->shouldReceive('contractInfo')->once()->andReturn(null);
-        $registry->shouldReceive('verify')->andReturn(['ok' => false, 'error' => 'RPC down']);
+        $registry->shouldReceive('lookup')->once()->andReturn(['ok' => false, 'error' => 'RPC down']);
 
         $staff = User::factory()->create([
             'role' => 'staff',
@@ -108,14 +119,18 @@ class PermitBlockchainDispatchTest extends TestCase
         ]);
 
         // This test does not fake the queue, so the job really runs (and fails)
-        $this->actingAs($staff)
-            ->post(route('admin.permits.approve', $application), [
-                'expires_at' => now()->addMonths(6)->toDateString(),
-            ])
+        $this->startReview($staff, $application);
+        $this->post(route('admin.permits.approve', $application), [
+            'expires_at' => now()->addMonths(6)->toDateString(),
+        ])
             ->assertRedirect(route('admin.permits.show', $application))
             ->assertSessionHas('success');
 
         $this->assertSame(1, $application->issuedDocuments()->count());
+        $record = $application->issuedDocuments()->sole()->blockchainRecord;
+        $this->assertNull($record->recorded_at);
+        $this->assertNull($record->tx_hash);
+        $this->assertSame('Blockchain verification failed: RPC down', $record->error);
     }
 
     public function test_approval_while_contract_is_paused_is_logged_without_a_queue_worker(): void
@@ -152,10 +167,10 @@ class PermitBlockchainDispatchTest extends TestCase
             'status' => ServiceRequest::PENDING,
         ]);
 
-        $this->actingAs($admin)
-            ->post(route('admin.permits.approve', $application), [
-                'expires_at' => now()->addMonths(6)->toDateString(),
-            ])
+        $this->startReview($admin, $application);
+        $this->post(route('admin.permits.approve', $application), [
+            'expires_at' => now()->addMonths(6)->toDateString(),
+        ])
             ->assertRedirect(route('admin.permits.show', $application));
 
         $record = $application->issuedDocuments()->firstOrFail()->blockchainRecord;
@@ -175,10 +190,6 @@ class PermitBlockchainDispatchTest extends TestCase
     {
         Storage::fake('supabase');
 
-        // The registry says the blockchain cannot be reached
-        $registry = $this->mock(BlockchainRegistry::class);
-        $registry->shouldReceive('verify')->andReturn(['ok' => false, 'error' => 'RPC down']);
-
         $staff = User::factory()->create([
             'role' => 'staff',
             'permissions' => ['permits.review', 'permits.approve'],
@@ -197,8 +208,8 @@ class PermitBlockchainDispatchTest extends TestCase
             'status' => ServiceRequest::PENDING,
         ]);
 
-        $this->actingAs($staff)
-            ->post(route('admin.permits.approve', $application))
+        $this->startReview($staff, $application);
+        $this->post(route('admin.permits.approve', $application))
             ->assertSessionHasErrors('expires_at');
 
         $this->assertSame(0, $application->issuedDocuments()->count());

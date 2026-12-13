@@ -19,6 +19,36 @@ class PermitBlockchainJobsTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_beta_blocks_mainnet_writes_but_allows_historical_reads(): void
+    {
+        config(['app.permit_mode' => 'beta', 'blockchain.mainnet_writes_enabled' => true]);
+        $registry = new BlockchainRegistry;
+        // Inspect process settings without starting Node or signing anything.
+        $settings = new \ReflectionMethod($registry, 'chainSettings');
+        $read = $settings->invoke($registry, 'get-versioned', null, 'mainnet');
+        $this->assertSame('1', $read['EXPECTED_CHAIN_ID']);
+        $this->assertFalse($read['PRIVATE_KEY']);
+        foreach (['prepare-versioned', 'prepare-revoke', 'submit-signed', 'submit-revocation', 'pause', 'unpause'] as $command) {
+            try {
+                $settings->invoke($registry, $command, null, 'mainnet');
+                $this->fail('Unexpected Mainnet access for '.$command);
+            } catch (RuntimeException $error) {
+                $this->assertSame('Ethereum mainnet writes are disabled.', $error->getMessage());
+            }
+        }
+    }
+
+    public function test_a_beta_permit_cannot_be_anchored_to_mainnet_after_switching_modes(): void
+    {
+        config(['app.permit_mode' => 'beta']);
+        $document = $this->makeDocument();
+        $document->update(['document_number' => ServiceRequest::generatePermitNumber()]);
+        config(['app.permit_mode' => 'official', 'blockchain.mainnet_writes_enabled' => true]);
+
+        $this->expectExceptionMessage('Beta permits require Sepolia.');
+        (new BlockchainRegistry)->issue($document->document_uuid, $document->file_hash, null, 'mainnet');
+    }
+
     public function test_unanchored_versioned_permit_can_retry_on_the_upgraded_registry(): void
     {
         config(['blockchain.networks.sepolia.contract' => '0xupgraded']);

@@ -625,6 +625,7 @@
                 </header>
 
                 {{-- Page content (width is capped on very large monitors) --}}
+                <x-partials.beta-notice class="shrink-0" />
                 <main id="admin-page-content"
                     class="min-h-0 min-w-0 flex-1 overflow-y-auto px-3 pb-12 pt-4 sm:px-6 sm:pb-16 sm:pt-6 xl:px-8">
                     <div class="mx-auto w-full min-w-0 max-w-[120rem]">

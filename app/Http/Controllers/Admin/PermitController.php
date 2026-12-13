@@ -266,6 +266,12 @@ class PermitController extends Controller
                 return false;
             }
 
+            if ($document->isBeta()) {
+                $request->validate(['beta_acknowledged' => 'accepted'], [
+                    'beta_acknowledged.accepted' => 'Confirm that this is a simulated release for testing only.',
+                ]);
+            }
+
             $document->update([
                 'release_method' => $data['release_method'],
                 'released_by' => $request->user()->id,
@@ -278,7 +284,7 @@ class PermitController extends Controller
         return redirect()->route('admin.document-authentication.index', ['document' => $selectedDocument->id])->with(
             $recorded ? 'success' : 'error',
             $recorded
-                ? 'Physical document release was recorded.'
+                ? ($selectedDocument->isBeta() ? 'Simulated beta release recorded.' : 'Physical document release was recorded.')
                 : 'Release could not be recorded. Open the active, blockchain-confirmed permit version and check its release record.'
         );
     }

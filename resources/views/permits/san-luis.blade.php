@@ -6,6 +6,7 @@
     $cedula = $type === 'community_tax_certificate';
     $purposes = config('barangay_services.services.certificate-of-indigency.fields.0.options');
     $draft = !isset($document);
+    $beta = $draft ? config('app.permit_mode') !== 'official' : $document->isBeta();
     $publicHeaderOnly = $publicHeaderOnly ?? false;
     $field = fn($key) => $draft ? "[[{$key}]]" : $details[$key] ?? '________';
     $date = $draft || $publicHeaderOnly
@@ -285,6 +286,10 @@
 
 <body class="{{ $business ? 'business' : ($indigency ? 'indigency' : 'general') }}">
     <img class="seal" src="{{ $branding('barangayChainPH-logo.png') }}" alt="">
+    @if ($beta)
+        <div style="position: fixed; top: 6pt; width: 100%; text-align: center; font: bold 10pt Helvetica, sans-serif; color: #991b1b;">FOR BETA TESTING ONLY &middot; NOT VALID FOR OFFICIAL TRANSACTIONS</div>
+        <div style="position: fixed; top: 42%; width: 100%; text-align: center; font: bold 52pt Helvetica, sans-serif; transform: rotate(-24deg); color: #991b1b; opacity: .10;">BETA TEST</div>
+    @endif
     <div class="sheet">
         <img class="banner" src="{{ $branding('header_permit_new.png') }}"
             alt="Barangay San Luis, Antipolo City, Province of Rizal">
@@ -326,8 +331,8 @@
                     <li>In conformity with the provisions of existing Barangay Ordinance, Rules and Regulations;</li>
                     <li>Not among those Businesses of Trade Activities banned in the Barangay;</li>
                 </ul>
-                <p>Issued this {{ $date }} at Barangay San Luis, Antipolo City, Province of Rizal, for whatever
-                    legal purpose it may serve.</p>
+                <p>Issued this {{ $date }} at Barangay San Luis, Antipolo City, Province of Rizal,
+                    {{ $beta ? 'for beta testing only.' : 'for whatever legal purpose it may serve.' }}</p>
             @else
                 <p class="identity">This is to certify that <u>{{ $name }}</u>, <u>{{ $age }}</u>
                     years of age, {{ $nationality }}, and presently residing at <u>{{ $address }}</u>,
@@ -410,7 +415,11 @@
                     @endif
                 </tr>
             </table>
-            @if ($clearance && ($draft || $document->expires_at))
+            @if ($beta)
+                @if (!$draft && $document->expires_at)
+                    <div class="note">TEST DOCUMENT EXPIRES {{ strtoupper($document->expires_at->format('F j, Y')) }}.</div>
+                @endif
+            @elseif ($clearance && ($draft || $document->expires_at))
                 <div class="note">
                     @if ($draft || $issuedAt->copy()->addMonthsNoOverflow(3)->isSameDay($document->expires_at))
                         NOTE: THIS CERTIFICATE IS VALID FOR THREE (3) MONTHS FROM DATE OF ISSUANCE.
@@ -422,7 +431,7 @@
                 <div class="note">VALID UNTIL {{ strtoupper($document->expires_at->format('F j, Y')) }}.</div>
             @endif
         </main>
-        <footer>BARANGAYCHAIN PH &middot; OFFICIAL DOCUMENT OF BARANGAY SAN LUIS</footer>
+        <footer>BARANGAYCHAIN PH &middot; {{ $beta ? 'FOR BETA TESTING ONLY' : 'OFFICIAL DOCUMENT OF BARANGAY SAN LUIS' }}</footer>
         @endif
     </div>
 </body>

@@ -41,6 +41,7 @@
             <x-admin.modal id="document-preview" title="View Document" size="max-w-2xl" open trap-focus
                 :close-on-backdrop="false">
                 <article tabindex="-1" data-modal-autofocus class="space-y-3 p-3 focus:outline-none sm:p-5">
+                    <x-partials.beta-notice :document="$selectedDocument" class="rounded-md" />
                     <header class="flex items-center justify-between gap-3 rounded-sm border border-slate-200 bg-white p-3 text-xs text-slate-600 sm:p-4 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
                         <div class="min-w-0 wrap-anywhere">
                             <p>Request ID &middot; {{ $permit->reference_number }}</p>
@@ -72,24 +73,30 @@
                     @endif
 
                     <section class="space-y-3 rounded-lg border border-slate-200 p-3 sm:p-4 dark:border-slate-700" aria-labelledby="physical-release-title">
-                        <h3 id="physical-release-title" class="text-sm font-semibold">Physical document release</h3>
+                        <h3 id="physical-release-title" class="text-sm font-semibold">{{ $selectedDocument->isBeta() ? 'Simulated beta release' : 'Physical document release' }}</h3>
                         @if ($canRecordRelease)
                             <form method="POST" action="{{ route('admin.permits.release', $permit) }}" data-record-release
                                 class="flex flex-wrap items-start gap-2">
                                 @csrf
                                 <input type="hidden" name="document_id" value="{{ $selectedDocument->id }}">
+                                @if ($selectedDocument->isBeta())
+                                    <input type="hidden" name="beta_acknowledged" value="">
+                                    @error('beta_acknowledged')
+                                        <p role="alert" class="w-full text-sm text-rose-700 dark:text-rose-300">{{ $message }}</p>
+                                    @enderror
+                                @endif
                                 <div class="w-full sm:max-w-xs">
                                     <x-form.input name="release_method" label="Released to" type="select"
-                                        value="resident_pickup" :options="$releaseMethods" required light />
+                                        :value="old('release_method', 'resident_pickup')" :options="$releaseMethods" required light />
                                 </div>
                                 <x-form.button type="submit" loadingText="Recording release..." color="blue" class="w-full sm:w-auto">
-                                    Record release
+                                    {{ $selectedDocument->isBeta() ? 'Simulate release' : 'Record release' }}
                                 </x-form.button>
                             </form>
                         @endif
 
                         <div class="border-t border-slate-200 pt-3 dark:border-slate-700">
-                            <h4 class="text-sm font-semibold">Release record</h4>
+                            <h4 class="text-sm font-semibold">{{ $selectedDocument->isBeta() ? 'Simulation record' : 'Release record' }}</h4>
                             @if ($selectedDocument->released_at)
                                 <dl class="mt-2 grid gap-2 text-sm sm:grid-cols-3">
                                     <div>
@@ -121,6 +128,7 @@
                             class="min-h-11 min-w-18 shrink-0 border border-rose-500 bg-transparent! px-3! py-2! text-xs! text-rose-700! hover:bg-rose-50! sm:min-w-24 dark:text-rose-300! dark:hover:bg-rose-950!">Cancel</x-form.button>
                         @if ($canPrintSelected)
                             <form action="{{ route('admin.permits.print', $permit) }}" method="POST" data-record-print>
+                                @if ($selectedDocument->isBeta()) <input type="hidden" name="beta_acknowledged" value=""> @endif
                                 @csrf
                                 <input type="hidden" name="document_uuid" value="{{ $selectedDocument->document_uuid }}">
                                 <x-form.button type="submit" loading-text="Preparing print…" color="blue"
@@ -167,9 +175,10 @@
                     let popup;
                     let failure = 'The permit could not be prepared for printing. Check its status and try again.';
                     try {
+                        const beta = form.elements.namedItem('beta_acknowledged');
                         if (!await tConfirmation({
-                            title: 'Print this permit?',
-                            text: 'Review the permit and choose your printer in the print dialog.',
+                            title: beta ? 'Print beta document?' : 'Print this permit?',
+                            text: beta ? 'This printout is for testing only. It cannot be used for official transactions.' : 'Review the permit and choose your printer in the print dialog.',
                             confirmLabel: 'Print',
                         })) return;
 
@@ -186,13 +195,17 @@
                         progress.hidden = false;
                         button.setAttribute('aria-busy', 'true');
 
+                        const data = new FormData(form);
+                        if (beta) data.set('beta_acknowledged', '1');
                         const response = await fetch(form.action, {
                             method: 'POST',
-                            body: new FormData(form),
+                            body: data,
                             headers: { Accept: 'application/json' },
                         });
                         if (response.status === 412) {
                             failure = 'This permit version changed. Open the current document record to print it.';
+                        } else if (response.status === 422) {
+                            failure = 'Reopen this record and confirm the beta printing notice.';
                         }
                         if (!response.ok || response.headers.get('Content-Type') !== 'application/pdf') {
                             throw new Error('The permit could not be prepared for printing. Check its status and try again.');
@@ -248,10 +261,11 @@
 
                     const button = form.querySelector('button[type="submit"]');
                     confirmingForms.add(form);
+                    const beta = form.elements.namedItem('beta_acknowledged');
                     const confirmed = await tConfirmation({
-                        title: 'Record physical release?',
-                        text: 'Confirm that the printed permit is being handed to the resident or authorized representative.',
-                        confirmLabel: 'Record release',
+                        title: beta ? 'Record simulated release?' : 'Record physical release?',
+                        text: beta ? 'This records a test handover only. It does not authorize an official document release.' : 'Confirm that the printed permit is being handed to the resident or authorized representative.',
+                        confirmLabel: beta ? 'Simulate release' : 'Record release',
                     });
                     confirmingForms.delete(form);
                     if (!confirmed) {
@@ -260,7 +274,9 @@
                     }
 
                     confirmedForms.add(form);
+                    if (beta) beta.value = '1';
                     form.requestSubmit(button);
+                    if (beta) beta.value = '';
                     confirmedForms.delete(form);
                 }, true);
 

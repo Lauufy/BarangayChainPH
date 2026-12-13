@@ -33,6 +33,13 @@ class IssuedDocument extends Model
 {
     use Auditable, HasFactory;
 
+    public const BETA_PREFIX = 'PERMIT-BETA-';
+
+    public function isBeta(): bool
+    {
+        return str_starts_with((string) $this->document_number, self::BETA_PREFIX);
+    }
+
     public const RELEASE_METHODS = [
         'resident_pickup' => 'Resident pickup',
         'authorized_representative' => 'Authorized representative',
