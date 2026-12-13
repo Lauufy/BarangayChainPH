@@ -268,7 +268,8 @@ class AdminDashboardTest extends TestCase
 
         $this->actingAs($staff)
             ->get(route('admin.dashboard.sections.recent'))
-            ->assertForbidden();
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
     }
 
     public function test_recent_permit_section_is_not_rendered_without_review_permission(): void

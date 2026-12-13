@@ -116,7 +116,8 @@ class OtpAuthenticationTest extends TestCase
 
         $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.45'])
             ->post(route('register.store'), [])
-            ->assertTooManyRequests();
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Too many attempts');
     }
 
     public function test_citizen_two_factor_uses_verified_phone_when_email_is_unverified(): void
@@ -237,7 +238,9 @@ class OtpAuthenticationTest extends TestCase
             $this->post(route('login.store'), $login);
         }
 
-        $this->post(route('login.store'), $login)->assertStatus(429);
+        $this->post(route('login.store'), $login)
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Too many attempts');
     }
 
     public function test_phone_login_sends_a_code_to_a_verified_phone_only_citizen(): void

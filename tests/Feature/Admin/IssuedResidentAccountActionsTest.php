@@ -90,8 +90,12 @@ class IssuedResidentAccountActionsTest extends TestCase
         $statusUrl = route('admin.users.status', $account);
         $this->actingAs($viewer)->get(route('admin.users.sections.table', ['users_tab' => 'citizens']))
             ->assertOk()->assertDontSee('aria-label="Edit"', false)->assertDontSee('aria-label="Change Status"', false);
-        $this->patch($statusUrl, ['status' => 'suspended'])->assertForbidden();
-        $this->put(route('admin.users.update', $account), [])->assertForbidden();
+        $this->patch($statusUrl, ['status' => 'suspended'])
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
+        $this->put(route('admin.users.update', $account), [])
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
 
         $invalid = $this->actingAs($admin)->from($directory)->patch($statusUrl, ['status_user_id' => $admin->id, 'status' => 'deleted'])
             ->assertRedirect($directory)->assertSessionHasErrorsIn('updateUserStatus', 'status')

@@ -72,9 +72,15 @@ class HelpTicketTest extends TestCase
         $attachment = route('tickets.attachment', $message);
         $this->get($attachment)->assertDownload('details.txt');
 
-        $this->actingAs($other)->get($attachment)->assertNotFound();
-        $this->get($ticket->citizenUrl())->assertNotFound();
-        $this->post(route('citizen.help.reply', $ticket), ['body' => 'Hello'])->assertNotFound();
+        $this->actingAs($other)->get($attachment)
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Page not found');
+        $this->get($ticket->citizenUrl())
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Page not found');
+        $this->post(route('citizen.help.reply', $ticket), ['body' => 'Hello'])
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Page not found');
 
         $this->actingAs($admin)->get(route('admin.contact-messages.index'))->assertOk()->assertSee($ticket->reference());
         $this->get(route('admin.tickets.show', $ticket))->assertOk()->assertSee('Download details.txt');
@@ -144,15 +150,21 @@ class HelpTicketTest extends TestCase
         $context = ['application' => $application->reference_number];
         $form = route('citizen.help.create', $context);
 
-        $this->actingAs($citizen)->get($form)->assertNotFound();
+        $this->actingAs($citizen)->get($form)
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Page not found');
         $this->postJson(route('citizen.help.store'), $context)->assertNotFound();
 
         $ticket = $application->ticket()->create(['user_id' => $citizen->id, 'status' => Ticket::OPEN]);
-        $this->get($form)->assertNotFound();
+        $this->get($form)
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Page not found');
         $this->postJson(route('citizen.help.store'), $context)->assertNotFound();
 
         $ticket->update(['status' => Ticket::CLOSED]);
-        $this->actingAs($other)->get($form)->assertNotFound();
+        $this->actingAs($other)->get($form)
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Page not found');
         $this->postJson(route('citizen.help.store'), $context)->assertNotFound();
         $this->assertDatabaseCount('tickets', 1);
     }
@@ -203,7 +215,9 @@ class HelpTicketTest extends TestCase
         $this->get(route('tickets.attachment', $message))->assertDownload('photo.png');
 
         $ticket->update(['status' => Ticket::CLOSED]);
-        $this->post($url, ['attachment' => UploadedFile::fake()->image('another.png')])->assertForbidden();
+        $this->post($url, ['attachment' => UploadedFile::fake()->image('another.png')])
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
         $this->assertSame(1, $ticket->messages()->count());
     }
 
@@ -251,6 +265,8 @@ class HelpTicketTest extends TestCase
         $this->post(route('citizen.help.reply', $ticket), ['body' => 'Thank you'])->assertRedirect();
         $this->assertSame(1, $ticket->messages()->where('is_system', true)->count());
         $this->get($preview)->assertOk()->assertHeader('Content-Type', 'image/png');
-        $this->actingAs(User::factory()->create(['role' => 'citizen']))->get($preview)->assertNotFound();
+        $this->actingAs(User::factory()->create(['role' => 'citizen']))->get($preview)
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Page not found');
     }
 }

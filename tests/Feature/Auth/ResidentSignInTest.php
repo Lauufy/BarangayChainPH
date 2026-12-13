@@ -147,7 +147,9 @@ class ResidentSignInTest extends TestCase
         $this->get(route('citizen.applications.sections.table'))->assertOk()->assertSee($walkIn->reference_number)
             ->assertDontSee($otherWalkIn->reference_number)->assertDontSee($mismatchedOwner->reference_number)
             ->assertDontSee($otherChannel->reference_number);
-        $this->get(route('citizen.applications.show', $otherWalkIn))->assertNotFound();
+        $this->get(route('citizen.applications.show', $otherWalkIn))
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Page not found');
         $this->get(route('citizen.documents.sections.table'))->assertOk()->assertSee($issued->reference_number);
         $this->post(route('citizen.applications.print', $issued))->assertStatus(423);
         $chain->update(['recorded_at' => now()]);
@@ -156,7 +158,9 @@ class ResidentSignInTest extends TestCase
         $this->assertSame($originalWalkIn, $walkIn->fresh()->getAttributes());
 
         $this->get(route('citizen.identity-verification'))->assertOk()->assertSeeText('Verified Resident')->assertSee($profile->resident_number);
-        $this->get(route('citizen.identity-verification.file', ['verification' => $otherVerification, 'type' => 'selfie']))->assertNotFound();
+        $this->get(route('citizen.identity-verification.file', ['verification' => $otherVerification, 'type' => 'selfie']))
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Page not found');
         $photo = $this->get(route('citizen.identity-verification.file', ['verification' => $verification, 'type' => 'selfie']))
             ->assertRedirect();
         $this->assertStringContainsString($verification->selfie_path, $photo->headers->get('Location'));

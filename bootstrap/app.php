@@ -81,9 +81,21 @@ return Application::configure(basePath: dirname(__DIR__))
                 ? array_intersect_key($error->getHeaders(), array_flip(['Retry-After', 'X-RateLimit-Limit', 'X-RateLimit-Remaining']))
                 : [];
 
+            $label = match ($status) {
+                401 => 'Unauthorized',
+                403 => 'Forbidden (InsufficientScope)',
+                404 => 'Not Found',
+                419 => 'Page Expired',
+                429 => 'Too Many Requests',
+                500 => 'Internal Server Error',
+            };
+            $errorCode = "Error {$status}: {$label}";
+
             if ($request->expectsJson() || $request->ajax() || $request->is('api/*')) {
-                return response()->json($warning, $status, $headers + ['X-Error-Modal' => '1']);
+                return response()->json($warning, $status, $headers + ['X-Error-Modal' => '1', 'X-Error-Code' => $errorCode]);
             }
+
+            $warning['code'] = $errorCode;
 
             // Keep the public verifier's rate-limit response and stop failed redirect chains.
             $terminal = static fn () => response()->view('components.feedbacks.error-modal', [

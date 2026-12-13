@@ -89,7 +89,9 @@ class ResidentCredentialIssuanceTest extends TestCase
         $this->actingAs($viewer)->get($directory)->assertOk()
             ->assertDontSee('id="viewResidentIssueSignInBtn"', false)
             ->assertViewHas('tableData', fn ($data) => $data['directoryRecords']->get($key)['issue_sign_in_url'] === null);
-        $this->post($issue)->assertForbidden();
+        $this->post($issue)
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
 
         $this->actingAs($staff)->post($issue, ['verification_version' => $resident->inPersonVerificationVersion()])
             ->assertOk()->assertViewIs('admin.users.index')->assertSee('id="residentSignInReceiptModal"', false);
@@ -193,7 +195,9 @@ class ResidentCredentialIssuanceTest extends TestCase
         $details = $resident->directoryUrl($staff);
         $viewer = User::factory()->create(['role' => 'staff', 'permissions' => ['residents.view']]);
 
-        $this->actingAs($viewer)->post($issue)->assertForbidden();
+        $this->actingAs($viewer)->post($issue)
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
         $this->actingAs($staff)->post($issue)->assertRedirect($details)->assertSessionHas('error');
         $this->verify($resident, $staff);
         $this->post($issue)->assertRedirect($details)->assertSessionHas('error');

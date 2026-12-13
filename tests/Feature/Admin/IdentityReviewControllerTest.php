@@ -281,7 +281,7 @@ class IdentityReviewControllerTest extends TestCase
 
         $this->post($reviewUrl.'/reject', [
             'rejection_reason' => 'The submitted identity document is unreadable.',
-        ])->assertNotFound();
+        ])->assertMethodNotAllowed();
 
         $this->assertSame(IdentityVerification::PENDING, $verification->fresh()->status);
         Notification::assertNothingSent();

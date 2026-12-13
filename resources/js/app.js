@@ -25,10 +25,11 @@ const warningDialog = document.getElementById('error-warning');
 if (warningDialog) {
     if (warningDialog.hasAttribute('data-warning')) warningDialog.showModal();
 
-    function showWarning(data) {
+    function showWarning(data, code) {
         if (typeof data?.title !== 'string' || typeof data.message !== 'string') return;
         warningDialog.querySelector('h2').textContent = data.title;
         warningDialog.querySelector('p').textContent = data.message;
+        warningDialog.querySelector('[data-error-code]').textContent = code;
         if (!warningDialog.open) warningDialog.showModal();
     }
 
@@ -36,7 +37,7 @@ if (warningDialog) {
     window.fetch = async (...args) => {
         const response = await originalFetch(...args);
         if (response.headers.get('X-Error-Modal') === '1') {
-            response.clone().json().then(showWarning).catch(() => {});
+            response.clone().json().then(data => showWarning(data, response.headers.get('X-Error-Code'))).catch(() => {});
         }
         return response;
     };
@@ -45,9 +46,9 @@ if (warningDialog) {
     XMLHttpRequest.prototype.send = function (...args) {
         this.addEventListener('loadend', () => {
             if (this.getResponseHeader('X-Error-Modal') !== '1') return;
-            if (this.responseType === 'json') showWarning(this.response);
+            if (this.responseType === 'json') showWarning(this.response, this.getResponseHeader('X-Error-Code'));
             else if (!this.responseType || this.responseType === 'text') {
-                try { showWarning(JSON.parse(this.responseText)); } catch { /* Invalid JSON */ }
+                try { showWarning(JSON.parse(this.responseText), this.getResponseHeader('X-Error-Code')); } catch { /* Invalid JSON */ }
             }
         }, { once: true });
         return send.apply(this, args);

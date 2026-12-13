@@ -127,8 +127,12 @@ class AccountReactivationTest extends TestCase
 
         $operator = User::factory()->create(['role' => 'staff', 'permissions' => ['users.view', 'users.change-status']]);
         $this->assertTrue($operator->hasPermission('users.change-status'));
-        $this->actingAs($operator)->patch(route('admin.users.status', $staff), ['status' => 'active'])->assertForbidden();
-        $this->patch(route('admin.users.status', $staff), ['status' => 'suspended'])->assertForbidden();
+        $this->actingAs($operator)->patch(route('admin.users.status', $staff), ['status' => 'active'])
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
+        $this->patch(route('admin.users.status', $staff), ['status' => 'suspended'])
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
         $this->assertSame('inactive', $staff->fresh()->status);
 
         $admin = User::factory()->create(['role' => 'admin']);

@@ -127,11 +127,19 @@ class SmartContractControllerTest extends TestCase
         $this->actingAs($staff)->get(route('admin.smart-contracts.sections.content'))->assertOk()
             ->assertSee('Blockchain status unavailable')->assertSee('No deployments recorded')->assertDontSee('Blockchain Transactions')
             ->assertDontSee('Authorized Officials')->assertDontSee('Retry failed transactions');
-        $this->post(route('admin.smart-contracts.pause'), ['paused' => 1])->assertForbidden();
-        $this->post(route('admin.smart-contracts.recovery', 'retry'))->assertForbidden();
+        $this->post(route('admin.smart-contracts.pause'), ['paused' => 1])
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
+        $this->post(route('admin.smart-contracts.recovery', 'retry'))
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
         $this->actingAs(User::factory()->create(['role' => 'staff', 'permissions' => []]))
-            ->get(route('admin.smart-contracts.index'))->assertForbidden();
-        $this->get(route('admin.smart-contracts.sections.content'))->assertForbidden();
+            ->get(route('admin.smart-contracts.index'))
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
+        $this->get(route('admin.smart-contracts.sections.content'))
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
     }
 
     public function test_initial_response_skips_registry_and_ledger_data_queries(): void

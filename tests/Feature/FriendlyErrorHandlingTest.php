@@ -41,8 +41,11 @@ class FriendlyErrorHandlingTest extends TestCase
 
     public function test_unknown_url_flashes_a_warning_once(): void
     {
-        $this->get('/unknown-test-page')->assertRedirect(route('home'));
-        $this->get('/')->assertOk()->assertSee("The page or record you're looking for doesn't exist or was removed.");
+        $this->get('/unknown-test-page')->assertRedirect(route('home'))
+            ->assertSessionHas('error_warning.code', 'Error 404: Not Found');
+        $this->get('/')->assertOk()->assertDontSee('Technical details')
+            ->assertSee('Error 404: Not Found')
+            ->assertSee("The page or record you're looking for doesn't exist or was removed.");
         $this->get('/')->assertOk()->assertDontSee('Page not found');
     }
 
@@ -71,7 +74,9 @@ class FriendlyErrorHandlingTest extends TestCase
     {
         $this->actingAs(User::factory()->create(['role' => 'staff', 'permissions' => []]))
             ->get(route('admin.permits.index'), ['X-Requested-With' => 'XMLHttpRequest', 'Accept' => 'text/html'])
-            ->assertForbidden()->assertHeader('X-Error-Modal', '1')->assertExactJson([
+            ->assertForbidden()->assertHeader('X-Error-Modal', '1')
+            ->assertHeader('X-Error-Code', 'Error 403: Forbidden (InsufficientScope)')
+            ->assertExactJson([
                 'title' => 'Access denied', 'message' => "You don't have permission to access this page or action.",
             ]);
     }

@@ -21,7 +21,9 @@ class PermitBlockchainRetryTest extends TestCase
     {
         [, $application] = $this->makeApprovedApplication();
         $staff = User::factory()->create(['role' => 'staff', 'permissions' => ['permits.review']]);
-        $this->actingAs($staff)->post(route('admin.permits.blockchain-retry', $application))->assertForbidden();
+        $this->actingAs($staff)->post(route('admin.permits.blockchain-retry', $application))
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
     }
 
     public function test_retry_records_a_permit_that_is_not_recorded_yet(): void

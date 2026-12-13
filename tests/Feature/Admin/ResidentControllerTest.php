@@ -228,7 +228,9 @@ class ResidentControllerTest extends TestCase
 
         $resident = CitizenProfile::query()->sole();
         $verify = route('admin.residents.verify-in-person', $resident);
-        $this->post($verify)->assertForbidden();
+        $this->post($verify)
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
         $this->get(route('admin.residents.index', ['take_photo' => $resident->id]))
             ->assertOk()->assertDontSee('id="takeResidentPhotoModal"', false);
         $this->get(route('admin.residents.index'))->assertOk()->assertDontSee('Take Resident Photo');
@@ -403,8 +405,12 @@ class ResidentControllerTest extends TestCase
     {
         $staff = User::factory()->create(['role' => 'staff', 'permissions' => []]);
 
-        $this->actingAs($staff)->get(route('admin.residents.index'))->assertForbidden();
-        $this->actingAs($staff)->post(route('admin.residents.store'), [])->assertForbidden();
+        $this->actingAs($staff)->get(route('admin.residents.index'))
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
+        $this->actingAs($staff)->post(route('admin.residents.store'), [])
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
         $this->assertDatabaseCount('citizen_profiles', 0);
     }
 

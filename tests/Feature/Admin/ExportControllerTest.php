@@ -156,12 +156,14 @@ class ExportControllerTest extends TestCase
         $staff = User::factory()->create(['role' => 'staff', 'permissions' => []]);
         $this->actingAs($staff)
             ->get(route('admin.exports.show', ['module' => 'permits']))
-            ->assertForbidden();
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
 
         $admin = User::factory()->create(['role' => 'admin']);
         $this->actingAs($admin)
             ->get(route('admin.exports.show', ['module' => 'unknown']))
-            ->assertNotFound();
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Page not found');
     }
 
     public function test_permitted_staff_can_download_their_module_export_as_a_pdf(): void

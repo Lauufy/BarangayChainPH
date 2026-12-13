@@ -22,7 +22,9 @@ class DocumentPreviewTest extends TestCase
         $url = route('citizen.documents.preview', $application);
 
         $this->get($url)->assertRedirect(route('login'));
-        $this->actingAs($otherResident)->get($url)->assertNotFound();
+        $this->actingAs($otherResident)->get($url)
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Page not found');
         $this->actingAs($resident)->get($url)->assertOk()
             ->assertSeeText($application->reference_number)
             ->assertSeeText('Blockchain proof')
@@ -31,7 +33,9 @@ class DocumentPreviewTest extends TestCase
             ->assertDontSee('data-download-url');
 
         $application->update(['status' => ServiceRequest::PENDING]);
-        $this->get($url)->assertNotFound();
+        $this->get($url)
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Page not found');
     }
 
     public function test_opening_the_current_permit_does_not_use_a_download(): void
@@ -143,7 +147,9 @@ class DocumentPreviewTest extends TestCase
             ->assertSee($issuanceLink, false)
             ->assertSee('href="https://sepolia.etherscan.io/tx/'.$revocationHash.'"', false);
 
-        $this->actingAs($otherResident)->get($preview)->assertNotFound()
+        $this->actingAs($otherResident)->get($preview)
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Page not found')
             ->assertDontSee($issuanceHash);
     }
 

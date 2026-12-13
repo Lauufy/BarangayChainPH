@@ -288,7 +288,8 @@ class IdentityVerificationDraftTest extends TestCase
 
         $this->actingAs($otherCitizen)
             ->get(route('citizen.identity-verification.staged-file', ['type' => 'document']))
-            ->assertNotFound();
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Page not found');
 
         Storage::disk('supabase')->assertExists($path);
     }

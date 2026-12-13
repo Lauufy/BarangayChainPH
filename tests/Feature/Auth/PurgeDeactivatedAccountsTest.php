@@ -97,7 +97,9 @@ class PurgeDeactivatedAccountsTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         $this->actingAs($admin)->get(route('admin.tickets.show', $ticket))
             ->assertOk()->assertSee('Please check my permit.')->assertSee('Former account');
-        $this->post(route('admin.tickets.reply', $ticket), ['body' => 'Testing a closed ticket.'])->assertForbidden();
+        $this->post(route('admin.tickets.reply', $ticket), ['body' => 'Testing a closed ticket.'])
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
     }
 
     public function test_failed_identity_cleanup_preserves_account_links_and_can_be_retried(): void

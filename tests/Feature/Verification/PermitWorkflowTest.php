@@ -273,7 +273,9 @@ class PermitWorkflowTest extends TestCase
             ->assertRedirect(route('admin.permits.show', $application))
             ->assertSessionHas('success', 'The permit print limit was updated.');
         $this->assertSame(4, $application->fresh()->print_limit);
-        $this->post(route('admin.permits.print', $application))->assertForbidden();
+        $this->post(route('admin.permits.print', $application))
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
     }
 
     public function test_printing_a_legacy_document_without_a_qr_does_not_regenerate_it(): void

@@ -29,7 +29,8 @@ class UserStatusTest extends TestCase
 
         $this->actingAs($staff)
             ->patch(route('admin.users.status', $citizen), ['status' => 'suspended'])
-            ->assertForbidden();
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
 
         $this->assertDatabaseHas('users', ['id' => $citizen->id, 'status' => 'active']);
     }

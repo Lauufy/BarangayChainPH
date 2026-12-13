@@ -123,7 +123,8 @@ class ContactMessageWorkflowTest extends TestCase
 
         $this->actingAs($staff)
             ->get(route('admin.contact-messages.index'))
-            ->assertForbidden();
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
     }
 
     public function test_staff_without_ticket_reply_permission_cannot_load_the_deferred_inquiry_table(): void
@@ -135,7 +136,8 @@ class ContactMessageWorkflowTest extends TestCase
 
         $this->actingAs($staff)
             ->get(route('admin.contact-messages.sections.table', ['communications_tab' => 'inquiries']))
-            ->assertForbidden();
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
     }
 
     public function test_failed_email_delivery_does_not_save_a_reply_or_mark_the_message_replied(): void

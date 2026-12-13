@@ -55,7 +55,9 @@ class AccountDeactivationTest extends TestCase
 
         $admin = User::factory()->create(['role' => 'admin']);
         $this->actingAs($admin)->get(route('admin.profile'))->assertOk()->assertDontSee('Deactivate Account');
-        $this->post(route('profile.deactivate'))->assertForbidden();
+        $this->post(route('profile.deactivate'))
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
 
         $this->assertSame('active', $admin->refresh()->status);
         $this->assertNull($admin->deactivated_at);

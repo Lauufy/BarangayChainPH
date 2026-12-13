@@ -112,7 +112,9 @@ class AdminDocumentAuthenticationTest extends TestCase
         $this->get($url)->assertStatus(409);
 
         $disk->delete($document->file_path);
-        $this->get($url)->assertNotFound();
+        $this->get($url)
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Page not found');
     }
 
     public function test_staff_without_document_permission_cannot_open_a_preview(): void
@@ -121,10 +123,15 @@ class AdminDocumentAuthenticationTest extends TestCase
         $staff = User::factory()->create(['role' => 'staff', 'permissions' => []]);
 
         $this->actingAs($staff)->get(route('admin.document-authentication.show', $document))
-            ->assertForbidden();
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
 
-        $this->get(route('admin.document-authentication.record', $document))->assertForbidden();
-        $this->get(route('admin.document-authentication.index', ['document' => $document->id]))->assertForbidden();
+        $this->get(route('admin.document-authentication.record', $document))
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
+        $this->get(route('admin.document-authentication.index', ['document' => $document->id]))
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
     }
 
     public function test_permit_shortcut_opens_its_document_record_and_preserves_release_staff_access(): void
@@ -147,8 +154,12 @@ class AdminDocumentAuthenticationTest extends TestCase
             ->assertDontSee('action="'.route('admin.permits.print', $permit).'"', false)
             ->assertDontSee($releaseUrl);
 
-        $this->get(route('admin.document-authentication.index'))->assertForbidden();
-        $this->get(route('admin.document-authentication.show', $document))->assertForbidden();
+        $this->get(route('admin.document-authentication.index'))
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
+        $this->get(route('admin.document-authentication.show', $document))
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
         $this->get($recordUrl)
             ->assertOk()
             ->assertSeeInOrder(['Submitted By', 'View Document', $permit->reference_number, 'Physical document release', 'Release record'])
@@ -184,7 +195,9 @@ class AdminDocumentAuthenticationTest extends TestCase
         $this->post($releaseUrl, [
             'document_id' => $document->id,
             'release_method' => 'resident_pickup',
-        ])->assertForbidden();
+        ])
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
     }
 
     public function test_a_stale_or_mismatched_document_cannot_release_a_replacement_permit(): void
@@ -208,7 +221,8 @@ class AdminDocumentAuthenticationTest extends TestCase
             ->assertRedirect($recordUrl)
             ->assertSessionHas('error');
         $this->post($releaseUrl, ['document_id' => $other->id, 'release_method' => 'resident_pickup'])
-            ->assertNotFound();
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Page not found');
 
         $this->assertNull($document->fresh()->released_at);
         $this->assertNull($next->fresh()->released_at);

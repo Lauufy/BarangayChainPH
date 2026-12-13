@@ -30,7 +30,8 @@ class StaffIdentityReviewAccessTest extends TestCase
     {
         $this->actingAs($this->staff([]))
             ->get(route('admin.identity-verification.index'))
-            ->assertForbidden();
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
     }
 
     public function test_admin_can_still_access_identity_review(): void
@@ -72,16 +73,20 @@ class StaffIdentityReviewAccessTest extends TestCase
 
         $this->actingAs($admin)
             ->get(route('admin.identity-verification.show', $draft))
-            ->assertNotFound();
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Page not found');
 
         $this->get(route('admin.identity-verification.document', $draft))
-            ->assertNotFound();
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Page not found');
 
         $this->get(route('admin.identity-verification.selfie', $draft))
-            ->assertNotFound();
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Page not found');
 
         $this->get(route('admin.identity-verification.document-back', $draft))
-            ->assertNotFound();
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Page not found');
     }
 
     public function test_identity_search_filters_results_and_preserves_the_query_across_pages(): void

@@ -47,7 +47,9 @@ class ReportAccessExportTest extends TestCase
             'processed_at' => now(),
         ]);
 
-        $this->actingAs($citizen)->get(route('admin.reports.index'))->assertForbidden();
+        $this->actingAs($citizen)->get(route('admin.reports.index'))
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
         $this->actingAs($staff)
             ->get(route('admin.reports.index'))
             ->assertOk()
@@ -61,13 +63,16 @@ class ReportAccessExportTest extends TestCase
             ->assertDontSee('Export');
         $this->actingAs($staff)
             ->get(route('admin.reports.tabs', ['tab' => 'requests']))
-            ->assertForbidden();
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
         $this->actingAs($staff)
             ->get(route('admin.exports.show', ['module' => 'reports', 'format' => 'csv']))
-            ->assertForbidden();
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
         $this->actingAs($staff)
             ->get(route('admin.exports.show', ['module' => 'reports', 'format' => 'pdf']))
-            ->assertForbidden();
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
         $this->actingAs($admin)->get(route('admin.reports.index'))->assertOk();
     }
 
@@ -568,6 +573,8 @@ class ReportAccessExportTest extends TestCase
             $this->actingAs($admin)->get($url)->assertOk();
         }
 
-        $this->actingAs($admin)->get($url)->assertTooManyRequests();
+        $this->actingAs($admin)->get($url)
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Too many attempts');
     }
 }

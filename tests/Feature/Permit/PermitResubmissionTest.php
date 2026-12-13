@@ -52,9 +52,13 @@ class PermitResubmissionTest extends TestCase
                 && str_contains(implode(' ', $mail->introLines), 'Upload a clearer photo.');
         });
         $this->assertSame(ServiceRequest::RESUBMISSION_REQUIRED, $application->fresh()->status);
-        $this->actingAs(User::factory()->create(['role' => 'citizen']))->get($edit)->assertNotFound();
+        $this->actingAs(User::factory()->create(['role' => 'citizen']))->get($edit)
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Page not found');
         $submit = route('citizen.resubmissions.submit', $application);
-        $this->post($submit)->assertNotFound();
+        $this->post($submit)
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Page not found');
         $this->actingAs($owner)->get($edit)->assertOk()->assertSee('Add the street number.');
         $payload = ['revision' => $revision->id, 'corrections' => ['address' => '14 Rizal Street', 'file_valid_id' => $old]];
         $this->post($submit, $payload)->assertSessionHasErrors('corrections.file_valid_id');
@@ -173,8 +177,12 @@ class PermitResubmissionTest extends TestCase
         Notification::fake();
         $application = ServiceRequest::factory()->create(['status' => ServiceRequest::PROCESSING]);
         $url = route('admin.permits.resubmission', $application);
-        $this->actingAs($application->user)->post($url)->assertForbidden();
-        $this->actingAs(User::factory()->create(['role' => 'staff', 'permissions' => []]))->post($url)->assertForbidden();
+        $this->actingAs($application->user)->post($url)
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
+        $this->actingAs(User::factory()->create(['role' => 'staff', 'permissions' => []]))->post($url)
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Access denied');
         $this->actingAs(User::factory()->create(['role' => 'admin']))->post($url, [
             'flags' => ['purpose'], 'notes' => ['purpose' => 'Specify the transaction.'],
         ])->assertSessionHasNoErrors();

@@ -70,7 +70,8 @@ class CitizenModulesTest extends TestCase
 
         foreach (array_keys($this->citizenModulePages()) as $routeName) {
             $this->get(route($routeName))
-                ->assertForbidden();
+                ->assertRedirect()
+                ->assertSessionHas('error_warning.title', 'Access denied');
         }
     }
 

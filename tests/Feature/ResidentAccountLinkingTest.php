@@ -61,7 +61,9 @@ class ResidentAccountLinkingTest extends TestCase
             ->assertSee($walkIn->reference_number)->assertDontSee($unrelated->reference_number);
         $this->get(route('citizen.dashboard.sections.recent'))->assertOk()->assertSee($walkIn->reference_number);
         $this->get(route('citizen.applications.show', $walkIn))->assertOk()->assertDontSee('Cancel Application');
-        $this->post(route('citizen.applications.cancel', $walkIn), ['cancellation_reason' => 'Attempt from linked account'])->assertNotFound();
+        $this->post(route('citizen.applications.cancel', $walkIn), ['cancellation_reason' => 'Attempt from linked account'])
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Page not found');
         $this->get(route('citizen.documents.sections.table'))->assertOk()->assertSee($issued->reference_number);
         $this->post(route('citizen.applications.print', $issued))->assertStatus(423);
         $chain->update(['recorded_at' => now()]);
@@ -69,8 +71,12 @@ class ResidentAccountLinkingTest extends TestCase
         $this->assertSame('0x'.str_repeat('a', 64), $chain->fresh()->tx_hash);
         $this->assertSame($originalApplication, $walkIn->fresh()->getAttributes());
         $this->assertSame($originalLink, $link->fresh()->getAttributes());
-        $this->actingAs($other)->get(route('citizen.applications.show', $walkIn))->assertNotFound();
-        $this->post(route('citizen.applications.print', $issued))->assertNotFound();
+        $this->actingAs($other)->get(route('citizen.applications.show', $walkIn))
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Page not found');
+        $this->post(route('citizen.applications.print', $issued))
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Page not found');
     }
 
     public function test_retired_routes_and_matching_details_cannot_claim_a_pending_resident_profile(): void
@@ -93,11 +99,15 @@ class ResidentAccountLinkingTest extends TestCase
 
         $this->actingAs($account)->get(route('citizen.profile'))->assertOk()
             ->assertDontSee('Request link')->assertDontSee($resident->resident_number);
-        $this->post('/citizen/profile/resident-link', ['resident_number' => $resident->resident_number])->assertNotFound();
-        $this->get(route('citizen.applications.show', $walkIn))->assertNotFound();
+        $this->post('/citizen/profile/resident-link', ['resident_number' => $resident->resident_number])->assertMethodNotAllowed();
+        $this->get(route('citizen.applications.show', $walkIn))
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Page not found');
         $this->actingAs($admin)->get(route('admin.users.index'))->assertOk()->assertDontSee('Resident Link Requests');
-        $this->get('/admin/residents/link-requests')->assertNotFound();
-        $this->post('/admin/residents/link-requests/'.$pending->id.'/approve')->assertNotFound();
+        $this->get('/admin/residents/link-requests')
+            ->assertRedirect()
+            ->assertSessionHas('error_warning.title', 'Page not found');
+        $this->post('/admin/residents/link-requests/'.$pending->id.'/approve')->assertMethodNotAllowed();
         $this->assertSame($attributes, $pending->fresh()->getAttributes());
         $this->assertNull($resident->fresh()->user_id);
     }

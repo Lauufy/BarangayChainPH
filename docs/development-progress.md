@@ -874,3 +874,14 @@ The migration files show that the catch-all RLS migration only covers tables pre
 - Added components/feedbacks/error-modal.blade.php to home and the admin, app, citizen, guest, legal and permit-verification layouts. Help inherits citizen. Used native dialog focus and Escape handling with existing Tailwind colors and resources/js/app.js fetch and XHR hooks. Public verifier rate limits and failed fallback destinations retain their status with a standalone warning.
 - Added FriendlyErrorHandlingTest and updated StaffPermissionsTest. These and PermitVerifyRateLimitTest, PermitVerificationTest, LoginControllerTest and GoogleLoginTest passed on PHP 8.4 with SQLite (74 tests, 562 assertions). Vite build and mocked fetch/XHR smoke checks passed.
 - Pending browser keyboard and mobile checks, PHP 8.3 verification and full suite. Other suites including IssuedResidentAccountActionsTest and AccountDeactivationTest still expect direct browser 403 responses and may need updated assertions.
+
+### Error popup regression checks (2026-12-13)
+
+- Updated 25 feature test files across admin, authentication, citizen, permits, reports, verification, resident linking and help. Browser denials check redirects and specific warning titles. Retired POST endpoints check HTTP 405 from Laravel's GET fallback. Existing JSON, data integrity and public verification assertions remain in place.
+- Fixed Tab and Shift+Tab leaving Close in resources/views/components/feedbacks/error-modal.blade.php. In the isolated local app with built assets, checked the missing-page redirect and AJAX popup at 1280x800 and 390x844. Esc, Close, keyboard containment and returning AJAX focus to the opener passed. No console errors. The signed-in Herd session timed out on initial navigation and the warning was not visible afterward. No physical mobile device was used.
+- Full php artisan test on PHP 8.4 with SQLite went from 40 failures to 589 passing, 3 PostgreSQL-only RLS skips, 0 failures (592 tests, 5,080 assertions). No dependency, schema or live database changes.
+
+### Warning card redesign (2026-12-13)
+
+- Updated bootstrap/app.php, resources/js/app.js, resources/views/components/feedbacks/error-modal.blade.php and FriendlyErrorHandlingTest. The compact card shows a fixed public error label under the explanation. No technical dropdown, exception data or action retry. AJAX retains the title/message JSON and receives the same label in X-Error-Code. Both close controls support focus wrap.
+- Full SQLite suite initiated before the last label change passed 589 with 3 PostgreSQL skips (5,084 assertions). Final FriendlyErrorHandlingTest passed all 11 (71 assertions), Vite build passed, and the isolated browser displayed the 403 label on desktop and 390x844 mobile. Checked both dismissal controls, Esc, Tab, Shift+Tab and AJAX focus return. No console errors. Removed the temporary storage/framework/popup-qa.php picked up in commit 6c3a3de. No database changes.
