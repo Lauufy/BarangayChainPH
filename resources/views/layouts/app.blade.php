@@ -44,6 +44,7 @@
 
     <x:feedbacks.toast />
 
+    <x-feedbacks.error-modal />
 </body>
 
 </html>

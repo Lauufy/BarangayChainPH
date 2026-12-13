@@ -30,11 +30,7 @@
             <div class="flex min-h-0 flex-1 gap-4 sm:gap-6">
                 {{-- Photo: about 42% of the card --}}
                 <div class="relative min-h-44 w-[42%] shrink-0">
-                    @if ($user->citizenProfile?->photo_path)
-                        <img src="{{ route('citizen.profile.photo.show') }}?v={{ $user->citizenProfile->updated_at?->timestamp }}"
-                            alt="Profile photo"
-                            class="ring-(--white)/80 absolute inset-0 size-full rounded-md object-cover ring-2">
-                    @elseif ($verification->selfie_path)
+                    @if ($verification->selfie_path)
                         <img src="{{ route('citizen.identity-verification.file', ['verification' => $verification, 'type' => 'selfie']) }}"
                             alt="Verification selfie"
                             class="ring-(--white)/80 absolute inset-0 size-full rounded-md object-cover ring-2">
@@ -134,16 +130,6 @@
             </svg>
             Flip card
         </button>
-
-        <a href="{{ route('citizen.profile') }}"
-            class="border-(--gray-300) bg-(--white) text-(--gray-700) hover:bg-(--gray-50) focus-visible:ring-(--blue-300) dark:border-(--gray-600) dark:bg-(--gray-800) dark:text-(--gray-200) dark:hover:bg-(--gray-700) inline-flex w-full items-center justify-center gap-2 rounded-md border px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 sm:w-auto">
-            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
-                aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round"
-                    d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a48.4 48.4 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.8 48.8 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316ZM16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z" />
-            </svg>
-            Change photo on your profile
-        </a>
     </div>
 
     {{-- One listener on the document, so it keeps working when the layout refreshes the page content --}}

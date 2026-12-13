@@ -285,7 +285,7 @@ class OtpController extends Controller
         $request->session()->regenerate();
 
         return redirect()
-            ->route($user->isCitizen() ? 'citizen.dashboard' : 'admin.dashboard')
+            ->intended(route($user->isCitizen() ? 'citizen.dashboard' : 'admin.dashboard'))
             ->with('success', 'You are now logged in successfully.');
     }
 

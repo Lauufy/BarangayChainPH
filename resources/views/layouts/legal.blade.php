@@ -35,6 +35,7 @@
         </span>
     </footer>
 
+    <x-feedbacks.error-modal />
 </body>
 
 </html>

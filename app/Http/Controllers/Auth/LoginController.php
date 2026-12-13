@@ -204,7 +204,7 @@ class LoginController extends Controller
             Auth::login($user, $remember);
 
             return redirect()
-                ->route($user->role === 'citizen' ? 'citizen.dashboard' : 'admin.dashboard')
+                ->intended(route($user->role === 'citizen' ? 'citizen.dashboard' : 'admin.dashboard'))
                 ->with('success', 'You are now logged in successfully.');
         }
 

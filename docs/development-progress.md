@@ -862,3 +862,15 @@ The migration files show that the catch-all RLS migration only covers tables pre
 - Updated docs/blockchain-deployment.md with commit checks, build precautions and a fresh controlled citizen reissue workflow using three receipts. Reviewed Docker startup, permit mode, PDF markings and replacement processing. No application, dependency, database or deployment changes.
 - HEAD e7b1f1c on main contained only the three lockfiles of the seven required paths checked. Include the four untracked paths and intended edits before pushing. Review the dashboard control removals. Confirm target settings, backup, migration approval, issuer and notification isolation before live testing.
 - npm blockchain production audit found zero. Full audit flagged 13 high and 5 moderate affected packages including transitive findings from zod, glob and minimatch. Hardhat is used before pruning. Assess major version changes in isolation. Phase 5H results stand. No new PHP test run for documentation only.
+
+### Digital ID photo (2026-12-13)
+
+- Updated resources/views/citizen/identity-verifications/digital-id.blade.php to use the verification selfie and existing initial fallback. Removed the profile link. Profile editing and database unchanged.
+- IdentityVerificationPhotoTest and Citizen/ProfileControllerTest passed (4 tests, 68 assertions). Card display checked in source only.
+
+### Friendly browser and AJAX errors (2026-12-13)
+
+- Added centralized 401, 403, 404, 419, 429 and 500 handling in bootstrap/app.php, a routes/web.php fallback, and intended redirects in LoginController, OtpController and GoogleController. Reused the role dashboards, Laravel sessions, existing authorization and production debug guard. No database changes.
+- Added components/feedbacks/error-modal.blade.php to home and the admin, app, citizen, guest, legal and permit-verification layouts. Help inherits citizen. Used native dialog focus and Escape handling with existing Tailwind colors and resources/js/app.js fetch and XHR hooks. Public verifier rate limits and failed fallback destinations retain their status with a standalone warning.
+- Added FriendlyErrorHandlingTest and updated StaffPermissionsTest. These and PermitVerifyRateLimitTest, PermitVerificationTest, LoginControllerTest and GoogleLoginTest passed on PHP 8.4 with SQLite (74 tests, 562 assertions). Vite build and mocked fetch/XHR smoke checks passed.
+- Pending browser keyboard and mobile checks, PHP 8.3 verification and full suite. Other suites including IssuedResidentAccountActionsTest and AccountDeactivationTest still expect direct browser 403 responses and may need updated assertions.

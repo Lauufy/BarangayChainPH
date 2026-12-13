@@ -50,7 +50,7 @@ class StaffPermissionsTest extends TestCase
             ->assertDontSee($resident->name)
             ->assertDontSee($permit->reference_number);
 
-        $this->get(route('admin.dashboard.sections.recent'))->assertForbidden();
+        $this->get(route('admin.dashboard.sections.recent'))->assertRedirect()->assertSessionHas('error_warning.title', 'Access denied');
         Event::assertNotDispatched($retrieved);
 
         $this->actingAs($this->staff(['permits.review']))
@@ -74,7 +74,7 @@ class StaffPermissionsTest extends TestCase
         ];
 
         foreach ($pages as $route => $permission) {
-            $this->actingAs($this->staff())->get(route($route))->assertForbidden();
+            $this->actingAs($this->staff())->get(route($route))->assertRedirect()->assertSessionHas('error_warning.title', 'Access denied');
             $this->actingAs($this->staff([$permission]))->get(route($route))->assertOk();
         }
     }
@@ -175,7 +175,7 @@ class StaffPermissionsTest extends TestCase
             ->put(route('admin.users.permissions.update', $staff), [
                 'permissions' => array_keys(config('permissions.list')),
             ])
-            ->assertForbidden();
+            ->assertRedirect()->assertSessionHas('error_warning.title', 'Access denied');
 
         $this->assertSame(['users.view', 'users.manage-permissions'], $staff->fresh()->permissions);
     }
@@ -370,7 +370,7 @@ class StaffPermissionsTest extends TestCase
                 'department' => 'Records',
                 'position' => 'Clerk',
             ])
-            ->assertForbidden();
+            ->assertRedirect()->assertSessionHas('error_warning.title', 'Access denied');
 
         $this->put(route('admin.users.update', $target), [
             'name' => $target->name,
@@ -382,7 +382,7 @@ class StaffPermissionsTest extends TestCase
             'password' => 'ChangedPass123!',
             'password_confirmation' => 'ChangedPass123!',
             'permissions' => array_keys(config('permissions.list')),
-        ])->assertForbidden();
+        ])->assertRedirect()->assertSessionHas('error_warning.title', 'Access denied');
 
         $this->put(route('admin.users.update', $target), [
             'name' => 'Updated Staff Name',
@@ -394,7 +394,7 @@ class StaffPermissionsTest extends TestCase
             'permissions' => array_keys(config('permissions.list')),
         ])->assertRedirect(route('admin.users.index'));
 
-        $this->post(route('admin.users.store'), ['role' => 'admin'])->assertForbidden();
+        $this->post(route('admin.users.store'), ['role' => 'admin'])->assertRedirect()->assertSessionHas('error_warning.title', 'Access denied');
 
         $this->assertSame('citizen', $citizen->fresh()->role);
         $this->assertSame(['permits.review'], $target->fresh()->permissions);
@@ -407,7 +407,7 @@ class StaffPermissionsTest extends TestCase
 
         $this->actingAs($admin)
             ->get(route('admin.users.permissions', $admin))
-            ->assertNotFound();
+            ->assertRedirect()->assertSessionHas('error_warning.title', 'Page not found');
 
         $this->actingAs($admin)
             ->get(route('admin.users.permissions', $staff))

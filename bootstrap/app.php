@@ -6,7 +6,11 @@ use App\Http\Middleware\PermissionMiddleware;
 use App\Http\Middleware\PreventBackHistory;
 use App\Http\Middleware\RoleMiddleware;
 use App\Http\Middleware\SecurityHeaders;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Http\Request;
 
@@ -48,5 +52,91 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        $exceptions->render(function (Throwable $error, Request $request) {
+            if ($error instanceof ValidationException || $error instanceof HttpResponseException) {
+                return null;
+            }
+
+            $status = match (true) {
+                $error instanceof AuthenticationException => 401,
+                $error instanceof HttpExceptionInterface => $error->getStatusCode(),
+                default => 500,
+            };
+
+            $warning = match ($status) {
+                401 => ['title' => 'Login required', 'message' => 'Please log in to continue.'],
+                403 => ['title' => 'Access denied', 'message' => "You don't have permission to access this page or action."],
+                404 => ['title' => 'Page not found', 'message' => "The page or record you're looking for doesn't exist or was removed."],
+                419 => ['title' => 'Session expired', 'message' => 'Your session expired. Please try again.'],
+                429 => ['title' => 'Too many attempts', 'message' => 'Too many attempts. Please wait a moment.'],
+                500 => ['title' => 'Something went wrong', 'message' => 'Something went wrong on our side. Please try again.'],
+                default => null,
+            };
+            if (! $warning) {
+                return null;
+            }
+
+            $headers = $error instanceof HttpExceptionInterface
+                ? array_intersect_key($error->getHeaders(), array_flip(['Retry-After', 'X-RateLimit-Limit', 'X-RateLimit-Remaining']))
+                : [];
+
+            if ($request->expectsJson() || $request->ajax() || $request->is('api/*')) {
+                return response()->json($warning, $status, $headers + ['X-Error-Modal' => '1']);
+            }
+
+            // Keep the public verifier's rate-limit response and stop failed redirect chains.
+            $terminal = static fn () => response()->view('components.feedbacks.error-modal', [
+                'standalone' => true, 'warning' => $warning,
+            ], $status, $headers);
+
+            if (! $request->hasSession() || ! $request->session()->isStarted()
+                || ($status === 429 && $request->routeIs('permits.verify*'))) {
+                return $terminal();
+            }
+
+            $session = $request->session();
+            $origin = $request->getSchemeAndHttpHost();
+            $previous = $request->headers->get('referer') ?? $session->previousUrl();
+            $current = $request->url();
+            $failedTarget = $session->get('warning_target') === $current;
+
+            // A failed database connection may also prevent resolving the session user.
+            try {
+                $user = $request->user();
+            } catch (Throwable $lookupError) {
+                report($lookupError);
+
+                return $terminal();
+            }
+
+            if ($status === 401 && ! $user) {
+                $target = route('login');
+                $session->forget('url.intended');
+                if ($request->isMethod('GET') && ! $request->routeIs('login')) {
+                    $session->put('url.intended', $request->fullUrl());
+                }
+            } else {
+                $fallback = match ($user?->role) {
+                    'admin', 'staff' => route('admin.dashboard'),
+                    'citizen' => route('citizen.dashboard'),
+                    default => route('home'),
+                };
+                $safe = $previous && ($previous === $origin || str_starts_with($previous, $origin.'/'))
+                    && ! preg_match('/[\\\\\x00-\x20]/', $previous)
+                    && rtrim(strtok($previous, '?#'), '/') !== $current
+                    && ! ($user && strtok($previous, '?#') === route('login'));
+                $target = $safe && ! $failedTarget ? $previous : $fallback;
+            }
+
+            $path = rtrim(strtok($target, '?#'), '/');
+            if ($path === $current) {
+                return $terminal();
+            }
+
+            return redirect()->to($target, 302, $headers)
+                ->with('warning_target', $path)
+                ->with('error_warning', $warning);
+        });
     })
     ->create();

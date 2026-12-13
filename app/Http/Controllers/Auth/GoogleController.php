@@ -343,7 +343,7 @@ class GoogleController extends Controller
         Auth::login($user);
         $this->audit('auth.google_login', $user);
 
-        return redirect()->route('citizen.dashboard')
+        return redirect()->intended(route('citizen.dashboard'))
             ->with('success', 'You are now logged in with Google.');
     }
 

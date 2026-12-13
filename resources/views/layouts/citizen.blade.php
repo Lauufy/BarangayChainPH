@@ -438,6 +438,7 @@
             });
         });
     </script>
+    <x-feedbacks.error-modal />
 </body>
 
 </html>

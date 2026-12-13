@@ -874,6 +874,7 @@
         data-api="https://www.tuqlas.com" defer></script>
 
     <x-govern-footer />
+    <x-feedbacks.error-modal />
 </body>
 
 </html>

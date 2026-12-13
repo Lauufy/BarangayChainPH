@@ -9,7 +9,7 @@
     <meta name="color-scheme" content="light">
     <title>@yield('title') | {{ $barangayName }}</title>
     <link rel="icon" type="image/png" href="{{ asset('img/branding/barangaychain-lg1.png') }}">
-    @vite(['resources/css/app.css'])
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
     @stack('head')
 </head>
 
@@ -64,6 +64,7 @@
     <x-partials.section-footer :container="$shell" />
 
     @stack('scripts')
+    <x-feedbacks.error-modal />
 </body>
 
 </html>
