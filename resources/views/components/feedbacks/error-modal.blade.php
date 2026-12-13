@@ -17,7 +17,7 @@
 
 <dialog id="error-warning" aria-labelledby="error-warning-title" aria-describedby="error-warning-message"
     role="alertdialog" @if ($warning) data-warning @endif
-    class="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-[25rem] overflow-y-auto rounded-lg border border-slate-200 bg-white p-5 text-slate-900 shadow-xl backdrop:bg-slate-950/50 dark:border-white/10 dark:bg-(--blue-850) dark:text-white">
+    class="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-100 overflow-y-auto rounded-lg border border-slate-200 bg-white p-5 text-slate-900 shadow-xl backdrop:bg-slate-950/50 dark:border-white/10 dark:bg-(--blue-850) dark:text-white">
     <form method="dialog">
         <header class="flex items-center gap-3">
             <span class="grid size-8 shrink-0 place-items-center rounded-full bg-red-50 text-red-600 ring-4 ring-red-50/60 dark:bg-red-400/10 dark:text-red-300 dark:ring-red-400/5">
@@ -37,7 +37,7 @@
 
         <p id="error-warning-message" class="mt-3 text-sm leading-relaxed text-slate-600 dark:text-slate-200">{{ $warning['message'] ?? '' }}</p>
         <code data-error-code
-            class="mt-3 block break-words font-mono text-xs leading-5 text-slate-500 dark:text-slate-300">{{ $warning['code'] ?? '' }}</code>
+            class="mt-3 block wrap-break-word font-mono text-xs leading-5 text-slate-500 dark:text-slate-300">{{ $warning['code'] ?? '' }}</code>
 
         <footer class="mt-3 flex justify-end border-t border-slate-200 pt-4 dark:border-white/10">
             <button type="submit" autofocus
