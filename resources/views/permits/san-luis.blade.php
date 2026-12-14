@@ -334,8 +334,8 @@
                 <p>Issued this {{ $date }} at Barangay San Luis, Antipolo City, Province of Rizal,
                     {{ $beta ? 'for beta testing only.' : 'for whatever legal purpose it may serve.' }}</p>
             @else
-                <p class="identity">This is to certify that <u>{{ $name }}</u>, <u>{{ $age }}</u>
-                    years of age, {{ $nationality }}, and presently residing at <u>{{ $address }}</u>,
+                <p class="identity">This is to certify that <u data-applicant="name">{{ $name }}</u>, <u data-applicant="age">{{ $age }}</u>
+                    years of age, <span data-applicant="nationality">{{ $nationality }}</span>, and presently residing at <u data-applicant="address">{{ $address }}</u>,
                     @if ($indigency)
                         is an indigent with no known source of income or livelihood.
                     @elseif ($clearance)

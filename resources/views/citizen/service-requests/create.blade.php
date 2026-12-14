@@ -41,7 +41,7 @@
             </h1>
             <p class="{{ $sub }} mx-auto mt-2 max-w-3xl">
                 @if ($adminAssisted ?? false)
-                    Review the resident’s details, inspect identity, complete the application, and attach the required documents.
+                    Enter the applicant’s details, inspect identity, complete the application, and attach supporting documents if available.
                 @else
                     Review your verified details, complete the required fields, and attach your documents before submitting.
                 @endif
@@ -55,27 +55,37 @@
         <form id="apply-form" data-validate data-validation-steps method="POST"
             action="{{ $formAction }}" enctype="multipart/form-data" novalidate>
             @csrf
+            @if ($adminAssisted ?? false)
+                <input type="hidden" name="submission_token" value="{{ $submissionToken }}">
+            @endif
 
             <div data-panel="1" class="space-y-4">
-                @include('citizen.service-requests.app-info', ['prefix' => 'profile_'])
+                @include('citizen.service-requests.app-info', ['prefix' => 'profile_', 'editable' => $adminAssisted ?? false])
                 @include('citizen.service-requests.app-details')
-                @if ($requirements->isNotEmpty())
-                    @include('citizen.service-requests.documents')
-                @endif
                 @if ($adminAssisted ?? false)
                     <section class="{{ $card }} space-y-4" aria-labelledby="walk-in-check-heading">
                         <div>
-                            <h3 id="walk-in-check-heading" class="{{ $h3 }}">Identity and resident confirmation</h3>
-                            <p class="{{ $sub }} mt-1">Record how staff checked the resident’s identity and how the resident confirmed consent.</p>
+                            <h3 id="walk-in-check-heading" class="{{ $h3 }}">Identity and applicant confirmation</h3>
+                            <p class="{{ $sub }} mt-1">Record how staff checked the applicant’s identity and how the applicant confirmed consent.</p>
                         </div>
+                        @if ($registeredResident ?? null)
+                            <label class="flex items-start gap-3 text-sm text-(--gray-800) dark:text-(--gray-100)">
+                                <input type="checkbox" name="account_match_confirmed" value="1" required @checked(old('account_match_confirmed')) class="mt-0.5 size-4 rounded border-(--gray-400) text-(--blue-700) focus:ring-(--blue-600)">
+                                <span>I checked the applicant’s original ID and confirm this is the applicant’s existing account.</span>
+                            </label>
+                            @error('account_match_confirmed')<p role="alert" class="text-sm text-red-700 dark:text-red-300">{{ $message }}</p>@enderror
+                        @endif
                         <x-form.input light name="verification_method" label="Identity verification method" type="select" required :options="$verificationMethods" :value="old('verification_method')" />
                         <x-form.input light name="consent_method" label="Consent provided by resident" type="select" required :options="['verbal' => 'Verbal confirmation', 'written' => 'Written consent']" :value="old('consent_method')" />
                         <label class="flex items-start gap-3 text-sm text-(--gray-800) dark:text-(--gray-100)">
-                            <input type="checkbox" name="resident_confirmed" value="1" required @checked(old('resident_confirmed')) class="mt-0.5 size-4 rounded border-(--gray-400) text-(--blue-700) focus:ring-(--blue-600)">
-                            <span>The resident reviewed these details and confirmed the application is accurate.</span>
+                            <input type="checkbox" name="applicant_confirmed" value="1" required @checked(old('applicant_confirmed')) class="mt-0.5 size-4 rounded border-(--gray-400) text-(--blue-700) focus:ring-(--blue-600)">
+                            <span>Staff/admin reviewed these details and confirmed the application is accurate.</span>
                         </label>
-                        @error('resident_confirmed')<p role="alert" class="text-sm text-red-700 dark:text-red-300">{{ $message }}</p>@enderror
+                        @error('applicant_confirmed')<p role="alert" class="text-sm text-red-700 dark:text-red-300">{{ $message }}</p>@enderror
                     </section>
+                @endif
+                @if ($requirements->isNotEmpty())
+                    @include('citizen.service-requests.documents')
                 @endif
             </div>
 
@@ -107,14 +117,24 @@
         </div>
     </div>
 
-    <div
-        class="border-(--blue-200) bg-(--blue-50) text-(--gray-800) dark:border-(--blue-800) dark:text-(--gray-200) mt-4 rounded-md border px-4 py-3 text-sm dark:bg-[color-mix(in_srgb,var(--blue-900)_40%,transparent)]">
-        Need to correct your profile? Update it through your
-        <a href="{{ ($adminAssisted ?? false) ? $walkInResident->directoryUrl(auth()->user(), ['edit_resident' => $walkInResident->id, 'return_to_walk_in' => 1]) : route('citizen.profile') }}"
-            class="text-(--blue-700) hover:text-(--blue-800) dark:text-(--blue-300) dark:hover:text-(--blue-200) font-semibold underline">verified
-            profile page</a>
-        before applying.
-    </div>
+    @if ($adminAssisted ?? false)
+        <p role="note" class="mt-4 rounded-md border border-(--blue-200) bg-(--blue-50) px-4 py-3 text-sm text-(--gray-800) dark:border-(--blue-800) dark:bg-[color-mix(in_srgb,var(--blue-900)_40%,transparent)] dark:text-(--gray-200)">
+            @if ($registeredResident ?? null)
+                This application will be linked to the confirmed resident account. No new account or profile will be created.
+            @else
+                This application is saved without creating a resident profile or online account.
+            @endif
+        </p>
+    @else
+        <div
+            class="border-(--blue-200) bg-(--blue-50) text-(--gray-800) dark:border-(--blue-800) dark:text-(--gray-200) mt-4 rounded-md border px-4 py-3 text-sm dark:bg-[color-mix(in_srgb,var(--blue-900)_40%,transparent)]">
+            Need to correct your profile? Update it through your
+            <a href="{{ route('citizen.profile') }}"
+                class="text-(--blue-700) hover:text-(--blue-800) dark:text-(--blue-300) dark:hover:text-(--blue-200) font-semibold underline">verified
+                profile page</a>
+            before applying.
+        </div>
+    @endif
 
     <script>
         (() => {
@@ -123,46 +143,49 @@
             const form = $('apply-form');
             const LAST = {{ count($steps) }};
             const purposeTemplate = @json($service['purpose_template']);
+            const applicantFieldsEditable = @json($adminAssisted ?? false);
+            const applicationDate = new Date(@json(now('Asia/Manila')->toDateString()) + 'T00:00:00');
+            const preview = $('certificate-preview');
             let step = 1;
 
-            // Privacy notice gate on the last step.
-            // Stays accepted once accepted, including after a validation error (old value).
-            const privacy = $('agree_privacy');
+            const requiresPrivacyConsent = !applicantFieldsEditable;
+            const privacy = requiresPrivacyConsent ? $('agree_privacy') : null;
             const privacyDialog = $('application-privacy-consent-dialog');
             const syncPrivacy = () => {
-                const ok = privacy.value === '1';
+                const ok = !requiresPrivacyConsent || privacy.value === '1';
                 $('review-content').classList.toggle('hidden', !ok);
                 form.querySelector('[name="agree_truth"]').required = ok;
                 $('submit-wrap').classList.toggle('hidden', !(step === LAST && ok));
 
-                // The dialog has its own Cancel, so hide the bottom bar until it is accepted.
                 $('actions-bar').hidden = !ok;
 
-                if (!ok && !privacyDialog.open) privacyDialog.showModal();
+                if (requiresPrivacyConsent && !ok && !privacyDialog.open) privacyDialog.showModal();
             };
-            $('privacy-accept').addEventListener('click', () => {
-                privacy.value = '1';
-                privacyDialog.close();
-                syncPrivacy();
-                $('review-heading').focus({
-                    preventScroll: true
+            if (requiresPrivacyConsent) {
+                $('privacy-accept').addEventListener('click', () => {
+                    privacy.value = '1';
+                    privacyDialog.close();
+                    syncPrivacy();
+                    $('review-heading').focus({
+                        preventScroll: true
+                    });
+                    window.scrollTo({
+                        top: 0,
+                        behavior: 'smooth'
+                    });
                 });
-                window.scrollTo({
-                    top: 0,
-                    behavior: 'smooth'
-                });
-            });
 
-            function cancelPrivacyConsent() {
-                privacy.value = '';
-                if (privacyDialog.open) privacyDialog.close();
-                goTo(LAST - 1);
+                function cancelPrivacyConsent() {
+                    privacy.value = '';
+                    if (privacyDialog.open) privacyDialog.close();
+                    goTo(LAST - 1);
+                }
+                $('privacy-cancel').addEventListener('click', cancelPrivacyConsent);
+                privacyDialog.addEventListener('cancel', (event) => {
+                    event.preventDefault();
+                    cancelPrivacyConsent();
+                });
             }
-            $('privacy-cancel').addEventListener('click', cancelPrivacyConsent);
-            privacyDialog.addEventListener('cancel', (event) => {
-                event.preventDefault();
-                cancelPrivacyConsent();
-            });
 
             // Value of an application field ("Others" uses the description box)
             const answer = (key) => {
@@ -203,9 +226,61 @@
                 sync();
             });
 
-            const preview = $('certificate-preview');
+            all('[data-expiry-months]').forEach((preset) => {
+                preset.addEventListener('click', () => {
+                    const date = new Date(applicationDate);
+                    const day = date.getDate();
+                    const months = Number(preset.dataset.expiryMonths);
+
+                    date.setDate(1);
+                    date.setMonth(date.getMonth() + months);
+                    date.setDate(Math.min(day, new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()));
+
+                    form.elements.namedItem('expires_at').value = [
+                        date.getFullYear(),
+                        String(date.getMonth() + 1).padStart(2, '0'),
+                        String(date.getDate()).padStart(2, '0'),
+                    ].join('-');
+                });
+            });
+
+            const applicantValue = (key) => form.querySelector(`[name="profile_${key}"]`)?.value.trim() ?? '';
+
+            function applicantAge() {
+                const value = applicantValue('date_of_birth');
+                if (!value) return '';
+
+                const birthDate = new Date(value + 'T00:00:00');
+                const today = applicationDate;
+                let age = today.getFullYear() - birthDate.getFullYear();
+                if (today.getMonth() < birthDate.getMonth()
+                    || (today.getMonth() === birthDate.getMonth() && today.getDate() < birthDate.getDate())) {
+                    age--;
+                }
+
+                return age >= 0 ? String(age) : '';
+            }
+
+            function syncApplicantSummary() {
+                if (!applicantFieldsEditable) return;
+
+                const valueFor = (key) => key === 'age' ? applicantAge() : applicantValue(key);
+                all('[data-applicant-display]').forEach((field) => {
+                    field.value = valueFor(field.dataset.applicantDisplay);
+                });
+                all('[data-applicant-review]').forEach((field) => {
+                    field.value = valueFor(field.dataset.applicantReview);
+                });
+                all('[data-applicant]').forEach((field) => {
+                    field.textContent = valueFor(field.dataset.applicant) || '________';
+                });
+                preview?.contentDocument?.querySelectorAll('[data-applicant]').forEach((field) => {
+                    field.textContent = valueFor(field.dataset.applicant) || '________';
+                });
+            }
 
             function updatePreview() {
+                syncApplicantSummary();
                 if (!preview) {
                     $('preview-purpose').textContent = (PURPOSE && answer(PURPOSE)) || '—';
                     return;
@@ -230,6 +305,10 @@
                 });
             }
             preview?.addEventListener('load', updatePreview);
+            all('[data-applicant-input]').forEach((field) => {
+                field.addEventListener('input', syncApplicantSummary);
+                field.addEventListener('change', syncApplicantSummary);
+            });
 
             function goTo(next) {
                 step = next;
@@ -245,6 +324,7 @@
                 if (step === 2) updatePreview();
                 if (step === LAST) {
                     all('[data-review]').forEach((el) => el.value = answer(el.dataset.review));
+                    syncApplicantSummary();
                     all('[data-review-file]').forEach((el) => el.value = $('req-' + el.dataset.reviewFile).files[0]
                         ?.name || 'No file');
                 }

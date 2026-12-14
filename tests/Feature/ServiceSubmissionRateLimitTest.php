@@ -62,6 +62,7 @@ class ServiceSubmissionRateLimitTest extends TestCase
                 ->assertDontSee('data-panel="4"', false)
                 ->assertSee('id="back-button" href="'.route('citizen.services').'"', false)
                 ->assertSee('>Back</a>', false)
+                ->assertSee('application-privacy-consent-dialog')
                 ->assertDontSee('/admin/permits/walk-in');
 
             $response->assertSee('profile_email')->assertSee('profile_date_of_birth')

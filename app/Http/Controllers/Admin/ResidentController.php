@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\StoreResidentIdCaptureRequest;
 use App\Models\CitizenProfile;
 use App\Models\IdentityVerification;
 use App\Models\User;
@@ -13,6 +14,7 @@ use App\Support\Phone;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -118,42 +120,11 @@ class ResidentController extends Controller
             $data['zip_code'] ?? null,
         ]));
 
-        $normalizedName = mb_strtolower(trim($data['full_name']));
-        $normalizedBarangay = mb_strtolower(trim($data['barangay']));
-
-        $resident = DB::transaction(function () use ($request, $data, $normalizedName, $normalizedBarangay): CitizenProfile {
-            // Serialize same-key registrations on PostgreSQL so simultaneous staff submissions cannot bypass the check.
-            if (DB::getDriverName() === 'pgsql') {
-                DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', [
-                    $normalizedName.'|'.$data['date_of_birth'].'|'.$normalizedBarangay,
-                ]);
-            }
-
-            $duplicate = CitizenProfile::query()
-                ->activeInRegistry()
-                ->whereDate('date_of_birth', $data['date_of_birth'])
-                ->whereRaw('LOWER(TRIM(barangay)) = ?', [$normalizedBarangay])
-                ->where(function ($query) use ($normalizedName): void {
-                    $query->whereRaw('LOWER(TRIM(full_name)) = ?', [$normalizedName])
-                        ->orWhereHas('user', fn ($users) => $users->whereRaw('LOWER(TRIM(name)) = ?', [$normalizedName]));
-                })
-                ->exists();
-
-            if ($duplicate) {
-                throw ValidationException::withMessages([
-                    'full_name' => 'A resident with the same name, birth date, and barangay already exists. Review that profile before registering another.',
-                ]);
-            }
-
-            return CitizenProfile::create([
-                ...$data,
-                'registered_by' => $request->user()->id,
-            ]);
-        });
+        $resident = DB::transaction(fn (): CitizenProfile => $this->createResidentProfile($request, $data));
 
         if ($request->boolean('walk_in_return') && $request->user()->hasPermission('permits.walk-in')) {
-            return redirect()->route('admin.permits.walk-in.services', $resident)
-                ->with('success', 'Resident registered. Complete any missing profile details before starting the application.');
+            return redirect()->route('admin.permits.walk-in.manual')
+                ->with('success', 'Resident registered. Choose a service to start a separate walk-in application.');
         }
 
         if ($request->user()->hasPermission('residents.verify-in-person')) {
@@ -170,6 +141,107 @@ class ResidentController extends Controller
         }
 
         return redirect()->route('admin.residents.index')->with('success', 'Resident registered successfully.');
+    }
+
+    public function createWithId(): View
+    {
+        return view('admin.residents.register-with-id', [
+            'documentTypes' => config('identity_documents'),
+        ]);
+    }
+
+    public function storeWithId(StoreResidentIdCaptureRequest $request): RedirectResponse
+    {
+        $data = $request->validated();
+        $profileData = Arr::only($data, [
+            'full_name',
+            'date_of_birth',
+            'barangay',
+            'contact_phone',
+            'contact_email',
+            'gender',
+            'civil_status',
+            'nationality',
+            'religion',
+            'occupation',
+            'house_number',
+            'street',
+            'place_of_birth',
+            'city_municipality',
+            'province',
+            'zip_code',
+        ]);
+        $profileData['address'] = implode(', ', array_filter([
+            $profileData['house_number'] ?? null,
+            $profileData['street'] ?? null,
+            $profileData['barangay'],
+            $profileData['city_municipality'] ?? null,
+            $profileData['province'] ?? null,
+            $profileData['zip_code'] ?? null,
+        ]));
+
+        $resident = DB::transaction(function () use ($request, $profileData): CitizenProfile {
+            $resident = $this->createResidentProfile($request, $profileData);
+            $now = now();
+            $verification = $resident->identityVerifications()->make([
+                'user_id' => null,
+                'status' => IdentityVerification::VERIFIED,
+                'verification_method' => IdentityVerification::IN_PERSON,
+                'document_type' => null,
+                'document_path' => null,
+                'document_back_key' => null,
+                'selfie_path' => null,
+                'selfie_source' => null,
+                'consented_at' => $now,
+                'submitted_at' => $now,
+                'reviewed_by' => $request->user()->id,
+                'reviewed_at' => $now,
+            ]);
+            $verification->forceFill([
+                'approved_identity' => [
+                    'name' => trim($profileData['full_name']),
+                    'date_of_birth' => $profileData['date_of_birth'],
+                ],
+            ])->save();
+
+            return $resident;
+        });
+
+        return redirect()->route('admin.residents.index', ['view_resident' => $resident->id])
+            ->with('success', 'Resident profile created and ID verified in person. Captured ID images were not retained.');
+    }
+
+    private function createResidentProfile(Request $request, array $data): CitizenProfile
+    {
+        $normalizedName = mb_strtolower(trim($data['full_name']));
+        $normalizedBarangay = mb_strtolower(trim($data['barangay']));
+
+        if (DB::getDriverName() === 'pgsql') {
+            DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', [
+                $normalizedName.'|'.$data['date_of_birth'].'|'.$normalizedBarangay,
+            ]);
+        }
+
+        $duplicate = CitizenProfile::query()
+            ->activeInRegistry()
+            ->whereDate('date_of_birth', $data['date_of_birth'])
+            ->whereRaw('LOWER(TRIM(barangay)) = ?', [$normalizedBarangay])
+            ->where(function ($query) use ($normalizedName): void {
+                $query->whereRaw('LOWER(TRIM(full_name)) = ?', [$normalizedName])
+                    ->orWhereHas('user', fn ($users) => $users->whereRaw('LOWER(TRIM(name)) = ?', [$normalizedName]));
+            })
+            ->exists();
+
+        if ($duplicate) {
+            throw ValidationException::withMessages([
+                'full_name' => 'A resident with the same name, birth date, and barangay already exists. Review that profile before registering another.',
+            ]);
+        }
+
+        return CitizenProfile::create([
+            ...$data,
+            'registered_by' => $request->user()->id,
+        ]);
     }
 
     public function verifyInPerson(Request $request, CitizenProfile $resident, SupabaseStorage $storage, AuditLogger $audit): Response|RedirectResponse
@@ -430,7 +502,7 @@ class ResidentController extends Controller
 
         $backToWalkIn = $request->boolean('return_to_walk_in') && $request->user()->hasPermission('permits.walk-in')
             && $resident->fresh()->hasCompleteDetails();
-        $destination = $backToWalkIn ? route('admin.permits.walk-in.services', $resident) : $resident->directoryUrl($request->user(), [
+        $destination = $backToWalkIn ? route('admin.permits.walk-in.manual') : $resident->directoryUrl($request->user(), [
             'edit_resident' => $request->boolean('return_to_walk_in') ? $resident->id : null,
             'return_to_walk_in' => $request->boolean('return_to_walk_in') ? 1 : null,
         ]);

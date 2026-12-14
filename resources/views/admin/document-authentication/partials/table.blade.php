@@ -14,9 +14,6 @@
                     </td>
                     <td data-title data-label="Document type">{{ $document->serviceRequest->serviceTitle() }}</td>
                     <td data-side="right">
-                        @if ($document->isBeta())
-                            <x-tables.badge variant="warning">Beta document</x-tables.badge>
-                        @endif
                         <x-tables.badge status :variant="$document->revoked_at ? 'neutral' : 'success'">
                             {{ $document->revoked_at ? 'Replaced' : 'Active' }}
                         </x-tables.badge>

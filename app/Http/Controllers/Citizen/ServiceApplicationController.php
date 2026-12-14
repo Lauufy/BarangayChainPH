@@ -9,15 +9,20 @@ use App\Models\ServiceRequest;
 use App\Models\User;
 use App\Notifications\CitizenSubmissionReceived;
 use App\Services\AuditLogger;
+use App\Services\PermitApprovalService;
 use App\Services\ServiceRequestEligibility;
+use App\Support\PermitExpiry;
 use App\Support\Phone;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -28,6 +33,8 @@ use Throwable;
 class ServiceApplicationController extends Controller
 {
     private const DISK = 'supabase';
+
+    private const MINIMUM_WALK_IN_AGE = 14;
 
     private const MAX_FILE_KB = 10240; // 10 MB
 
@@ -246,166 +253,383 @@ class ServiceApplicationController extends Controller
 
     public function walkIn(Request $request): View
     {
-        $filters = $request->validate(['search' => ['nullable', 'string', 'max:120']]);
-        $term = trim($filters['search'] ?? '');
-        $like = '%'.mb_strtolower($term).'%';
-        $residents = CitizenProfile::query()
-            ->activeInRegistry()
-            ->with('user')
-            ->when($term !== '', fn ($query) => $query->where(function ($query) use ($like): void {
-                $query->whereRaw('LOWER(resident_number) LIKE ?', [$like])
-                    ->orWhereRaw('LOWER(full_name) LIKE ?', [$like])
-                    ->orWhereHas('user', fn ($users) => $users->whereRaw('LOWER(name) LIKE ?', [$like]));
-            }))
-            ->orderByDesc('created_at')
-            ->paginate(15)
-            ->withQueryString();
-
-        return view('admin.permits.walk-in.index', compact('residents', 'term'));
-    }
-
-    public function walkInServices(CitizenProfile $resident): View
-    {
-        abort_if($resident->superseded_by_profile_id !== null, 404);
-
-        return view('admin.permits.walk-in.services', [
-            'resident' => $resident->load('user'),
-            'services' => config('barangay_services.services'),
-            'profileComplete' => $resident->hasCompleteDetails() && $resident->age() !== null,
+        return view('admin.permits.walk-in.start', [
+            'canSearchAccounts' => $request->user()->hasPermission('users.view'),
         ]);
     }
 
-    public function walkInCreate(CitizenProfile $resident, string $slug): View|RedirectResponse
+    public function walkInServices(): View
     {
-        abort_if($resident->superseded_by_profile_id !== null, 404);
+        return view('admin.permits.walk-in.services', [
+            'services' => config('barangay_services.services'),
+            'registeredResident' => null,
+        ]);
+    }
 
+    public function walkInAccountSearch(): View
+    {
+        return view('admin.permits.walk-in.account-search', [
+            'matches' => $this->walkInCitizenAccounts()
+                ->orderBy('full_name')
+                ->orderBy('id')
+                ->paginate(15)
+                ->withPath(route('admin.permits.walk-in.registered')),
+            'searchData' => [],
+            'searched' => false,
+            'hasMoreMatches' => false,
+        ]);
+    }
+
+    public function walkInAccountLookup(Request $request): View
+    {
+        $request->merge([
+            'full_name' => is_string($request->input('full_name'))
+                ? trim($request->input('full_name'))
+                : $request->input('full_name'),
+        ]);
+        $data = $request->validate([
+            'full_name' => ['required', 'string', 'max:255'],
+        ]);
+        $name = mb_strtolower($data['full_name']);
+
+        $matches = $this->walkInCitizenAccounts()
+            ->where(function (Builder $query) use ($name): void {
+                $like = '%'.$name.'%';
+                $query->whereRaw('LOWER(TRIM(full_name)) LIKE ?', [$like])
+                    ->orWhereHas('user', fn (Builder $users) => $users->whereRaw('LOWER(TRIM(name)) LIKE ?', [$like]));
+            })
+            ->orderBy('full_name')
+            ->orderBy('id')
+            ->limit(51)
+            ->get();
+        $hasMoreMatches = $matches->count() > 50;
+
+        return view('admin.permits.walk-in.account-search', [
+            'matches' => $matches->take(50),
+            'searchData' => $data,
+            'searched' => true,
+            'hasMoreMatches' => $hasMoreMatches,
+        ]);
+    }
+
+    public function walkInAccountServices(CitizenProfile $resident): View
+    {
+        $resident = $this->registeredWalkInResident($resident);
+
+        return view('admin.permits.walk-in.services', [
+            'services' => config('barangay_services.services'),
+            'registeredResident' => $resident,
+        ]);
+    }
+
+    public function walkInCreate(Request $request, string $slug): View
+    {
+        return $this->walkInCreateView($request, $slug, null);
+    }
+
+    public function walkInAccountCreate(Request $request, CitizenProfile $resident, string $slug): View
+    {
+        return $this->walkInCreateView($request, $slug, $this->registeredWalkInResident($resident));
+    }
+
+    private function walkInCreateView(Request $request, string $slug, ?CitizenProfile $resident): View
+    {
         $service = $this->service($slug);
-        if (! $resident->hasCompleteDetails() || $resident->age() === null) {
-            return redirect()->to($resident->directoryUrl(request()->user(), ['edit_resident' => $resident->id, 'return_to_walk_in' => 1]))
-                ->with('warning', 'Complete the required resident profile details before starting this application.');
-        }
-
-        if ($this->pendingQuery($resident, $service)->exists()) {
-            return redirect()->route('admin.permits.walk-in.services', $resident)
-                ->with('error', 'This resident already has an open application for this service. Review the existing application before creating another.');
-        }
-
-        $applicant = $this->profileApplicant($resident);
-        $errorKeys = request()->session()->get('errors')?->getBag('default')->keys() ?? [];
+        $errorKeys = $request->session()->get('errors')?->getBag('default')->keys() ?? [];
+        $submissionToken = $request->old('submission_token');
+        $registeredName = $resident?->full_name ?: $resident?->user?->name;
+        $registeredDateOfBirth = $resident?->date_of_birth?->toDateString();
+        $registeredPhone = $resident?->contact_phone ?: $resident?->user?->phone;
+        $registeredAddress = $resident?->address ?: $resident?->full_address;
 
         return view('citizen.service-requests.create', [
             'slug' => $slug,
             'service' => $service,
             'steps' => ['Application form', 'Permit preview', 'Review and submit'],
-            'startStep' => $errorKeys === ['agree_truth'] ? 3 : 1,
-            'personalInfo' => $this->personalInfo($resident, $applicant),
+            'startStep' => $errorKeys === ['agree_truth'] || in_array('expires_at', $errorKeys, true) ? 3 : 1,
+            'personalInfo' => [
+                'Name' => $request->old('profile_name', $registeredName),
+                'Date of birth' => $request->old('profile_date_of_birth', $registeredDateOfBirth),
+                'Age' => null,
+                'Civil status' => $request->old('profile_civil_status', $resident?->civil_status),
+                'Nationality' => $request->old('profile_nationality', $resident?->nationality),
+                'Phone' => $request->old('profile_phone', $registeredPhone),
+                'Address' => $request->old('profile_address', $registeredAddress),
+            ],
             'fields' => $this->formFields($service, [
-                'name' => $applicant['name'],
-                'phone' => $applicant['contact_number'],
-                'citizenProfile' => $resident,
+                'name' => $request->old('profile_name', $registeredName),
+                'phone' => $request->old('profile_phone', $registeredPhone),
             ]),
             'maxMb' => self::MAX_FILE_KB / 1024,
             'adminAssisted' => true,
-            'walkInResident' => $resident,
-            'formAction' => route('admin.permits.walk-in.store', [$resident, $slug]),
-            'backUrl' => route('admin.permits.walk-in.services', $resident),
+            'registeredResident' => $resident,
+            'submissionToken' => is_string($submissionToken) && Str::isUuid($submissionToken)
+                ? $submissionToken
+                : (string) Str::uuid(),
+            'formAction' => $resident
+                ? route('admin.permits.walk-in.registered.store', [$resident, $slug])
+                : route('admin.permits.walk-in.store', $slug),
+            'backUrl' => $resident
+                ? route('admin.permits.walk-in.registered.services', $resident)
+                : route('admin.permits.walk-in.manual'),
             'backTitle' => 'Choose service',
             'verificationMethods' => [
                 'original_id_seen' => 'Original government ID inspected',
                 'barangay_record_checked' => 'Barangay record checked',
             ],
+            'latestValidDateOfBirth' => $this->latestValidWalkInDateOfBirth(),
+            'expiryPresets' => PermitExpiry::presets(),
         ]);
     }
 
-    public function walkInStore(Request $request, CitizenProfile $resident, string $slug): RedirectResponse
+    public function walkInStore(Request $request, string $slug, PermitApprovalService $permitApproval): RedirectResponse
     {
-        abort_if($resident->superseded_by_profile_id !== null, 404);
+        return $this->submitWalkIn($request, $slug, null, $permitApproval);
+    }
 
+    public function walkInAccountStore(
+        Request $request,
+        CitizenProfile $resident,
+        string $slug,
+        PermitApprovalService $permitApproval
+    ): RedirectResponse {
+        return $this->submitWalkIn($request, $slug, $this->registeredWalkInResident($resident), $permitApproval);
+    }
+
+    private function submitWalkIn(
+        Request $request,
+        string $slug,
+        ?CitizenProfile $resident,
+        PermitApprovalService $permitApproval
+    ): RedirectResponse {
         $service = $this->service($slug);
-        if (! $resident->hasCompleteDetails() || $resident->age() === null) {
-            return redirect()->to($resident->directoryUrl($request->user(), ['edit_resident' => $resident->id, 'return_to_walk_in' => 1]))
-                ->with('warning', 'Complete the required resident profile details before submitting this application.');
-        }
-
-        $formUrl = route('admin.permits.walk-in.create', [$resident, $slug]);
+        $formUrl = $resident
+            ? route('admin.permits.walk-in.registered.create', [$resident, $slug])
+            : route('admin.permits.walk-in.create', $slug);
+        $requiresNationality = $service['type'] !== ServiceRequest::BUSINESS_CLEARANCE;
+        $latestValidDateOfBirth = $this->latestValidWalkInDateOfBirth();
         try {
             $data = $request->validate([
-                ...$this->rules($service),
+                ...$this->rules($service, true),
+                'profile_name' => ['required', 'string', 'max:255'],
+                'profile_date_of_birth' => ['required', 'date', 'before_or_equal:'.$latestValidDateOfBirth],
+                'profile_civil_status' => ['required', Rule::in(['Single', 'Married', 'Widowed', 'Separated', 'Divorced'])],
+                'profile_nationality' => [Rule::requiredIf($requiresNationality), 'nullable', 'string', 'max:100'],
+                'profile_phone' => ['nullable', Phone::rule()],
+                'profile_address' => ['required', 'string', 'max:500'],
+                'submission_token' => ['required', 'uuid'],
                 'verification_method' => ['required', Rule::in(['original_id_seen', 'barangay_record_checked'])],
                 'consent_method' => ['required', Rule::in(['verbal', 'written'])],
-                'resident_confirmed' => ['accepted'],
+                'applicant_confirmed' => ['accepted'],
+                'account_match_confirmed' => [$resident === null ? 'prohibited' : 'accepted'],
+                'expires_at' => PermitExpiry::rules(),
             ], [
-                'resident_confirmed.accepted' => 'Confirm that the resident reviewed and confirmed the application details.',
-            ] + $this->messages($service), $this->attributes($service));
+                'profile_name.required' => 'Enter the applicant’s full name.',
+                'profile_date_of_birth.required' => 'Enter the applicant’s date of birth.',
+                'profile_date_of_birth.before_or_equal' => 'The applicant must be at least 14 years old.',
+                'profile_civil_status.required' => 'Select the applicant’s civil status.',
+                'profile_nationality.required' => 'Enter the applicant’s nationality.',
+                'profile_address.required' => 'Enter the applicant’s address.',
+                'applicant_confirmed.accepted' => 'Confirm that staff/admin reviewed the application details with the applicant.',
+                'account_match_confirmed.accepted' => 'Confirm that you matched the selected account to the applicant using their original ID.',
+            ] + $this->messages($service), $this->attributes($service) + [
+                'profile_name' => 'applicant name',
+                'profile_date_of_birth' => 'date of birth',
+                'profile_civil_status' => 'civil status',
+                'profile_nationality' => 'nationality',
+                'profile_phone' => 'contact number',
+                'profile_address' => 'address',
+                'expires_at' => 'valid until date',
+            ]);
+
+            if ($resident !== null) {
+                $registeredName = $resident->full_name ?: $resident->user->name;
+                if (mb_strtolower(trim($data['profile_name'])) !== mb_strtolower(trim($registeredName))) {
+                    throw ValidationException::withMessages([
+                        'profile_name' => 'The applicant name must match the selected resident account.',
+                    ]);
+                }
+
+                if ($resident->date_of_birth !== null
+                    && $resident->date_of_birth->toDateString() !== $data['profile_date_of_birth']) {
+                    throw ValidationException::withMessages([
+                        'profile_date_of_birth' => 'The date of birth must match the selected resident profile.',
+                    ]);
+                }
+            }
         } catch (ValidationException $exception) {
             throw $exception->redirectTo($formUrl);
         }
 
-        $applicant = $this->profileApplicant($resident);
+        $dateOfBirth = Carbon::parse($data['profile_date_of_birth']);
+        $applicant = [
+            'name' => trim($data['profile_name']),
+            'age' => $dateOfBirth->age,
+            'address' => trim($data['profile_address']),
+            'civil_status' => $data['profile_civil_status'],
+            'contact_number' => Phone::normalize($data['profile_phone'] ?? null),
+        ];
         [$details, $purpose] = $this->resolveDetails($service, $data);
-        if ($service['type'] === ServiceRequest::BARANGAY_CLEARANCE) {
-            $details['birthdate'] = $resident->date_of_birth->toDateString();
-            $details['birthplace'] = $resident->place_of_birth;
-        }
-        if (in_array($service['type'], [ServiceRequest::BARANGAY_CLEARANCE, ServiceRequest::CERTIFICATE_OF_INDIGENCY], true)) {
-            $details['nationality'] = $resident->nationality;
+        if ($requiresNationality) {
+            $details['nationality'] = trim($data['profile_nationality']);
         }
 
         $actor = $request->user();
+        $account = $resident?->user;
         $now = now();
+        $expiresAt = PermitExpiry::parse($data['expires_at']);
         $storedPaths = [];
+        $createdRequest = null;
+        $submissionUrl = null;
+        $cacheKey = 'walk-in-application:'.$actor->id.':'.$slug.':'.($resident?->id ?? 'unregistered').':'.$data['submission_token'];
         try {
-            $serviceRequest = $this->persistApplication(
+            $submissionUrl = Cache::lock($cacheKey.':lock', 60)->get(function () use (
+                $cacheKey,
                 $request,
                 $service,
                 $resident,
-                $resident->user,
+                $account,
                 $applicant,
                 $details,
                 $purpose,
-                [
-                    'submission_channel' => 'walk_in',
-                    'submitted_by' => $actor->id,
-                    'verification_method' => $data['verification_method'],
-                    'identity_checked_by' => $actor->id,
-                    'identity_checked_at' => $now,
-                    'consent_method' => $data['consent_method'],
-                    'consent_confirmed_by' => $actor->id,
-                    'consent_confirmed_at' => $now,
-                ],
-                $storedPaths
-            );
+                $actor,
+                $now,
+                $data,
+                &$storedPaths,
+                &$createdRequest
+            ): string {
+                return Cache::remember($cacheKey, now()->addHour(), function () use (
+                    $request,
+                    $service,
+                    $resident,
+                    $account,
+                    $applicant,
+                    $details,
+                    $purpose,
+                    $actor,
+                    $now,
+                    $data,
+                    &$storedPaths,
+                    &$createdRequest
+                ): string {
+                    $serviceRequest = $this->persistApplication(
+                        $request,
+                        $service,
+                        $resident,
+                        $account,
+                        $applicant,
+                        $details,
+                        $purpose,
+                        [
+                            'submission_channel' => 'walk_in',
+                            'submitted_by' => $actor->id,
+                            'verification_method' => $data['verification_method'],
+                            'identity_checked_by' => $actor->id,
+                            'identity_checked_at' => $now,
+                            'consent_method' => $data['consent_method'],
+                            'consent_confirmed_by' => $actor->id,
+                            'consent_confirmed_at' => $now,
+                        ],
+                        $storedPaths
+                    );
+
+                    if (! $serviceRequest instanceof ServiceRequest) {
+                        throw new RuntimeException('The walk-in application could not be saved.');
+                    }
+
+                    $createdRequest = $serviceRequest;
+
+                    return route('admin.permits.show', $serviceRequest);
+                });
+            });
         } catch (Throwable $exception) {
             report($exception);
-            $this->deleteFiles($storedPaths);
+            if (! $createdRequest instanceof ServiceRequest) {
+                $this->deleteFiles($storedPaths);
 
-            return redirect()->to($formUrl)->withInput()
-                ->with('error', 'The application could not be submitted. Please try again.');
+                return redirect()->to($formUrl)->withInput()
+                    ->with('error', 'The application could not be submitted. Please try again.');
+            }
         }
 
-        if (! $serviceRequest) {
+        if (! $createdRequest instanceof ServiceRequest && ! is_string($submissionUrl)) {
             return redirect()->to($formUrl)->withInput()
-                ->with('error', 'This resident already has an open application for this service. Review it before submitting another.');
+                ->with('error', 'This application is still being submitted. Please wait a moment and try again.');
         }
 
-        $this->notifyAdmins($applicant['name'], $serviceRequest);
+        if (! $createdRequest instanceof ServiceRequest) {
+            $path = parse_url($submissionUrl, PHP_URL_PATH);
+            $requestId = is_string($path) ? basename($path) : '';
+            if (! ctype_digit($requestId)) {
+                return redirect()->to($formUrl)->withInput()
+                    ->with('error', 'The saved application could not be reopened. Please contact an administrator.');
+            }
 
-        return redirect()->route('admin.permits.walk-in.acknowledgment', $serviceRequest)
-            ->with('success', 'Walk-in application submitted. Print the acknowledgment slip for the resident.');
+            $createdRequest = ServiceRequest::query()->find((int) $requestId);
+        }
+
+        if (! $createdRequest instanceof ServiceRequest) {
+            return redirect()->to($formUrl)->withInput()
+                ->with('error', 'The saved application could not be reopened. Please contact an administrator.');
+        }
+
+        if (! $this->prepareWalkInForIssuance($createdRequest, $actor)) {
+            return redirect()->route('admin.permits.show', $createdRequest)
+                ->with('error', 'This walk-in application has already changed. Refresh its permit record before continuing.');
+        }
+
+        try {
+            $document = $permitApproval->issue($createdRequest, $expiresAt, $actor);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return redirect()->to($formUrl)->withInput()
+                ->with('error', 'The application was saved, but its official permit could not be issued. Reopen this same form and retry; do not create a duplicate application.');
+        }
+
+        if ($document->wasRecentlyCreated) {
+            $this->notifyAdmins($applicant['name'], $createdRequest, directIssued: true);
+        }
+
+        return redirect()->route('admin.permits.show', $createdRequest)
+            ->with('success', 'The official walk-in permit was issued. Print it from this record after blockchain confirmation.');
     }
 
-    public function acknowledgment(ServiceRequest $serviceRequest): View
+    private function prepareWalkInForIssuance(ServiceRequest $serviceRequest, User $actor): bool
+    {
+        return DB::transaction(function () use ($serviceRequest, $actor): bool {
+            $locked = ServiceRequest::whereKey($serviceRequest->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->submission_channel !== 'walk_in') {
+                return false;
+            }
+
+            if ($locked->status === ServiceRequest::PENDING) {
+                $locked->update([
+                    'status' => ServiceRequest::PROCESSING,
+                    'processed_by' => $actor->id,
+                    'processed_at' => now(),
+                ]);
+
+                return true;
+            }
+
+            return $locked->status === ServiceRequest::APPROVED
+                || ($locked->status === ServiceRequest::PROCESSING && (int) $locked->processed_by === (int) $actor->id);
+        });
+    }
+
+    public function acknowledgment(ServiceRequest $serviceRequest): RedirectResponse
     {
         abort_unless($serviceRequest->submission_channel === 'walk_in', 404);
-        $serviceRequest->load(['citizenProfile', 'submitter']);
 
-        return view('admin.permits.walk-in.acknowledgment', compact('serviceRequest'));
+        return redirect()->route('admin.permits.show', $serviceRequest);
     }
 
     private function persistApplication(
         Request $request,
         array $service,
-        CitizenProfile $profile,
+        ?CitizenProfile $profile,
         ?User $user,
         array $applicant,
         array $details,
@@ -420,10 +644,12 @@ class ServiceApplicationController extends Controller
                 $lockedUser = User::query()->lockForUpdate()->findOrFail($user->id);
             }
 
-            // The stable resident row serializes submissions even when no matching request exists yet.
-            $lockedProfile = CitizenProfile::query()->activeInRegistry()->lockForUpdate()->findOrFail($profile->id);
-            if ($lockedProfile->user_id !== $user?->id) {
-                throw new RuntimeException('Resident account changed during submission.');
+            $lockedProfile = null;
+            if ($profile !== null) {
+                $lockedProfile = CitizenProfile::query()->activeInRegistry()->lockForUpdate()->findOrFail($profile->id);
+                if ($lockedProfile->user_id !== $user?->id) {
+                    throw new RuntimeException('Resident account changed during submission.');
+                }
             }
 
             if ($reissueDocument !== null) {
@@ -441,13 +667,13 @@ class ServiceApplicationController extends Controller
                 if ($blocker !== null) {
                     return $blocker['message'];
                 }
-            } elseif ($this->pendingQuery($lockedProfile, $service)->exists()) {
+            } elseif ($lockedProfile !== null && $this->pendingQuery($lockedProfile, $service)->exists()) {
                 return null;
             }
 
             $serviceRequest = ServiceRequest::create([
                 'user_id' => $user?->id,
-                'citizen_profile_id' => $lockedProfile->id,
+                'citizen_profile_id' => $lockedProfile?->id,
                 'reference_number' => 'BRGY-'.now()->format('YmdHis').'-'.str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT),
                 'service_type' => $service['type'],
                 'applicant_name' => $applicant['name'],
@@ -565,7 +791,36 @@ class ServiceApplicationController extends Controller
         return config("barangay_services.services.{$slug}") ?? abort(404);
     }
 
-    private function rules(array $service): array
+    private function registeredWalkInResident(CitizenProfile $resident): CitizenProfile
+    {
+        $resident->loadMissing('user');
+
+        abort_unless(
+            $resident->superseded_by_profile_id === null
+                && $resident->user !== null
+                && $resident->user->role === 'citizen'
+                && $resident->user->status === 'active',
+            404
+        );
+
+        return $resident;
+    }
+
+    private function walkInCitizenAccounts(): Builder
+    {
+        return CitizenProfile::query()
+            ->activeInRegistry()
+            ->with('user')
+            ->whereNotNull('user_id')
+            ->whereHas('user', fn (Builder $query) => $query->where('role', 'citizen')->where('status', 'active'));
+    }
+
+    private function latestValidWalkInDateOfBirth(): string
+    {
+        return now('Asia/Manila')->subYears(self::MINIMUM_WALK_IN_AGE)->toDateString();
+    }
+
+    private function rules(array $service, bool $requirementsOptional = false): array
     {
         $rules = ['agree_truth' => ['accepted']];
 
@@ -613,7 +868,12 @@ class ServiceApplicationController extends Controller
         }
 
         foreach (array_keys($service['requirements']) as $key) {
-            $rules["requirements.{$key}"] = [$service['requirement_rules'][$key] ?? 'required', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:'.self::MAX_FILE_KB];
+            $rules["requirements.{$key}"] = [
+                $requirementsOptional ? 'nullable' : ($service['requirement_rules'][$key] ?? 'required'),
+                'file',
+                'mimes:jpg,jpeg,png,pdf',
+                'max:'.self::MAX_FILE_KB,
+            ];
         }
 
         return $rules;
@@ -695,42 +955,6 @@ class ServiceApplicationController extends Controller
             ->whereIn('status', [ServiceRequest::PENDING, ServiceRequest::PROCESSING, ServiceRequest::RESUBMISSION_REQUIRED]);
     }
 
-    /** @return array{name:string,age:int,address:string,civil_status:?string,contact_number:?string} */
-    private function profileApplicant(CitizenProfile $profile): array
-    {
-        return [
-            'name' => $profile->full_name ?: $profile->user?->name ?: 'Resident',
-            'age' => $profile->age(),
-            'address' => $profile->address ?: $profile->full_address,
-            'civil_status' => $profile->civil_status,
-            'contact_number' => $profile->contact_phone ?: $profile->user?->phone,
-        ];
-    }
-
-    private function personalInfo(CitizenProfile $profile, array $applicant): array
-    {
-        return array_filter([
-            'Name' => $applicant['name'],
-            'Date of birth' => $profile->date_of_birth?->format('M j, Y'),
-            'Age' => $applicant['age'],
-            'Place of birth' => $profile->place_of_birth,
-            'Civil status' => $profile->civil_status,
-            'Gender' => $profile->gender,
-            'Nationality' => $profile->nationality,
-            'Religion' => $profile->religion,
-            'Occupation' => $profile->occupation,
-            'Email' => $profile->contact_email ?: $profile->user?->email,
-            'Phone' => $applicant['contact_number'],
-            'Address' => $applicant['address'],
-            'House number' => $profile->house_number,
-            'Street' => $profile->street,
-            'Barangay' => $profile->barangay,
-            'City / Municipality' => $profile->city_municipality,
-            'Province' => $profile->province,
-            'ZIP code' => $profile->zip_code,
-        ], filled(...));
-    }
-
     private function deleteFiles(array $paths): void
     {
         foreach ($paths as $path) {
@@ -743,15 +967,17 @@ class ServiceApplicationController extends Controller
     }
 
     // A failed notification must not break the submission
-    private function notifyAdmins(string $applicantName, ServiceRequest $serviceRequest): void
+    private function notifyAdmins(string $applicantName, ServiceRequest $serviceRequest, bool $directIssued = false): void
     {
         try {
             $admins = User::where('role', 'admin')->get();
 
             if ($admins->isNotEmpty()) {
                 Notification::send($admins, new CitizenSubmissionReceived(
-                    $serviceRequest->isReissue() ? 'Permit reissue request' : 'New permit request',
-                    "{$applicantName} submitted {$serviceRequest->reference_number} for review.",
+                    $directIssued ? 'Walk-in permit issued' : ($serviceRequest->isReissue() ? 'Permit reissue request' : 'New permit request'),
+                    $directIssued
+                        ? "The official walk-in permit for {$applicantName} ({$serviceRequest->reference_number}) was issued. Check its blockchain status before printing."
+                        : "{$applicantName} submitted {$serviceRequest->reference_number} for review.",
                     route('admin.permits.show', $serviceRequest),
                 ));
             }

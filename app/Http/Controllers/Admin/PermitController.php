@@ -6,22 +6,20 @@ use App\Exports\AuditLogsExport;
 use App\Exports\PermitsExport;
 use App\Http\Controllers\Concerns\UpdatesTwoFactor;
 use App\Http\Controllers\Controller;
-use App\Jobs\RecordPermitOnBlockchain;
 use App\Jobs\RevokePermitOnBlockchain;
 use App\Models\AuditLog;
-use App\Models\BlockchainRecord;
 use App\Models\IssuedDocument;
 use App\Models\ServiceRequest;
 use App\Models\ServiceRequestDocument;
 use App\Models\User;
-use App\Notifications\ServiceRequestApproved;
 use App\Notifications\ServiceRequestRejected;
 use App\Services\AuditLogger;
-use App\Services\BlockchainRegistry;
 use App\Services\DocumentIssuer;
+use App\Services\PermitApprovalService;
 use App\Services\PermitCorrectionFields;
 use App\Support\AdminTableQuery;
 use App\Support\CacheVersion;
+use App\Support\PermitExpiry;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -235,6 +233,7 @@ class PermitController extends Controller
             'statusVariant' => $statusVariant,
             'details' => $details,
             'requestDetails' => $requestDetails,
+            'expiryPresets' => PermitExpiry::presets(),
             'processingHistory' => AuditLog::query()->forSubject($application)->latest('created_at')->limit(25)->get()
                 ->map(fn (AuditLog $log): array => $auditExport->tableRow($log)),
         ]);
@@ -386,13 +385,12 @@ class PermitController extends Controller
     public function approve(
         Request $request,
         ServiceRequest $serviceRequest,
-        DocumentIssuer $documentIssuer,
-        BlockchainRegistry $registry
+        PermitApprovalService $permitApproval
     ): RedirectResponse {
         $expiresAt = $this->validatedExpiry($request);
 
         try {
-            $document = $documentIssuer->issue($serviceRequest, $expiresAt, $request->user()->id);
+            $permitApproval->issue($serviceRequest, $expiresAt, $request->user());
         } catch (RuntimeException $e) {
             if ($e->getMessage() === 'The original document is no longer available for replacement.') {
                 return $this->back($serviceRequest, 'error', $e->getMessage());
@@ -419,26 +417,15 @@ class PermitController extends Controller
             );
         }
 
-        // A repeat click returns the existing document, so only notify the first time
-        if ($document->wasRecentlyCreated) {
-            $contractInfo = $registry->contractInfo();
-            $this->recordOnBlockchain($document, ($contractInfo['paused'] ?? false) === true);
-
-            $approved = $serviceRequest->fresh(['user', 'ticket']);
-
-            $this->notify($approved, new ServiceRequestApproved($approved));
-
-            $approved->ticket?->postSystemMessage(
-                'Your request was approved. Your PDF will be available on the Documents page after blockchain confirmation.',
-                close: true
-            );
-        }
-
         return $this->back($serviceRequest, 'success', 'The application was approved and its authenticated PDF was generated successfully.');
     }
 
-    public function reissue(Request $request, ServiceRequest $serviceRequest, DocumentIssuer $documentIssuer): RedirectResponse
-    {
+    public function reissue(
+        Request $request,
+        ServiceRequest $serviceRequest,
+        DocumentIssuer $documentIssuer,
+        PermitApprovalService $permitApproval
+    ): RedirectResponse {
         $expiresAt = $this->validatedExpiry($request);
 
         try {
@@ -462,13 +449,13 @@ class PermitController extends Controller
             ->firstOrFail();
 
         $this->revokeOnBlockchain($previousDocument);
-        $this->recordOnBlockchain($document);
+        $permitApproval->recordOnBlockchain($document);
 
         return $this->back($serviceRequest, 'success', "Document reissued successfully. New document version: {$document->version}.");
     }
 
     // Tries again to record a permit on the blockchain (for when the first try failed)
-    public function retryBlockchain(ServiceRequest $serviceRequest): RedirectResponse
+    public function retryBlockchain(ServiceRequest $serviceRequest, PermitApprovalService $permitApproval): RedirectResponse
     {
         // The current document that is not recorded yet, or needs its recovered hash retried
         $document = $serviceRequest->issuedDocuments()
@@ -497,7 +484,7 @@ class PermitController extends Controller
             'contract' => $document->blockchainRecord?->contract ?? config('blockchain.contract'),
             'transaction' => $document->blockchainRecord?->tx_hash, 'result' => 'requested',
         ]);
-        $dispatched = $this->recordOnBlockchain($document);
+        $dispatched = $permitApproval->recordOnBlockchain($document);
         if (! $dispatched) {
             $record = $document->fresh()->blockchainRecord;
             app(AuditLogger::class)->log('contract_operation_failed', $document, newValues: [
@@ -580,15 +567,10 @@ class PermitController extends Controller
     private function validatedExpiry(Request $request): Carbon
     {
         $data = $request->validate([
-            'expires_at' => [
-                'required',
-                'date',
-                'after:today',
-                'before_or_equal:'.now()->addYears(5)->toDateString(),
-            ],
+            'expires_at' => PermitExpiry::rules(),
         ]);
 
-        return Carbon::parse($data['expires_at'], config('app.timezone'))->endOfDay();
+        return PermitExpiry::parse($data['expires_at']);
     }
 
     /** Locks the row and applies the decision only for its assigned reviewer or an administrator. */
@@ -618,40 +600,6 @@ class PermitController extends Controller
         } catch (Throwable $e) {
             report($e);
         }
-    }
-
-    // Record a pending or known paused result before queuing the blockchain write.
-    private function recordOnBlockchain(IssuedDocument $document, bool $contractIsPaused = false): bool
-    {
-        try {
-            BlockchainRecord::firstOrCreate(
-                ['issued_document_id' => $document->id],
-                [
-                    'network' => config('blockchain.network'),
-                    'contract' => config('blockchain.contract'),
-                    'error' => $contractIsPaused ? 'Blockchain issue failed: ContractPaused' : null,
-                ]
-            );
-
-        } catch (Throwable $e) {
-            report($e);
-
-            return false;
-        }
-
-        if ($contractIsPaused) {
-            return false;
-        }
-
-        try {
-            RecordPermitOnBlockchain::dispatch($document->id)->afterCommit();
-        } catch (Throwable $e) {
-            report($e);
-
-            return false;
-        }
-
-        return true;
     }
 
     private function revokeOnBlockchain(IssuedDocument $document): void

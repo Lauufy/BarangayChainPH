@@ -43,6 +43,104 @@ class ResidentControllerTest extends TestCase
             ->assertOk()->assertSee('Maria Santos')->assertSee($profile->resident_number);
     }
 
+    public function test_staff_can_register_and_verify_a_resident_with_transient_front_and_back_id_captures(): void
+    {
+        Storage::fake('supabase');
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => ['residents.view', 'residents.add', 'residents.verify-in-person'],
+        ]);
+        $payload = $this->residentIdCapturePayload();
+        $payload['document'] = UploadedFile::fake()->image('front.jpg');
+        $payload['document_back'] = UploadedFile::fake()->image('back.jpg');
+        $userCount = User::query()->count();
+        $url = route('admin.residents.register-with-id');
+
+        $this->actingAs($staff)->get($url)->assertOk()
+            ->assertSee('Capture ID front and back')
+            ->assertSee('data-id-upload="front"', false)
+            ->assertSee('data-id-upload="back"', false)
+            ->assertSee('name="account_not_found"', false)
+            ->assertSee('name="id_capture_consent"', false);
+
+        $response = $this->post(route('admin.residents.store-with-id'), $payload);
+        $resident = CitizenProfile::query()->sole();
+        $verification = $resident->identityVerifications()->sole();
+
+        $response->assertRedirect(route('admin.residents.index', ['view_resident' => $resident->id]))
+            ->assertSessionHas('success');
+        $this->assertSame($staff->id, $resident->registered_by);
+        $this->assertNull($resident->user_id);
+        $this->assertSame('+639171234567', $resident->contact_phone);
+        $this->assertSame($userCount, User::query()->count());
+        $this->assertSame(IdentityVerification::IN_PERSON, $verification->verification_method);
+        $this->assertSame(IdentityVerification::VERIFIED, $verification->status);
+        $this->assertSame($staff->id, $verification->reviewed_by);
+        $this->assertNotNull($verification->reviewed_at);
+        $this->assertTrue($verification->consented_at->equalTo($verification->reviewed_at));
+        $this->assertSame([
+            'name' => 'Ana Reyes',
+            'date_of_birth' => '1995-09-14',
+        ], $verification->approved_identity);
+        $this->assertNull($verification->user_id);
+        $this->assertNull($verification->selfie_path);
+        $this->assertNull($verification->document_type);
+        $this->assertNull($verification->document_path);
+        $this->assertNull($verification->document_back_key);
+        $this->assertSame([], Storage::disk('supabase')->allFiles());
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'identity_verifications.created',
+            'subject_id' => (string) $verification->id,
+            'user_id' => $staff->id,
+        ]);
+
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin)->get(route('admin.identity-verification.show', $verification))
+            ->assertOk()
+            ->assertSee('No selfie or ID capture images are retained for this record.')
+            ->assertSee('ID capture images were not retained.')
+            ->assertDontSee('Submitted before the selfie step was added.');
+    }
+
+    public function test_staff_id_registration_requires_consent_and_both_id_sides(): void
+    {
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => ['residents.view', 'residents.add', 'residents.verify-in-person'],
+        ]);
+        $payload = $this->residentIdCapturePayload();
+        $payload['document'] = UploadedFile::fake()->image('front.jpg');
+        unset($payload['id_capture_consent']);
+
+        $this->actingAs($staff)->from(route('admin.residents.register-with-id'))
+            ->post(route('admin.residents.store-with-id'), $payload)
+            ->assertRedirect(route('admin.residents.register-with-id'))
+            ->assertSessionHasErrors([
+                'id_capture_consent' => 'The applicant must consent to the in-person ID verification.',
+                'document_back' => 'Capture or upload the back of the applicant’s ID.',
+            ]);
+
+        $this->assertDatabaseCount('citizen_profiles', 0);
+        $this->assertDatabaseCount('identity_verifications', 0);
+    }
+
+    public function test_passport_registration_does_not_require_a_back_image(): void
+    {
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => ['residents.view', 'residents.add', 'residents.verify-in-person'],
+        ]);
+        $payload = $this->residentIdCapturePayload();
+        $payload['document_type'] = 'Passport';
+        $payload['document'] = UploadedFile::fake()->image('passport.jpg');
+
+        $this->actingAs($staff)->post(route('admin.residents.store-with-id'), $payload)
+            ->assertRedirect();
+
+        $this->assertDatabaseCount('citizen_profiles', 1);
+        $this->assertDatabaseCount('identity_verifications', 1);
+    }
+
     public function test_resident_contact_phone_validates_edits_and_preserves_an_unchanged_legacy_number(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
@@ -411,6 +509,16 @@ class ResidentControllerTest extends TestCase
         $this->actingAs($staff)->post(route('admin.residents.store'), [])
             ->assertRedirect()
             ->assertSessionHas('error_warning.title', 'Access denied');
+
+        $registrar = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => ['residents.view', 'residents.add'],
+        ]);
+        $this->actingAs($registrar)->get(route('admin.residents.register-with-id'))
+            ->assertRedirect()->assertSessionHas('error_warning.title', 'Access denied');
+        $this->post(route('admin.residents.store-with-id'), [])
+            ->assertRedirect()->assertSessionHas('error_warning.title', 'Access denied');
+
         $this->assertDatabaseCount('citizen_profiles', 0);
     }
 
@@ -472,5 +580,30 @@ class ResidentControllerTest extends TestCase
             'user_id' => null,
             'full_name' => 'Linked Resident',
         ]);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function residentIdCapturePayload(): array
+    {
+        return [
+            'full_name' => 'Ana Reyes',
+            'date_of_birth' => '1995-09-14',
+            'barangay' => 'San Luis',
+            'contact_phone' => '09171234567',
+            'contact_email' => 'ana@example.test',
+            'gender' => 'Female',
+            'civil_status' => 'Single',
+            'nationality' => 'Filipino',
+            'place_of_birth' => 'Antipolo City',
+            'city_municipality' => 'Antipolo City',
+            'province' => 'Rizal',
+            'zip_code' => '1870',
+            'account_not_found' => '1',
+            'original_id_checked' => '1',
+            'id_capture_consent' => '1',
+            'document_type' => 'Philippine National ID',
+        ];
     }
 }

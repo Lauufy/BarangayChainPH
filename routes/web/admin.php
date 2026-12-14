@@ -101,6 +101,10 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
         // Resident registry is separate from account management.
         Route::middleware('permission:residents.view')->group(function (): void {
             Route::get('/residents', [ResidentController::class, 'index'])->name('residents.index');
+            Route::get('/residents/register-with-id', [ResidentController::class, 'createWithId'])
+                ->middleware(['permission:residents.add', 'permission:residents.verify-in-person'])->name('residents.register-with-id');
+            Route::post('/residents/register-with-id', [ResidentController::class, 'storeWithId'])
+                ->middleware(['permission:residents.add', 'permission:residents.verify-in-person'])->name('residents.store-with-id');
             Route::post('/residents', [ResidentController::class, 'store'])->middleware('permission:residents.add')->name('residents.store');
             Route::post('/residents/{resident}/in-person-verification', [ResidentController::class, 'verifyInPerson'])
                 ->whereNumber('resident')->middleware('permission:residents.verify-in-person')->name('residents.verify-in-person');
@@ -122,12 +126,24 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
             ->group(function () {
                 Route::get('/permits/walk-in', [ServiceApplicationController::class, 'walkIn'])
                     ->middleware('permission:permits.walk-in')->name('permits.walk-in');
-                Route::get('/permits/walk-in/residents/{resident}/services', [ServiceApplicationController::class, 'walkInServices'])
-                    ->whereNumber('resident')->middleware('permission:permits.walk-in')->name('permits.walk-in.services');
-                Route::get('/permits/walk-in/residents/{resident}/{slug}', [ServiceApplicationController::class, 'walkInCreate'])
-                    ->whereNumber('resident')->where('slug', '[a-z\-]+')->middleware('permission:permits.walk-in')->name('permits.walk-in.create');
-                Route::post('/permits/walk-in/residents/{resident}/{slug}', [ServiceApplicationController::class, 'walkInStore'])
-                    ->whereNumber('resident')->where('slug', '[a-z\-]+')->middleware('permission:permits.walk-in')->name('permits.walk-in.store');
+                Route::get('/permits/walk-in/manual', [ServiceApplicationController::class, 'walkInServices'])
+                    ->middleware('permission:permits.walk-in')->name('permits.walk-in.manual');
+                Route::get('/permits/walk-in/registered', [ServiceApplicationController::class, 'walkInAccountSearch'])
+                    ->middleware(['permission:permits.walk-in', 'permission:users.view'])->name('permits.walk-in.registered');
+                Route::post('/permits/walk-in/registered/search', [ServiceApplicationController::class, 'walkInAccountLookup'])
+                    ->middleware(['permission:permits.walk-in', 'permission:users.view'])->name('permits.walk-in.registered.search');
+                Route::get('/permits/walk-in/registered/{resident}/services', [ServiceApplicationController::class, 'walkInAccountServices'])
+                    ->whereNumber('resident')->middleware(['permission:permits.walk-in', 'permission:users.view'])->name('permits.walk-in.registered.services');
+                Route::get('/permits/walk-in/registered/{resident}/{slug}', [ServiceApplicationController::class, 'walkInAccountCreate'])
+                    ->where(['resident' => '[0-9]+', 'slug' => '[a-z\-]+'])
+                    ->middleware(['permission:permits.walk-in', 'permission:users.view'])->name('permits.walk-in.registered.create');
+                Route::post('/permits/walk-in/registered/{resident}/{slug}', [ServiceApplicationController::class, 'walkInAccountStore'])
+                    ->where(['resident' => '[0-9]+', 'slug' => '[a-z\-]+'])
+                    ->middleware(['permission:permits.walk-in', 'permission:users.view'])->name('permits.walk-in.registered.store');
+                Route::get('/permits/walk-in/{slug}', [ServiceApplicationController::class, 'walkInCreate'])
+                    ->where('slug', '[a-z\-]+')->middleware('permission:permits.walk-in')->name('permits.walk-in.create');
+                Route::post('/permits/walk-in/{slug}', [ServiceApplicationController::class, 'walkInStore'])
+                    ->where('slug', '[a-z\-]+')->middleware('permission:permits.walk-in')->name('permits.walk-in.store');
                 Route::get('/permits/walk-in/{serviceRequest}/acknowledgment', [ServiceApplicationController::class, 'acknowledgment'])
                     ->middleware('permission:permits.walk-in')->name('permits.walk-in.acknowledgment');
 
@@ -142,6 +158,8 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
 
                 Route::post('/permits/{serviceRequest}/print', [ServiceRequestController::class, 'printApplication'])
                     ->middleware('permission:permits.print')->name('permits.print');
+                Route::post('/permits/{serviceRequest}/walk-in-print', [ServiceRequestController::class, 'printApplication'])
+                    ->middleware('permission:permits.walk-in')->name('permits.walk-in.print');
 
                 // List permit requests.
                 Route::get('/permits', 'index')->name('permits.index');

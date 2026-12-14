@@ -39,7 +39,7 @@
         <x-slot:footer>
             <div class="grid grid-cols-2 gap-3 sm:ml-auto sm:w-80">
                 @if ($resident && request()->boolean('return_to_walk_in') && auth()->user()->hasPermission('permits.walk-in'))
-                    <a class="self-center text-center text-sm font-semibold underline" href="{{ route('admin.permits.walk-in.services', $resident) }}">Return to services</a>
+                    <a class="self-center text-center text-sm font-semibold underline" href="{{ route('admin.permits.walk-in') }}">Return to services</a>
                 @else
                     <button type="button" data-modal-close
                         class="border-(--gray-300) bg-(--white) text-(--gray-700) hover:bg-(--gray-100) focus-visible:ring-(--blue-500) dark:text-(--gray-200) dark:focus-visible:ring-(--celadon-500) w-full rounded-md border px-4 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 dark:border-white/20 dark:bg-transparent dark:hover:bg-white/10">

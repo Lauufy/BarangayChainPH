@@ -20,9 +20,6 @@
                     $replaced = $active === null && $latest->first()?->replaced_by !== null;
                 @endphp
                 <x-tables.detail label="Status" always>
-                    @if (($active ?? $latest->first())?->isBeta())
-                        <x-tables.badge variant="warning">Beta document</x-tables.badge>
-                    @endif
                     <x-tables.badge status :variant="$replaced ? 'neutral' : ($confirmed ? 'success' : 'warning')" class="normal-case!">
                         {{ $replaced ? 'Replaced' : ($confirmed ? 'Blockchain confirmed' : 'Awaiting blockchain confirmation') }}
                     </x-tables.badge>

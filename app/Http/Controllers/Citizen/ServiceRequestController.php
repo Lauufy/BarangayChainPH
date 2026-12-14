@@ -171,8 +171,19 @@ class ServiceRequestController extends Controller
 
     public function printApplication(Request $request, ServiceRequest $serviceRequest): Response|RedirectResponse
     {
-        $staffPrint = $request->routeIs('admin.permits.print');
+        $walkInPrint = $request->routeIs('admin.permits.walk-in.print');
+        $staffPrint = $walkInPrint || $request->routeIs('admin.permits.print');
         abort_unless($staffPrint || $request->user(), 403);
+
+        if ($walkInPrint) {
+            abort_unless($serviceRequest->submission_channel === 'walk_in', 404);
+            abort_unless(
+                $request->user()->hasPermission('permits.walk-in')
+                    && ($request->user()->isAdmin() || (int) $serviceRequest->submitted_by === (int) $request->user()->id),
+                403
+            );
+        }
+
         $documentUuid = $request->validate(['document_uuid' => 'nullable|uuid'])['document_uuid'] ?? null;
 
         try {

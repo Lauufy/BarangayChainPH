@@ -62,10 +62,10 @@
 
                     <p>
                         This is to certify that
-                        <strong>{{ $personalInfo['Name'] }}</strong>,
-                        {{ $personalInfo['Age'] ?? '—' }} years old,
+                        <strong data-applicant="name">{{ $personalInfo['Name'] }}</strong>,
+                        <span data-applicant="age">{{ $personalInfo['Age'] ?? '—' }}</span> years old,
                         and a resident of
-                        <strong>{{ $personalInfo['Address'] }}</strong>,
+                        <strong data-applicant="address">{{ $personalInfo['Address'] }}</strong>,
                         is requesting a {{ $service['title'] }}
                         for the following purpose:
                     </p>

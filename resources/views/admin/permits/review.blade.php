@@ -1,6 +1,6 @@
 @extends('layouts.admin')
 
-@section('title', 'Review Permit Application')
+@section('title', ($isApproved ?? false) ? 'Issued Permit' : 'Review Permit Application')
 
 @section('content')
     @if (session('registry_notice'))
@@ -17,8 +17,14 @@
         );
         $canPrintLimit = $isApproved && auth()->user()->hasPermission('permits.print-limit');
         $hasActiveDocument = $isApproved && $activeDocument !== null;
+        $canPrintWalkIn = $application->submission_channel === 'walk_in'
+            && auth()->user()->hasPermission('permits.walk-in')
+            && ((int) $application->submitted_by === (int) auth()->id() || auth()->user()->isAdmin());
+        $hasConfirmedActiveDocument = $currentRecord?->recorded_at && filled($currentRecord?->tx_hash);
+        $canPrintIssuedPermit = $hasActiveDocument
+            && $hasConfirmedActiveDocument
+            && (auth()->user()->hasPermission('permits.print') || $canPrintWalkIn);
         $hasTools = $canPrintLimit || $hasActiveDocument;
-        $expiryPresets = [3 => '3 months', 6 => '6 months', 12 => '1 year'];
         $cardClass =
             'min-w-0 shadow-xs rounded-lg border border-slate-200/80 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900';
         $titleClass = 'dark:text-(--celadon-500) text-lg font-semibold text-slate-900';
@@ -99,7 +105,7 @@
             <section class="rounded-lg border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-900">
                 <h2 class="font-semibold text-slate-900 dark:text-white">Assisted submission</h2>
                 <dl class="mt-2 grid gap-2 sm:grid-cols-2">
-                    <div><dt class="text-slate-500">Resident ID</dt><dd>{{ $application->citizenProfile?->resident_number ?? 'Unavailable' }}</dd></div>
+                    <div><dt class="text-slate-500">Resident profile</dt><dd>{{ $application->citizenProfile?->resident_number ?? 'No registry profile linked' }}</dd></div>
                     <div><dt class="text-slate-500">Submitted by</dt><dd>{{ $application->submitter?->name ?? 'Staff account unavailable' }} · {{ $application->created_at?->timezone('Asia/Manila')->format('M j, Y g:i A') ?? 'Timestamp unavailable' }}</dd></div>
                     <div><dt class="text-slate-500">Identity check</dt><dd>{{ Str::headline(str_replace('_', ' ', $application->verification_method ?? 'Unavailable')) }}{{ $application->identityChecker ? ' by '.$application->identityChecker->name : '' }}{{ $application->identity_checked_at ? ' · '.$application->identity_checked_at->timezone('Asia/Manila')->format('M j, Y g:i A') : '' }}</dd></div>
                     <div><dt class="text-slate-500">Resident confirmation</dt><dd>{{ Str::headline($application->consent_method ?? 'Unavailable') }}{{ $application->consent_confirmed_at ? ' · '.$application->consent_confirmed_at->timezone('Asia/Manila')->format('M j, Y g:i A') : '' }}</dd></div>
@@ -263,6 +269,31 @@
                             Management</h2>
 
                         <div class="mt-3 flex flex-col gap-2">
+                            @if ($canPrintIssuedPermit)
+                                <form method="POST"
+                                    action="{{ route(auth()->user()->hasPermission('permits.print') ? 'admin.permits.print' : 'admin.permits.walk-in.print', $application) }}"
+                                    class="space-y-2">
+                                    @csrf
+                                    <input type="hidden" name="document_uuid" value="{{ $activeDocument->document_uuid }}">
+                                    @if ($activeDocument->isBeta())
+                                        <label class="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-300">
+                                            <input type="checkbox" name="beta_acknowledged" value="1" required
+                                                class="mt-0.5 size-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600">
+                                            <span>Confirm that this copy is for testing only before printing.</span>
+                                        </label>
+                                        @error('beta_acknowledged')
+                                            <p role="alert" class="text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
+                                        @enderror
+                                    @endif
+                                    <x-form.button type="submit" loading-text="Preparing print…" color="blue"
+                                        class="w-full py-2.5">Print permit</x-form.button>
+                                </form>
+                            @elseif ($hasActiveDocument && (auth()->user()->hasPermission('permits.print') || $canPrintWalkIn))
+                                <p class="text-sm text-amber-700 dark:text-amber-300">
+                                    Printing will be available after blockchain confirmation.
+                                </p>
+                            @endif
+
                             @if ($hasActiveDocument && (auth()->user()->hasPermission('documents.authenticate') || auth()->user()->hasPermission('permits.release') || auth()->user()->hasPermission('permits.print')))
                                 <x-tables.action label="Release Document" icon="file-search" text-only
                                     :href="route('admin.document-authentication.index', ['document' => $activeDocument->id])" class="w-full py-2.5" />

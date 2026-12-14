@@ -81,9 +81,11 @@
                     <div class="mb-4">
                         <h2 class="dark:text-(--celadon-500) text-lg font-semibold text-slate-900">Applicant Information
                         </h2>
-                        <p class="text-xs text-slate-500 dark:text-slate-400">Read-only details the citizen entered.
-                            Verify
-                            them against the document.</p>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">
+                            {{ $verification->isInPerson()
+                                ? 'Resident details confirmed against the original ID during in-person registration.'
+                                : 'Read-only details the citizen entered. Verify them against the document.' }}
+                        </p>
                     </div>
 
                     <div class="grid gap-4 sm:grid-cols-2">
@@ -107,24 +109,39 @@
                 <section
                     class="shadow-xs flex-1 rounded-lg border border-slate-200/80 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900">
                     <div class="mb-3 border-b border-slate-100 pb-3 dark:border-slate-800">
-                        <h2 class="dark:text-(--celadon-500) text-base font-semibold text-slate-900">Automated Document
-                            Assessment (OCR)</h2>
-                        <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Automated text extraction results
-                            and
-                            potential discrepancies.</p>
+                        <h2 class="dark:text-(--celadon-500) text-base font-semibold text-slate-900">
+                            {{ $verification->isInPerson() ? 'In-person Identity Check' : 'Automated Document Assessment (OCR)' }}
+                        </h2>
+                        <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                            {{ $verification->isInPerson()
+                                ? 'Staff checked the original ID and confirmed the resident details in person.'
+                                : 'Automated text extraction results and potential discrepancies.' }}
+                        </p>
                     </div>
 
-                    @include('admin.identity-verifications.ocr-flags', [
-                        'verification' => $verification,
-                    ])
+                    @if ($verification->isInPerson())
+                        <p class="text-sm text-slate-600 dark:text-slate-300">
+                            Verified by {{ $verification->reviewer?->name ?? 'authorized staff' }}
+                            @if ($verification->reviewed_at)
+                                on {{ $verification->reviewed_at->setTimezone(config('app.timezone'))->format('M j, Y g:i A') }}.
+                            @endif
+                            ID capture images were not retained.
+                        </p>
+                    @else
+                        @include('admin.identity-verifications.ocr-flags', [
+                            'verification' => $verification,
+                        ])
+                    @endif
                 </section>
 
+                @unless ($verification->isInPerson())
                 <section
                     class="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
                     <h2 class="font-semibold">Manual ID review required</h2>
                     <p class="mt-1">Browser checks cannot confirm the document type or side, read its text, verify the
                         expiry date, or confirm authenticity. Review those details against the submitted ID.</p>
                 </section>
+                @endunless
             </div>
 
             {{-- RIGHT: Submitted Evidence + decision buttons --}}
@@ -135,7 +152,11 @@
                         <h2 class="dark:text-(--celadon-500) text-lg font-semibold text-slate-900">Submitted Evidence
                         </h2>
                         @if ($verification->isInPerson())
-                            <p class="text-xs text-slate-500 dark:text-slate-400">Staff inspected the original ID and captured this photo with consent.</p>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">
+                                {{ $hasSelfie
+                                    ? 'Staff inspected the original ID in person and recorded consent for the photo.'
+                                    : 'Staff inspected the original ID in person. No selfie or ID capture images are retained for this record.' }}
+                            </p>
                         @else
                             <p class="text-xs text-slate-500 dark:text-slate-400">Compare the face on the document with the
                                 selfie. Click an image to enlarge.</p>
@@ -263,8 +284,11 @@
                                     </svg></a>
                             @else
                                 <div class="p-6 text-center">
-                                    <p class="text-sm font-semibold text-slate-300">No selfie submitted</p>
-                                    <p class="mt-1 text-xs text-slate-400">Submitted before the selfie step was added.
+                                    <p class="text-sm font-semibold text-slate-300">No selfie image stored</p>
+                                    <p class="mt-1 text-xs text-slate-400">
+                                        {{ $verification->isInPerson()
+                                            ? 'Staff verified this resident in person; no selfie is required for this record.'
+                                            : 'This record has no retained selfie image.' }}
                                     </p>
                                 </div>
                             @endif

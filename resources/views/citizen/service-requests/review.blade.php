@@ -1,14 +1,22 @@
-{{-- PRIVACY CONSENT: the modal opens when the review step is reached. --}}
-@include('legal.partials.application-privacy-consent')
+@if (! ($adminAssisted ?? false))
+    {{-- Citizen applications require explicit privacy consent before review. --}}
+    @include('legal.partials.application-privacy-consent')
+@endif
 
 {{-- REVIEW: shown only after the privacy notice is accepted --}}
 <div id="review-content" class="hidden space-y-4">
     <div>
         <h2 id="review-heading" tabindex="-1" class="text-lg font-bold text-(--blue-900) dark:text-(--blue-300)">Review and confirmation</h2>
-        <p class="{{ $sub }} mt-0.5">Check your details and application information before submitting.</p>
+        <p class="{{ $sub }} mt-0.5">
+            @if ($adminAssisted ?? false)
+                Check the applicant’s details and application information before submitting.
+            @else
+                Check your details and application information before submitting.
+            @endif
+        </p>
     </div>
 
-    {{-- Verified profile --}}
+    {{-- Applicant details --}}
     @include('citizen.service-requests.app-info', ['prefix' => 'review_profile_'])
 
     {{-- Application details (filled in by the page script from data-review) --}}
@@ -44,6 +52,29 @@
         </section>
     @endif
 
+    @if ($adminAssisted ?? false)
+        <section class="{{ $card }}">
+            <h3 class="{{ $h3 }}">Permit validity</h3>
+            <p class="{{ $sub }} mt-1">Choose when the permit expires. Staff can print it after blockchain confirmation.</p>
+            <div class="mt-4 space-y-3">
+                <x-form.input light id="walk-in-expires-at" name="expires_at" type="date" label="Valid until"
+                    required min="{{ now()->addDay()->toDateString() }}"
+                    max="{{ now()->addYears(5)->toDateString() }}" :value="old('expires_at')" />
+                @error('expires_at')
+                    <p role="alert" class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                @enderror
+                <div class="flex flex-wrap gap-2">
+                    @foreach ($expiryPresets as $months => $label)
+                        <button type="button" data-expiry-months="{{ $months }}"
+                            class="rounded-md border border-(--gray-300) bg-(--white) px-3 py-1.5 text-xs font-medium text-(--gray-700) transition hover:bg-(--gray-50) dark:border-(--gray-600) dark:bg-(--gray-800) dark:text-(--gray-200) dark:hover:bg-(--gray-700)">
+                            {{ $label }}
+                        </button>
+                    @endforeach
+                </div>
+            </div>
+        </section>
+    @endif
+
     <section class="{{ $card }}">
         <h3 class="{{ $h3 }}">Confirmation notice</h3>
         <p class="mt-2 text-sm leading-6 text-(--gray-700) dark:text-(--gray-200)">
@@ -65,8 +96,9 @@
             </x-form.checkbox>
             <p id="agree_truth-error" data-error-for="agree_truth" class="text-sm text-(--red-600) empty:hidden"></p>
 
-            {{-- Set to 1 when the user presses "I accept" on the privacy notice. Validate with the "accepted" rule on the server. --}}
-            <input type="hidden" name="agree_privacy" id="agree_privacy" value="">
+            @if (! ($adminAssisted ?? false))
+                <input type="hidden" name="agree_privacy" id="agree_privacy" value="">
+            @endif
         </div>
     </section>
 </div>

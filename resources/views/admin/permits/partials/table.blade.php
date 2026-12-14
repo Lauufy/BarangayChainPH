@@ -17,7 +17,7 @@
                 <x-tables.row :reference="$request->reference_number" :note="$request->purpose">
                     <td data-person>
                         <span class="sr-only">{{ $request->reference_number }} {{ $request->permit_number }}</span>
-                            <x-tables.user-cell :name="$request->applicant_name" :sub="$request->user?->email ?? 'Resident ID: '.($request->citizenProfile?->resident_number ?? 'Unavailable')" :avatar="$request->user?->avatar_url" />
+                            <x-tables.user-cell :name="$request->applicant_name" :sub="$request->user?->email ?? ($request->citizenProfile?->resident_number ? 'Resident ID: '.$request->citizenProfile->resident_number : ($request->submission_channel === 'walk_in' ? 'Walk-in · no registry profile' : 'Resident record unavailable'))" :avatar="$request->user?->avatar_url" />
                     </td>
                     <td data-title data-label="Document type">
                         {{ $request->serviceTitle() }}
