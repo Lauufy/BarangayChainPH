@@ -8,6 +8,15 @@
         <p class="{{ $sub }} mt-0.5">Check your details and application information before submitting.</p>
     </div>
 
+    @unless ($adminAssisted ?? false)
+        <section class="{{ $card }}">
+            <h3 class="{{ $h3 }}">Service fee</h3>
+            <p class="{{ $sub }} mt-1">
+                {{ ! isset($fee) ? 'Fee not yet configured. No payment is due at submission.' : ($fee->amount === '0.00' ? 'Free service' : '₱'.$fee->amount.' · Review the final fee in My Applications after submitting.') }}
+            </p>
+        </section>
+    @endunless
+
     {{-- Verified profile --}}
     @include('citizen.service-requests.app-info', ['prefix' => 'review_profile_'])
 

@@ -5,6 +5,7 @@ use App\Http\Controllers\Citizen\HelpArticleController;
 use App\Http\Controllers\Citizen\IdentityVerificationController;
 use App\Http\Controllers\Citizen\NotificationController;
 use App\Http\Controllers\Citizen\PrivacyRequestController;
+use App\Http\Controllers\Citizen\PaymentController;
 use App\Http\Controllers\Citizen\ProfileController;
 use App\Http\Controllers\Citizen\ServiceApplicationController;
 use App\Http\Controllers\Citizen\ServiceRequestController;
@@ -20,6 +21,13 @@ Route::middleware(['auth', 'nocache', 'role:citizen'])
     ->group(function () {
 
         // Citizen home dashboard.
+        Route::controller(PaymentController::class)->middleware('throttle:12,1')->group(function () {
+            Route::get('/payments', 'index')->name('payments.index');
+            Route::post('/payments/{payment}/checkout', 'checkout')->name('payments.checkout');
+            Route::get('/payments/{payment}/return', 'returned')->name('payments.return');
+            Route::post('/payments/{payment}/refresh', 'refresh')->name('payments.refresh');
+        });
+
         Route::get('/dashboard', [CitizenDashboardController::class, 'index'])->name('dashboard');
         Route::get('/dashboard/sections/recent', [CitizenDashboardController::class, 'recentRequests'])->name('dashboard.sections.recent');
 

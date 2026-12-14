@@ -329,12 +329,31 @@
                 @endif
 
                 {{-- Insights & Security --}}
-                @if (auth()->user()->hasPermission('reports.view') || auth()->user()->hasPermission('audit.view'))
+                @if (auth()->user()->hasPermission('reports.view') || auth()->user()->hasPermission('audit.view') || auth()->user()->hasPermission('payments.view'))
                     <div>
                         <p
                             class="sb-section-label mb-2 px-3 text-[11px] font-medium uppercase tracking-wider text-[#8b93b8]">
                             Insights & Security</p>
                         <div class="space-y-0.5">
+                            @if (auth()->user()->hasPermission('payments.view'))
+                                <x-admin.nav-link href="/admin/payments" match="admin/payments">
+                                    <x-slot:icon><path d="M3 3h18v18H3zm2 2v3h14V5zm0 5v3h5v-3zm7 0v3h7v-3zm-7 5v4h5v-4zm7 0v4h7v-4z" fill-rule="evenodd"/></x-slot:icon>
+                                    Payments
+                                </x-admin.nav-link>
+                                <x-admin.nav-link href="/admin/payments/counter" match="admin/payments/counter*">
+                                    <x-slot:icon><path d="M2 5h20v14H2zm2 2v10h16V7zm8 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6" fill-rule="evenodd"/></x-slot:icon>
+                                    Payment Counter
+                                </x-admin.nav-link>
+                            @endif
+                            @if (auth()->user()->isAdmin())
+                                <x-admin.nav-link href="/admin/payments/fees" match="admin/payments/fees*">
+                                    <x-slot:icon>
+                                        <rect x="2" y="5" width="20" height="14" rx="3" />
+                                        <path d="M2 10h20M6 15h4" />
+                                    </x-slot:icon>
+                                    Service Fees
+                                </x-admin.nav-link>
+                            @endif
                             @if (auth()->user()->hasPermission('reports.view'))
                                 <x-admin.nav-link href="/admin/reports" match="admin/reports*">
                                     <x-slot:icon>

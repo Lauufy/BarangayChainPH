@@ -7,6 +7,7 @@
         ['citizen.dashboard', 'citizen.dashboard', 'Home'],
         ['citizen.services', 'citizen.services', 'Services'],
         ['citizen.applications', 'citizen.applications*', 'Applications'],
+        ['citizen.payments.index', 'citizen.payments.*', 'Payments'],
         ['citizen.documents', 'citizen.documents*', 'Documents'],
     ];
 @endphp

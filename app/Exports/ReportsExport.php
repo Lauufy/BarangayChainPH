@@ -72,6 +72,7 @@ class ReportsExport implements AdminReportExport
 
             $tables = match ($group) {
                 'requests' => $this->requestTables($filters),
+                'payments' => $this->reportData->paymentsTab($filters)['tables'],
                 'citizens' => $this->citizenTables($filters),
                 'verification' => $this->verificationTables($filters, array_key_exists('ledger', $datasets), $pdf),
                 'staff' => $this->staffTables($filters),

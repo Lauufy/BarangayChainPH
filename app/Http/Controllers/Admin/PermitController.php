@@ -393,6 +393,10 @@ class PermitController extends Controller
 
         try {
             $document = $documentIssuer->issue($serviceRequest, $expiresAt, $request->user()->id);
+        } catch (\App\Exceptions\PaymentRequired $e) {
+            app(AuditLogger::class)->log('payment.issuance_failed', $serviceRequest);
+
+            return $this->back($serviceRequest, 'error', $e->getMessage());
         } catch (RuntimeException $e) {
             if ($e->getMessage() === 'The original document is no longer available for replacement.') {
                 return $this->back($serviceRequest, 'error', $e->getMessage());
@@ -443,6 +447,10 @@ class PermitController extends Controller
 
         try {
             $document = $documentIssuer->reissue($serviceRequest, $expiresAt);
+        } catch (\App\Exceptions\PaymentRequired $e) {
+            app(AuditLogger::class)->log('payment.reissue_failed', $serviceRequest);
+
+            return $this->back($serviceRequest, 'error', $e->getMessage());
         } catch (Throwable $e) {
             if ($e instanceof RuntimeException && $e->getMessage() === 'A citizen reissue is already in progress.') {
                 return $this->back($serviceRequest, 'error', $e->getMessage());
@@ -542,6 +550,10 @@ class PermitController extends Controller
             'rejection_reason' => $data['rejection_reason'],
         ]);
 
+        if ($rejected instanceof ValidationException) {
+            throw $rejected;
+        }
+
         if (! $rejected) {
             return $this->back($serviceRequest, 'error', 'This application is no longer assigned to you for review or has already received a decision. Refresh to see its current status.');
         }
@@ -592,7 +604,7 @@ class PermitController extends Controller
     }
 
     /** Locks the row and applies the decision only for its assigned reviewer or an administrator. */
-    private function decide(ServiceRequest $serviceRequest, array $attributes): ?ServiceRequest
+    private function decide(ServiceRequest $serviceRequest, array $attributes): ServiceRequest|ValidationException|null
     {
         $actor = auth()->user();
 
@@ -602,6 +614,15 @@ class PermitController extends Controller
             if ($locked->status !== ServiceRequest::PROCESSING ||
                 ((int) $locked->processed_by !== (int) $actor->id && ! $actor->isAdmin())) {
                 return null;
+            }
+
+            if (($attributes['status'] ?? null) === ServiceRequest::REJECTED && $locked->paymentBlocksClosure()) {
+                // Commit the denied action to the audit log before returning the form error.
+                app(AuditLogger::class)->log('payment.rejection_blocked', $locked->latestPayment, [], ['result' => 'failed']);
+
+                return ValidationException::withMessages([
+                    'rejection_reason' => 'Resolve the pending payment or refund the paid fee before rejecting this application.',
+                ]);
             }
 
             $locked->update($attributes);

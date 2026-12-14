@@ -17,6 +17,7 @@ use Tests\TestCase;
 class WalkInApplicationTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Support\WithWaivedFee;
 
     public function test_completing_missing_profile_details_from_permits_uses_the_directory_modal_and_returns_to_services(): void
     {
@@ -219,6 +220,10 @@ class WalkInApplicationTest extends TestCase
             'permissions' => ['permits.review', 'permits.walk-in'],
         ]);
         $resident = $this->resident($staff);
+        \App\Models\ServiceFee::create([
+            'service_type' => ServiceRequest::CERTIFICATE_OF_INDIGENCY, 'amount' => '25.50',
+            'updated_by' => User::factory()->create(['role' => 'admin'])->id,
+        ]);
 
         $response = $this->actingAs($staff)->post(route('admin.permits.walk-in.store', [$resident, 'certificate-of-indigency']), [
             'purpose' => 'Scholarship',
@@ -247,6 +252,13 @@ class WalkInApplicationTest extends TestCase
             ->assertSee($application->reference_number)
             ->assertSee($resident->resident_number)
             ->assertSee($staff->name);
+
+        $this->assertSame('25.50', $application->latestPayment->amount);
+        $cashier = User::factory()->create(['role' => 'staff', 'permissions' => ['payments.view', 'payments.confirm-cash']]);
+        $this->actingAs($cashier)->post(route('admin.payments.counter.cash', $application), [
+            'confirmed' => '1', 'amount_received' => '30', 'reference_number' => $application->latestPayment->reference_number,
+        ])->assertSessionHas('cash_receipt');
+        $this->assertSame('4.50', $application->fresh()->latestPayment->change);
     }
 
     public function test_walk_in_submission_rejects_missing_resident_confirmation_and_duplicate_open_requests(): void
@@ -416,6 +428,7 @@ class WalkInApplicationTest extends TestCase
         ]);
         $this->mock(BlockchainRegistry::class)->shouldReceive('contractInfo')->once()->andReturn(['paused' => false]);
 
+        $this->waiveFixtureFee($application);
         $this->actingAs($staff)->post(route('admin.permits.approve', $application), [
             'expires_at' => now()->addYear()->toDateString(),
         ])->assertRedirect(route('admin.permits.show', $application))->assertSessionHas('success');

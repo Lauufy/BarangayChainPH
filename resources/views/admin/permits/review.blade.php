@@ -42,6 +42,11 @@
     <div class="wrap-anywhere dark:bg-(--blue-860) min-w-0 space-y-4 rounded-lg bg-white p-3 sm:p-6">
 
         {{-- Header --}}
+        @if (auth()->user()->hasPermission('payments.view'))
+            <a class="inline-block text-sm font-semibold underline" href="{{ route('admin.payments.counter', ['reference' => $application->reference_number]) }}">
+                Payment counter · {{ $application->latestPayment?->status->name ?? 'No fee assigned' }}
+            </a>
+        @endif
         <header class="flex flex-wrap items-center justify-between gap-3">
             <div class="min-w-0">
                 <nav aria-label="Breadcrumb"

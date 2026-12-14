@@ -1,6 +1,15 @@
 <?php
 
 return [
+    'xendit' => [
+        'secret_key' => preg_match('/\Axnd_development_\S+\z/', (string) env('XENDIT_SECRET_KEY'))
+            ? env('XENDIT_SECRET_KEY') : null,
+        'webhook_token' => env('XENDIT_WEBHOOK_TOKEN'),
+        'channels' => array_values(array_intersect(
+            ['GCASH', 'PAYMAYA', 'CARDS', 'QRPH'],
+            array_map('trim', explode(',', (string) env('XENDIT_ENABLED_CHANNELS', '')))
+        )),
+    ],
 
     /*
     |--------------------------------------------------------------------------

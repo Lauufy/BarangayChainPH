@@ -12,10 +12,16 @@ return [
         'blockchain.view' => 'Blockchain Ledger',
         'contracts.view' => 'Contract Management',
         'reports.view' => 'Reports & Analytics',
+        'payments.view' => 'Payments',
         'audit.view' => 'Audit Logs',
     ],
 
     'actions' => [
+        'payments.view' => [
+            'payments.confirm-cash' => 'Confirm cash payments',
+            'payments.waive' => 'Waive service fees',
+            'payments.refund' => 'Refund payments',
+        ],
         'users.view' => [
             'users.add' => 'Add user',
             'users.update' => 'Update user',

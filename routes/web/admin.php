@@ -9,8 +9,10 @@ use App\Http\Controllers\Admin\ExportController;
 use App\Http\Controllers\Admin\IdentityReviewController;
 use App\Http\Controllers\Admin\NotificationController as AdminNotificationController;
 use App\Http\Controllers\Admin\PermitController;
+use App\Http\Controllers\Admin\CounterPaymentController;
 use App\Http\Controllers\Admin\ProfileController as AdminProfileController;
 use App\Http\Controllers\Admin\ReportController;
+use App\Http\Controllers\Admin\ServiceFeeController;
 use App\Http\Controllers\Admin\ResidentController;
 use App\Http\Controllers\Admin\SmartContractController;
 use App\Http\Controllers\Admin\TicketInboxController;
@@ -29,6 +31,24 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
     ->prefix('admin')
     ->name('admin.')
     ->group(function () {
+
+        // Payment counter actions require their individual staff permissions.
+        Route::get('/payments', [\App\Http\Controllers\Admin\PaymentController::class, 'index'])
+            ->middleware('permission:payments.view')->name('payments.index');
+        Route::middleware(['permission:payments.view', 'throttle:30,1'])->controller(CounterPaymentController::class)
+            ->prefix('payments/counter')->name('payments.counter')->group(function () {
+                Route::get('/', 'index');
+                Route::post('/{serviceRequest}/assign', 'assign')->name('.assign');
+                Route::post('/{serviceRequest}/cash', 'cash')->middleware('permission:payments.confirm-cash')->name('.cash');
+                Route::post('/{serviceRequest}/waive', 'waive')->middleware('permission:payments.waive')->name('.waive');
+                Route::post('/{serviceRequest}/refund', 'refund')->middleware('permission:payments.refund')->name('.refund');
+                Route::post('/{serviceRequest}/check-refund', 'checkRefund')->middleware('permission:payments.refund')->name('.check-refund');
+            });
+
+        Route::middleware('role:admin')->group(function () {
+            Route::get('/payments/fees', [ServiceFeeController::class, 'index'])->name('payments.fees.index');
+            Route::put('/payments/fees/{slug}', [ServiceFeeController::class, 'update'])->name('payments.fees.update');
+        });
 
         // Admin and staff home dashboard.
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
@@ -256,7 +276,7 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
                     ->middleware('role:admin')
                     ->name('reports.sections.pulse');
                 Route::get('/reports/tabs/{tab}', 'tab')
-                    ->whereIn('tab', ['requests', 'citizens', 'verification', 'staff'])
+                    ->whereIn('tab', ['requests', 'payments', 'citizens', 'verification', 'staff'])
                     ->middleware('role:admin')
                     ->name('reports.tabs');
 

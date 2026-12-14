@@ -24,6 +24,7 @@ use Tests\TestCase;
 class PermitWorkflowTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Support\WithWaivedFee;
 
     #[DataProvider('sanLuisCertificateTypes')]
     public function test_permits_issue_a_single_page_with_the_san_luis_layout(string $type): void
@@ -43,6 +44,7 @@ class PermitWorkflowTest extends TestCase
             'status' => ServiceRequest::PROCESSING,
         ]);
 
+        $this->waiveFixtureFee($application);
         $document = app(DocumentIssuer::class)->issue($application);
         $pdf = Storage::disk('supabase')->get($document->file_path);
 
@@ -124,6 +126,7 @@ class PermitWorkflowTest extends TestCase
             })
             ->andReturn($pdf);
 
+        $this->waiveFixtureFee($application);
         $document = app(DocumentIssuer::class)->issue($application);
 
         $this->assertTrue(Storage::disk('supabase')->exists($document->file_path));
@@ -149,6 +152,7 @@ class PermitWorkflowTest extends TestCase
             'status' => ServiceRequest::PROCESSING,
         ]);
 
+        $this->waiveFixtureFee($application);
         $document = app(DocumentIssuer::class)->issue($application);
 
         $this->assertInstanceOf(IssuedDocument::class, $document);
@@ -297,6 +301,7 @@ class PermitWorkflowTest extends TestCase
             'status' => ServiceRequest::PROCESSING,
         ]);
 
+        $this->waiveFixtureFee($application);
         $legacyDocument = app(DocumentIssuer::class)->issue($application);
         $legacyPdf = '%PDF-legacy-document-without-qr';
 
@@ -342,6 +347,7 @@ class PermitWorkflowTest extends TestCase
             'status' => ServiceRequest::PROCESSING,
         ]);
 
+        $this->waiveFixtureFee($application);
         $document = app(DocumentIssuer::class)->issue($application);
         Storage::disk('supabase')->delete($document->file_path);
 
@@ -382,6 +388,7 @@ class PermitWorkflowTest extends TestCase
 
         $issuer = app(DocumentIssuer::class);
 
+        $this->waiveFixtureFee($application);
         $firstDocument = $issuer->issue($application);
 
         $this->assertDatabaseCount('issued_documents', 1);
@@ -437,6 +444,7 @@ class PermitWorkflowTest extends TestCase
         ]);
 
         try {
+            $this->waiveFixtureFee($application);
             app(DocumentIssuer::class)->issue($application);
 
             $this->fail('The issuance should fail when PDF storage fails.');
@@ -461,6 +469,7 @@ class PermitWorkflowTest extends TestCase
         config(['app.permit_mode' => 'beta']);
         $application = ServiceRequest::factory()->create(['status' => ServiceRequest::PROCESSING]);
         $issuer = app(DocumentIssuer::class);
+        $this->waiveFixtureFee($application);
         $original = $issuer->issue($application);
         config(['app.permit_mode' => 'official']);
 
@@ -483,6 +492,7 @@ class PermitWorkflowTest extends TestCase
         config(['app.permit_mode' => 'beta', 'blockchain.network' => 'mainnet', 'blockchain.mainnet_writes_enabled' => true]);
         $application = ServiceRequest::factory()->create(['status' => ServiceRequest::PROCESSING]);
         $this->expectExceptionMessage('Beta permits require Sepolia.');
+        $this->waiveFixtureFee($application);
         app(DocumentIssuer::class)->issue($application);
     }
 
@@ -508,6 +518,7 @@ class PermitWorkflowTest extends TestCase
         $issuer = app(DocumentIssuer::class);
 
         // Generate the original document.
+        $this->waiveFixtureFee($application);
         $originalDocument = $issuer->issue($application);
 
         // Reissue the approved application.
@@ -603,6 +614,7 @@ class PermitWorkflowTest extends TestCase
         $issuer = app(DocumentIssuer::class);
 
         // Issue the original document successfully.
+        $this->waiveFixtureFee($application);
         $originalDocument = $issuer->issue($application);
 
         $originalPath = $originalDocument->file_path;
@@ -673,6 +685,7 @@ class PermitWorkflowTest extends TestCase
 
         $issuer = app(DocumentIssuer::class);
 
+        $this->waiveFixtureFee($application);
         $first = $issuer->issue($application, now()->addMonths(6)->endOfDay());
         $this->assertSame(now()->addMonths(6)->toDateString(), $first->fresh()->expires_at->toDateString());
 

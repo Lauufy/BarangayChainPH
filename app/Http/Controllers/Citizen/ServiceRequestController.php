@@ -46,7 +46,7 @@ class ServiceRequestController extends Controller
     private function applicationsData(Request $request): LengthAwarePaginator
     {
         $applications = $this->ownedRequests($request)
-            ->with('ticket')
+            ->with(['ticket', 'latestPayment'])
             ->where('status', '!=', ServiceRequest::APPROVED)
             ->paginate(10)
             ->setPath(route('citizen.applications'));
@@ -225,6 +225,11 @@ class ServiceRequestController extends Controller
         $cancelled = DB::transaction(function () use ($serviceRequest, $data) {
             $locked = $this->lock($serviceRequest);
 
+            if ($locked->paymentBlocksClosure()) {
+                app(AuditLogger::class)->log('payment.cancellation_blocked', $locked->latestPayment, [], ['result' => 'failed']);
+
+                return 'blocked';
+            }
             if (! $locked->isCancellable()) {
                 return false;
             }
@@ -243,6 +248,10 @@ class ServiceRequestController extends Controller
         });
 
         $redirect = redirect()->route('citizen.applications.show', $serviceRequest);
+
+        if ($cancelled === 'blocked') {
+            return $redirect->with('warning', 'A pending or paid transaction must be resolved before cancellation. Contact the barangay for assistance.');
+        }
 
         return $cancelled
             ? $redirect->with('success', 'Your application was canceled successfully.')

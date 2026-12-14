@@ -16,6 +16,7 @@ use Tests\TestCase;
 class PermitBlockchainDispatchTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Support\WithWaivedFee;
     use StartsPermitReview;
 
     public function test_approval_and_reissuance_queue_blockchain_record_and_revocation(): void
@@ -42,6 +43,7 @@ class PermitBlockchainDispatchTest extends TestCase
         ]);
 
         $this->startReview($staff, $application);
+        $this->waiveFixtureFee($application);
         $this->post(route('admin.permits.approve', $application), [
             'expires_at' => now()->addMonths(6)->toDateString(),
         ])
@@ -111,6 +113,7 @@ class PermitBlockchainDispatchTest extends TestCase
 
         // This test does not fake the queue, so the job really runs (and fails)
         $this->startReview($staff, $application);
+        $this->waiveFixtureFee($application);
         $this->post(route('admin.permits.approve', $application), [
             'expires_at' => now()->addMonths(6)->toDateString(),
         ])
@@ -159,6 +162,7 @@ class PermitBlockchainDispatchTest extends TestCase
         ]);
 
         $this->startReview($admin, $application);
+        $this->waiveFixtureFee($application);
         $this->post(route('admin.permits.approve', $application), [
             'expires_at' => now()->addMonths(6)->toDateString(),
         ])
@@ -200,6 +204,7 @@ class PermitBlockchainDispatchTest extends TestCase
         ]);
 
         $this->startReview($staff, $application);
+        $this->waiveFixtureFee($application);
         $this->post(route('admin.permits.approve', $application))
             ->assertSessionHasErrors('expires_at');
 

@@ -75,7 +75,7 @@ class ReportController extends Controller
         abort_unless($user?->isAdmin(), 403);
 
         $tab = $request->route('tab');
-        abort_unless(in_array($tab, ['requests', 'citizens', 'verification', 'staff'], true), 404);
+        abort_unless(in_array($tab, ['requests', 'payments', 'citizens', 'verification', 'staff'], true), 404);
 
         return view("admin.reports.tabs.{$tab}", $this->tabData($tab, $request->filters(), $user, $reportData));
     }
@@ -109,6 +109,10 @@ class ReportController extends Controller
         User $user,
         ReportDataService $reportData
     ): array {
+        if ($tab === 'payments') {
+            return $this->reportPageStyles() + $reportData->paymentsTab($filters) + ['filters' => $filters];
+        }
+
         $data = Cache::remember(
             $this->reportCacheKey("tab:{$tab}", $filters, $user->role),
             now()->addSeconds(60),

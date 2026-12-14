@@ -11,7 +11,7 @@
             <p id="report-export-format-error" data-export-error="format" hidden class="text-sm text-red-700 dark:text-red-300 sm:col-span-2"></p>
         </div>
 
-        <p data-report-export-all hidden class="text-sm text-slate-600 dark:text-slate-300">Includes every dataset in all four categories for the chosen filters, plus report insights.</p>
+        <p data-report-export-all hidden class="text-sm text-slate-600 dark:text-slate-300">Includes every report category for the chosen filters, plus report insights.</p>
         <fieldset data-report-export-datasets aria-describedby="report-export-datasets-error" class="min-w-0">
             <legend class="mb-2 text-sm font-semibold">Datasets</legend>
             <div class="grid gap-3 sm:grid-cols-2">

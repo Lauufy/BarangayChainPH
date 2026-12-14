@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Citizen;
 use App\Http\Controllers\Controller;
 use App\Models\CitizenProfile;
 use App\Models\IssuedDocument;
+use App\Models\ServiceFee;
 use App\Models\ServiceRequest;
 use App\Models\User;
 use App\Notifications\CitizenSubmissionReceived;
 use App\Services\AuditLogger;
+use App\Services\PaymentService;
 use App\Services\ServiceRequestEligibility;
 use App\Support\Phone;
 use Illuminate\Database\Eloquent\Builder;
@@ -64,6 +66,7 @@ class ServiceApplicationController extends Controller
         $errorKeys = $request->session()->get('errors')?->getBag('default')->keys() ?? [];
 
         return view('citizen.service-requests.create', [
+            'fee' => ServiceFee::where('service_type', $service['type'])->first(),
             'slug' => $slug,
             'service' => $service,
             'steps' => ['Application form', 'Permit preview', 'Review and submit'],
@@ -460,6 +463,10 @@ class ServiceApplicationController extends Controller
                 'status' => ServiceRequest::PENDING,
                 ...$metadata,
             ]);
+
+            if (ServiceFee::where('service_type', $serviceRequest->service_type)->exists()) {
+                app(PaymentService::class)->initialize($serviceRequest);
+            }
 
             foreach ($service['requirements'] as $key => $label) {
                 $file = $request->file("requirements.{$key}");

@@ -168,6 +168,30 @@ class ServiceRequest extends Model
         return $this->hasOne(Ticket::class);
     }
 
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
+    }
+
+    public function paymentCleared(): bool
+    {
+        $payment = $this->payments()->latest('id')->first();
+
+        return $payment && $payment->refund_status !== 'pending' && $payment->status->permitsIssuance();
+    }
+
+    public function latestPayment(): HasOne
+    {
+        return $this->hasOne(Payment::class)->latestOfMany();
+    }
+
+    public function paymentBlocksClosure(): bool
+    {
+        return in_array($this->latestPayment?->status, [
+            \App\Enums\PaymentStatus::Pending, \App\Enums\PaymentStatus::Paid,
+        ], true);
+    }
+
     public function issuedDocuments(): HasMany
     {
         return $this->hasMany(IssuedDocument::class);
@@ -227,7 +251,8 @@ class ServiceRequest extends Model
     public function isCancellable(): bool
     {
         return $this->status === self::PENDING
-            && (bool) $this->created_at?->gt(now()->subHours(2));
+            && (bool) $this->created_at?->gt(now()->subHours(2))
+            && ! $this->paymentBlocksClosure();
     }
 
     public function canPrint(): bool

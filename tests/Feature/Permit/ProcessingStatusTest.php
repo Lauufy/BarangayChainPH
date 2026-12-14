@@ -18,6 +18,7 @@ use Tests\TestCase;
 class ProcessingStatusTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Support\WithWaivedFee;
 
     private function makeRequest(string $status = ServiceRequest::PENDING): ServiceRequest
     {
@@ -255,6 +256,7 @@ class ProcessingStatusTest extends TestCase
         Storage::fake('supabase');
         $application = $this->makeRequest(ServiceRequest::PROCESSING);
 
+        $this->waiveFixtureFee($application);
         $document = app(DocumentIssuer::class)->issue($application);
 
         $this->assertSame(ServiceRequest::APPROVED, $application->fresh()->status);
@@ -279,6 +281,7 @@ class ProcessingStatusTest extends TestCase
             ->assertSessionHas('success');
         $reviewStartedAt = $application->fresh()->processed_at;
 
+        $this->waiveFixtureFee($application);
         $this->post(route('admin.permits.approve', $application), [
             'expires_at' => now()->addMonth()->toDateString(),
         ])

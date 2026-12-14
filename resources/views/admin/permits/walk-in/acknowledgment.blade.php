@@ -5,6 +5,9 @@
 @section('content')
     <div class="admin-module mx-auto max-w-3xl space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3 print:hidden">
+            @if (auth()->user()->hasPermission('payments.view'))
+                <a class="font-semibold underline" href="{{ route('admin.payments.counter', ['reference' => $serviceRequest->reference_number]) }}">Payment counter</a>
+            @endif
             <a href="{{ route('admin.permits.show', $serviceRequest) }}" class="font-semibold text-(--blue-700) underline dark:text-blue-300">Open application</a>
             <button type="button" onclick="window.print()" class="inline-flex h-10 items-center rounded-lg bg-(--blue-600) px-4 text-sm font-semibold text-white hover:bg-(--blue-700)">Print acknowledgment</button>
         </div>

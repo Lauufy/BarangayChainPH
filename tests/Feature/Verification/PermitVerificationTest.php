@@ -24,6 +24,7 @@ use Tests\TestCase;
 class PermitVerificationTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Support\WithWaivedFee;
 
     public function test_qr_links_show_a_database_result_without_checking_the_chain(): void
     {
@@ -110,6 +111,7 @@ class PermitVerificationTest extends TestCase
             'purpose' => 'Private reason for issuance',
             'status' => ServiceRequest::PROCESSING,
         ]);
+        $this->waiveFixtureFee($application);
         $document = app(DocumentIssuer::class)->issue($application);
 
         $url = route('permits.verify.form', ['ref' => $document->document_uuid]);
@@ -399,6 +401,7 @@ class PermitVerificationTest extends TestCase
             'applicant_name' => $holder,
             'status' => ServiceRequest::PROCESSING,
         ]);
+        $this->waiveFixtureFee($application);
         $document = app(DocumentIssuer::class)->issue($application, $expired ? now()->subDay() : null);
 
         return [$document, Storage::disk('supabase')->get($document->file_path)];

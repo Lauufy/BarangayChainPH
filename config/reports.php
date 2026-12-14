@@ -10,6 +10,13 @@ return [
                 'permit-types' => 'Permit type breakdown',
             ],
         ],
+        'payments' => [
+            'label' => 'Payments',
+            'datasets' => [
+                'payment-totals' => 'Payment totals (PHP)',
+                'payment-breakdown' => 'Collections by service and method (PHP)',
+            ],
+        ],
         'citizens' => [
             'label' => 'Citizens & KYC',
             'datasets' => [

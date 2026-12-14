@@ -53,6 +53,10 @@ class DocumentIssuer
                 throw new RuntimeException('Only applications under review can be approved.');
             }
 
+            if (! $application->paymentCleared()) {
+                throw new \App\Exceptions\PaymentRequired;
+            }
+
             if ($application->isReissue()) {
                 $original = $application->originalIssuedDocument()->lockForUpdate()->first();
                 if (! $original || ! $original->isValid() || $original->replaced_by !== null) {
@@ -102,6 +106,10 @@ class DocumentIssuer
             if (ServiceRequestEligibility::activeReissue($previous)
                 || ($application->isReissue() && $application->originalIssuedDocument?->replaced_by === null)) {
                 throw new RuntimeException('A citizen reissue is already in progress.');
+            }
+
+            if (! $application->paymentCleared()) {
+                throw new \App\Exceptions\PaymentRequired;
             }
 
             return $this->replaceDocument($application, $previous, $uploadedPath, $expiresAt);

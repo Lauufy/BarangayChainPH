@@ -19,6 +19,7 @@ use Tests\TestCase;
 class AuditLoggingTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Support\WithWaivedFee;
     use StartsPermitReview;
 
     public function test_create_update_and_delete_events_are_recorded_with_only_changed_fields(): void
@@ -202,6 +203,7 @@ class AuditLoggingTest extends TestCase
         $serviceRequest = $this->createServiceRequest();
         $this->startReview($staff, $serviceRequest);
 
+        $this->waiveFixtureFee($serviceRequest);
         $this->actingAs($staff)
             ->post(route('admin.permits.approve', $serviceRequest), [
                 'expires_at' => now()->addMonths(6)->toDateString(),

@@ -43,6 +43,8 @@
             </div>
         </header>
 
+        @include('citizen.payments.summary', ['payment' => $application->latestPayment])
+
         {{-- Single card --}}
         <div
             class="border-(--gray-200) bg-(--white) dark:border-(--gray-700) dark:bg-(--blue-870) overflow-hidden rounded-lg border shadow-sm">

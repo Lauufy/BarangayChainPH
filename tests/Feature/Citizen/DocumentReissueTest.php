@@ -20,6 +20,7 @@ use Tests\TestCase;
 class DocumentReissueTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Support\WithWaivedFee;
 
     public function test_eligible_citizen_can_submit_a_reissue_while_a_new_request_is_blocked(): void
     {
@@ -140,6 +141,7 @@ class DocumentReissueTest extends TestCase
         $this->actingAs($admin)->get(route('admin.permits.show', $reissue))->assertOk()
             ->assertSeeText('Reissue')->assertSeeText($original->document_number);
         $this->post(route('admin.permits.start-review', $reissue))->assertRedirect();
+        $this->waiveFixtureFee($reissue);
         $this->post(route('admin.permits.approve', $reissue), ['expires_at' => now()->addYear()->toDateString()])
             ->assertRedirect()->assertSessionHas('success');
         $new = $reissue->issuedDocuments()->sole();

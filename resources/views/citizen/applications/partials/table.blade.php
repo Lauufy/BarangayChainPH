@@ -25,6 +25,12 @@
                 <td data-reference class="whitespace-nowrap font-semibold text-slate-900 dark:text-slate-100">{{ $application->reference_number }}</td>
                 <td data-title class="text-slate-600 dark:text-slate-300">
                     {{ $application->serviceTitle() }}
+                    @if ($application->latestPayment)
+                        <a class="block text-xs font-semibold text-blue-700 underline dark:text-blue-300"
+                            href="{{ route('citizen.applications.show', $application) }}#payment">
+                            Payment · {{ $application->latestPayment->status->name }}
+                        </a>
+                    @endif
                     @if ($application->isReissue())
                         <x-tables.badge variant="info">Reissue</x-tables.badge>
                     @endif

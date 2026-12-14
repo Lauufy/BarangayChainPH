@@ -16,6 +16,37 @@ class ServiceRequestEligibilityTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_zero_fee_is_disclosed_and_waived_without_creating_a_receipt(): void
+    {
+        $citizen = $this->verifiedCitizen();
+        \App\Models\ServiceFee::create([
+            'service_type' => ServiceRequest::CERTIFICATE_OF_INDIGENCY,
+            'amount' => '0', 'updated_by' => User::factory()->create(['role' => 'admin'])->id,
+        ]);
+        $this->actingAs($citizen)->get(route('citizen.certificate-of-indigency'))->assertOk()->assertSee('Free service');
+        $this->post(route('citizen.certificate-of-indigency.store'), $this->submission())->assertRedirect(route('citizen.applications'));
+        $application = ServiceRequest::sole();
+        $this->assertTrue($application->paymentCleared());
+        $this->get(route('citizen.applications.show', $application))->assertOk()->assertSee('Waived')
+            ->assertDontSee('Pay ₱')->assertDontSee('Download Receipt');
+        $this->getJson(route('payments.receipt', $application->latestPayment))->assertNotFound();
+    }
+
+    public function test_online_submission_uses_configured_fee_and_ignores_tampered_amount(): void
+    {
+        $citizen = $this->verifiedCitizen();
+        \App\Models\ServiceFee::create([
+            'service_type' => ServiceRequest::CERTIFICATE_OF_INDIGENCY,
+            'amount' => '42.50', 'updated_by' => User::factory()->create(['role' => 'admin'])->id,
+        ]);
+        $this->actingAs($citizen)->post(route('citizen.certificate-of-indigency.store'),
+            $this->submission() + ['amount' => 0, 'status' => 'paid'])->assertRedirect(route('citizen.applications'));
+        $application = ServiceRequest::sole();
+        $this->assertSame('42.50', $application->latestPayment->amount);
+        $this->get(route('citizen.applications.show', $application))->assertOk()->assertSee('Pay ₱42.50');
+        $this->get(route('citizen.payments.index'))->assertOk()->assertSee($application->latestPayment->reference_number);
+    }
+
     public function test_an_active_document_blocks_only_the_same_service_and_owner(): void
     {
         $this->travelTo(now('Asia/Manila')->setDate(2026, 12, 12)->setTime(12, 0));

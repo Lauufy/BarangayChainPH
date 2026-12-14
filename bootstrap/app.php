@@ -19,6 +19,10 @@ return Application::configure(basePath: dirname(__DIR__))
         web: __DIR__.'/../routes/web.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
+        then: static function (): void {
+            \Illuminate\Support\Facades\Route::post('/webhooks/xendit', \App\Http\Controllers\XenditWebhookController::class)
+                ->name('webhooks.xendit');
+        },
     )
     ->withMiddleware(function ($middleware): void {
         $proxies = env('TRUSTED_PROXIES', '');
@@ -50,7 +54,7 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
+            fn (Request $request) => $request->is('api/*', 'webhooks/xendit') || $request->expectsJson(),
         );
 
         $exceptions->render(function (Throwable $error, Request $request) {
@@ -91,7 +95,7 @@ return Application::configure(basePath: dirname(__DIR__))
             };
             $errorCode = "Error {$status}: {$label}";
 
-            if ($request->expectsJson() || $request->ajax() || $request->is('api/*')) {
+            if ($request->expectsJson() || $request->ajax() || $request->is('api/*', 'webhooks/xendit')) {
                 return response()->json($warning, $status, $headers + ['X-Error-Modal' => '1', 'X-Error-Code' => $errorCode]);
             }
 
