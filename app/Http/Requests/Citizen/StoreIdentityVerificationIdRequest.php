@@ -16,17 +16,15 @@ class StoreIdentityVerificationIdRequest extends FormRequest
     {
         $draft = $this->session()->get('identity_verification.draft', []);
 
+        $types = config('identity_documents');
+        $type = $this->input('document_type');
+        $hasBack = is_string($type) && ($types[$type]['has_back'] ?? false);
+        if (($draft['document_type'] ?? null) !== $type) {
+            $draft = [];
+        }
+
         return [
-            'document_type' => ['required', 'string', Rule::in([
-                'Philippine National ID',
-                "Driver's License",
-                'Passport',
-                'UMID',
-                'Postal ID',
-                "Voter's ID",
-                'PRC ID',
-                'Barangay ID',
-            ])],
+            'document_type' => ['required', 'string', Rule::in(array_keys($types))],
             'document' => [
                 Rule::requiredIf(! filled($draft['document_path'] ?? null)),
                 'file',
@@ -34,6 +32,7 @@ class StoreIdentityVerificationIdRequest extends FormRequest
                 'max:5120',
             ],
             'document_back' => [
+                Rule::excludeIf(! $hasBack),
                 Rule::requiredIf(! filled($draft['document_back_key'] ?? null)),
                 'file',
                 'mimes:jpg,jpeg,png,pdf',

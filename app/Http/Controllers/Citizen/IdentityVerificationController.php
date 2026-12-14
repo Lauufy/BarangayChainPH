@@ -35,17 +35,6 @@ class IdentityVerificationController extends Controller
 
     private const MAX_REJECTED_TRIES = 3;
 
-    private const DOCUMENT_TYPES = [
-        'Philippine National ID',
-        "Driver's License",
-        'Passport',
-        'UMID',
-        'Postal ID',
-        "Voter's ID",
-        'PRC ID',
-        'Barangay ID',
-    ];
-
     // Show the citizen's details form, document form, or current status.
     public function show(Request $request): View
     {
@@ -64,6 +53,10 @@ class IdentityVerificationController extends Controller
                 'selfie_source' => $legacyDraft->selfie_source,
             ], $draft);
             $request->session()->put(self::DRAFT_SESSION_KEY, $draft);
+        }
+
+        if (! (config('identity_documents')[$draft['document_type'] ?? '']['has_back'] ?? false)) {
+            unset($draft['document_back_key']);
         }
 
         $status = $user->identityStatus();
@@ -102,7 +95,7 @@ class IdentityVerificationController extends Controller
             ],
             'status' => $status,
             'step' => $step,
-            'documentTypes' => self::DOCUMENT_TYPES,
+            'documentTypes' => config('identity_documents'),
         ]);
     }
 
@@ -150,7 +143,7 @@ class IdentityVerificationController extends Controller
         return redirect()->route('citizen.identity-verification', ['step' => 2]);
     }
 
-    // Stage both ID images privately and keep only their keys in the session.
+    // Stage the required ID images privately and keep only their keys in the session.
     public function storeId(StoreIdentityVerificationIdRequest $request): JsonResponse|RedirectResponse
     {
         $user = $request->user();
@@ -172,7 +165,7 @@ class IdentityVerificationController extends Controller
         }
 
         $document = $request->file('document');
-        $documentBack = $request->file('document_back');
+        $documentBack = $data['document_back'] ?? null;
         $documentPath = null;
         $documentBackKey = null;
         $oldPath = $draft['document_path'] ?? null;
@@ -201,7 +194,9 @@ class IdentityVerificationController extends Controller
                 $draft['document_path'] = $documentPath;
             }
 
-            if ($documentBackKey) {
+            if (! config('identity_documents')[$data['document_type']]['has_back']) {
+                $draft['document_back_key'] = null;
+            } elseif ($documentBackKey) {
                 $draft['document_back_key'] = $documentBackKey;
             }
 
@@ -212,7 +207,7 @@ class IdentityVerificationController extends Controller
                 $this->deleteStagedFile($oldPath, $user);
             }
 
-            if ($documentBackKey && $documentBackKey !== $oldBackKey) {
+            if ($oldBackKey && $draft['document_back_key'] !== $oldBackKey) {
                 $this->deleteStagedFile($oldBackKey, $user);
             }
         } catch (\Throwable $exception) {
@@ -225,8 +220,9 @@ class IdentityVerificationController extends Controller
         $response = [
             'document_preview_url' => route('citizen.identity-verification.staged-file', ['type' => 'document']),
             'document_is_pdf' => str_ends_with(strtolower($draft['document_path']), '.pdf'),
-            'document_back_preview_url' => route('citizen.identity-verification.staged-file', ['type' => 'document_back']),
-            'document_back_is_pdf' => str_ends_with(strtolower($draft['document_back_key']), '.pdf'),
+            'document_back_preview_url' => filled($draft['document_back_key'] ?? null)
+                ? route('citizen.identity-verification.staged-file', ['type' => 'document_back']) : null,
+            'document_back_is_pdf' => str_ends_with(strtolower($draft['document_back_key'] ?? ''), '.pdf'),
         ];
 
         if ($request->expectsJson()) {
@@ -266,7 +262,7 @@ class IdentityVerificationController extends Controller
                 return $this->endpointError($request, 'verification', 'An active verification already exists.', 409);
             }
 
-            if (blank($draft['document_path'] ?? null) || blank($draft['document_back_key'] ?? null)) {
+            if (! $this->hasCompleteId($draft)) {
                 $this->discardFiles([$selfiePath]);
 
                 return $this->endpointError($request, 'document', 'Save both sides of your ID before taking a selfie.');
@@ -317,6 +313,14 @@ class IdentityVerificationController extends Controller
             'selfie_path' => 'selfie',
         ];
 
+        $type = config('identity_documents')[$draft['document_type'] ?? ''] ?? null;
+        if (! $type) {
+            return $this->endpointError($request, 'document_type', 'Select a valid ID type.');
+        }
+        if (! $type['has_back']) {
+            unset($requiredFiles['document_back_key']);
+        }
+
         foreach ($requiredFiles as $key => $field) {
             if (blank($draft[$key] ?? null)) {
                 $message = match ($field) {
@@ -352,7 +356,7 @@ class IdentityVerificationController extends Controller
         $finalPaths = [];
         $createdPaths = [];
 
-        foreach (['document_path', 'document_back_key', 'selfie_path'] as $key) {
+        foreach (array_keys($requiredFiles) as $key) {
             $path = $draft[$key];
 
             if (! $this->isStagedPath($path, $user)
@@ -362,11 +366,8 @@ class IdentityVerificationController extends Controller
         }
 
         try {
-            foreach ([
-                'document_path' => 'identity-documents',
-                'document_back_key' => 'identity-documents',
-                'selfie_path' => 'identity-selfies',
-            ] as $key => $folder) {
+            foreach (array_keys($requiredFiles) as $key) {
+                $folder = $key === 'selfie_path' ? 'identity-selfies' : 'identity-documents';
                 $path = $draft[$key];
 
                 if (! Storage::disk('supabase')->exists($path)) {
@@ -424,7 +425,7 @@ class IdentityVerificationController extends Controller
                     'status' => IdentityVerification::PENDING,
                     'document_type' => $draft['document_type'],
                     'document_path' => $finalPaths['document_path'],
-                    'document_back_key' => $finalPaths['document_back_key'],
+                    'document_back_key' => $finalPaths['document_back_key'] ?? null,
                     'selfie_path' => $finalPaths['selfie_path'],
                     'selfie_source' => $draft['selfie_source'] ?? 'camera',
                     'consented_at' => now(),
@@ -555,7 +556,11 @@ class IdentityVerificationController extends Controller
             'selfie' => 'selfie_path',
             default => abort(404),
         };
-        $path = data_get($request->session()->get(self::DRAFT_SESSION_KEY, []), $key);
+        $draft = $request->session()->get(self::DRAFT_SESSION_KEY, []);
+        if ($type === 'document_back') {
+            abort_unless(config('identity_documents')[$draft['document_type'] ?? '']['has_back'] ?? false, 404);
+        }
+        $path = data_get($draft, $key);
         abort_unless($this->isStagedPath($path, $request->user()), 404);
         abort_unless(Storage::disk('supabase')->exists($path), 404);
 
@@ -576,7 +581,8 @@ class IdentityVerificationController extends Controller
         abort_unless($verification->user_id === $user->id || $isIssuedResidentPhoto, 404);
         $path = match ($type) {
             'document' => $verification->document_path,
-            'document_back' => $verification->document_back_key,
+            'document_back' => (config('identity_documents')[$verification->document_type]['has_back'] ?? false)
+                ? $verification->document_back_key : null,
             'selfie' => $verification->selfie_path,
             default => null,
         };
@@ -629,9 +635,17 @@ class IdentityVerificationController extends Controller
             || filled($draft['selfie_path'] ?? null);
     }
 
+    private function hasCompleteId(array $draft): bool
+    {
+        $type = config('identity_documents')[$draft['document_type'] ?? ''] ?? null;
+
+        return $type && filled($draft['document_path'] ?? null)
+            && (! $type['has_back'] || filled($draft['document_back_key'] ?? null));
+    }
+
     private function firstIncompleteStep(array $draft): int
     {
-        if (blank($draft['document_path'] ?? null) || blank($draft['document_back_key'] ?? null)) {
+        if (! $this->hasCompleteId($draft)) {
             return 2;
         }
 

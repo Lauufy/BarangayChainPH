@@ -76,7 +76,7 @@
                         <span id="review-id-front-empty"
                             class="px-2 text-center text-xs text-(--gray-500) dark:text-(--gray-400)"></span>
                     </div>
-                    <figcaption class="mt-2 text-xs text-(--gray-500) dark:text-(--gray-400)">Front of ID</figcaption>
+                    <figcaption class="mt-2 text-xs text-(--gray-500) dark:text-(--gray-400)" id="review-front-label">Front of ID</figcaption>
                 </figure>
                 <figure>
                     <div

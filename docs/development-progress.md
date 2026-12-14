@@ -885,3 +885,9 @@ The migration files show that the catch-all RLS migration only covers tables pre
 
 - Updated bootstrap/app.php, resources/js/app.js, resources/views/components/feedbacks/error-modal.blade.php and FriendlyErrorHandlingTest. The compact card shows a fixed public error label under the explanation. No technical dropdown, exception data or action retry. AJAX retains the title/message JSON and receives the same label in X-Error-Code. Both close controls support focus wrap.
 - Full SQLite suite initiated before the last label change passed 589 with 3 PostgreSQL skips (5,084 assertions). Final FriendlyErrorHandlingTest passed all 11 (71 assertions), Vite build passed, and the isolated browser displayed the 403 label on desktop and 390x844 mobile. Checked both dismissal controls, Esc, Tab, Shift+Tab and AJAX focus return. No console errors. Removed the temporary storage/framework/popup-qa.php picked up in commit 6c3a3de. No database changes.
+
+### ID uploads by document type (2026-12-14)
+
+- Added config/identity_documents.php. Updated StoreIdentityVerificationIdRequest, citizen IdentityVerificationController and admin IdentityReviewController. Only a matching draft can satisfy required uploads. Passport submission skips back storage and review.
+- Updated citizen identity-verifications index, steps/id, steps/review and pending, admin identity-verifications/show and components/scanner/id-scanner. Reused form.input, upload-docu, scanner and staged storage. Scanning and upload remain hidden and disabled until selection. Changing types resets captures and previews.
+- Updated IdentityVerificationDraftTest and StaffIdentityReviewAccessTest. SQLite php artisan test --filter=Identity passed 48 tests with 474 assertions. Node mock checks passed for blank, UMID, Passport and reset. Physical camera and browser checks remain pending. No schema or live data changes.

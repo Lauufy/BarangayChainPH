@@ -154,7 +154,7 @@
                         class="group relative min-h-44 flex-1 overflow-hidden rounded-md bg-slate-900 dark:bg-slate-950 dark:ring-1 dark:ring-slate-800">
                         <figcaption
                             class="absolute left-3 top-3 z-10 rounded-md border border-white/30 bg-black/50 px-3 py-1 text-xs font-medium text-white backdrop-blur-md">
-                            ID Document
+                            {{ $evidence['document_path'] }}
                         </figcaption>
 
                         <div class="bg-(--gray-50) dark:bg-(--blue-870) absolute inset-0 flex items-center justify-center">
@@ -191,7 +191,7 @@
                         </div>
                     </figure>
 
-                    {{-- Back of ID --}}
+                    @if (isset($evidence['document_back_key']))
                     <figure
                         class="group relative min-h-44 flex-1 overflow-hidden rounded-md bg-slate-900 dark:bg-slate-950 dark:ring-1 dark:ring-slate-800">
                         <figcaption
@@ -236,6 +236,7 @@
                         </div>
                     </figure>
 
+                    @endif
                     @endunless
                     {{-- Selfie --}}
                     <figure
@@ -293,14 +294,14 @@
                         @if (filled($revision['previous_files'] ?? []))
                             <p class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
                                 @foreach ($revision['previous_files'] as $item => $path)
-                                    @if (isset(\App\Models\IdentityVerification::EVIDENCE[$item]))
+                                    @if (isset($evidence[$item]))
                                         <a href="{{ route('admin.identity-verification.previous-evidence', [
                                             'verification' => $verification,
                                             'revision' => $index,
                                             'item' => $item,
                                         ]) }}"
                                             class="font-medium underline underline-offset-2">
-                                            Earlier {{ \App\Models\IdentityVerification::EVIDENCE[$item] }}
+                                            Earlier {{ $evidence[$item] }}
                                         </a>
                                     @endif
                                 @endforeach
@@ -394,7 +395,7 @@
                                 Items to replace <span class="text-red-500">*</span>
                             </legend>
                             <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
-                                @foreach (\App\Models\IdentityVerification::EVIDENCE as $key => $label)
+                                @foreach ($evidence as $key => $label)
                                     <label
                                         class="flex min-h-8 items-center gap-2 whitespace-nowrap text-sm text-slate-800 dark:text-slate-200">
                                         <input type="checkbox" name="items[]" value="{{ $key }}"

@@ -140,9 +140,9 @@
                     side = nextSide;
                     el.capture.textContent = `Capture ${side}`;
                     el.stageLabel.textContent = 'Taking photo of:';
-                    el.sideLabel.textContent = nextSide === 'front' ? 'Front of ID' : 'Back of ID';
+                    el.sideLabel.textContent = nextSide === 'front' ? document.getElementById(frontInput.id + '-label')?.textContent || 'Front of ID' : 'Back of ID';
                     setStatus(side === 'front'
-                        ? 'Place the front of your ID inside the frame.'
+                        ? 'Place the ' + el.sideLabel.textContent.toLowerCase() + ' inside the frame.'
                         : 'Turn your ID over and fit the back inside the frame.');
                 }
 
@@ -394,6 +394,7 @@
                 }
 
                 async function startCamera() {
+                    if (frontInput.matches(':disabled')) return;
                     clearReview();
                     stopCamera();
                     setError('');
@@ -401,7 +402,7 @@
                         || Boolean(frontInput.closest('[data-upload]')?.dataset.savedPreview);
                     const hasBack = backInput.files.length > 0
                         || Boolean(backInput.closest('[data-upload]')?.dataset.savedPreview);
-                    side = hasFront && !hasBack ? 'back' : 'front';
+                    side = !backInput.disabled && hasFront && !hasBack ? 'back' : 'front';
                     setSide(side);
                     setMethod(true);
                     await openCamera();
@@ -416,7 +417,7 @@
                 function next() {
                     if (!pendingFile) return;
 
-                    if (side === 'front') {
+                    if (side === 'front' && !backInput.disabled) {
                         capturedFrontFile = pendingFile;
                         clearReview();
                         setSide('back');
@@ -427,7 +428,7 @@
                     if (capturedFrontFile) {
                         setFile(frontInput, capturedFrontFile);
                     }
-                    setFile(backInput, pendingFile);
+                    setFile(side === 'front' ? frontInput : backInput, pendingFile);
                     clearReview();
                     stopCamera();
                     setMethod(false);
@@ -442,20 +443,13 @@
                 el.next.addEventListener('click', next);
 
                 const step = root.closest('[data-panel="2"]');
+                root.closest('fieldset')?.addEventListener('reset-scanner', close);
                 if (step) {
-                    const syncStep = () => {
-                        if (step.classList.contains('hidden')) {
-                            close();
-                        } else if (![frontInput, backInput].every(input =>
-                            input.files.length || input.closest('[data-upload]')?.dataset.savedPreview)) {
-                            startCamera();
-                        } else {
-                            setMethod(false);
-                        }
-                    };
-                    syncStep();
-                    new MutationObserver(syncStep).observe(step, { attributes: true, attributeFilter: ['class'] });
+                    new MutationObserver(() => {
+                        if (step.classList.contains('hidden')) close();
+                    }).observe(step, { attributes: true, attributeFilter: ['class'] });
                 }
+                close();
 
                 window.addEventListener('pagehide', close);
                 document.addEventListener('visibilitychange', () => {

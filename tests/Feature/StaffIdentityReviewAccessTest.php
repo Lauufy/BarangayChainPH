@@ -51,6 +51,7 @@ class StaffIdentityReviewAccessTest extends TestCase
             'role' => 'admin',
         ]);
         $verification = IdentityVerification::factory()->create([
+            'document_type' => 'Philippine National ID',
             'document_back_key' => 'identity/test-back.jpg',
         ]);
 
@@ -61,6 +62,20 @@ class StaffIdentityReviewAccessTest extends TestCase
             ->assertSeeText('Not processed yet')
             ->assertSee('Back of ID')
             ->assertSee(route('admin.identity-verification.document-back', $verification));
+    }
+
+    public function test_passport_review_excludes_even_a_legacy_back_file(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $verification = IdentityVerification::factory()->create([
+            'document_type' => 'Passport',
+            'document_back_key' => 'identity/legacy.jpg',
+        ]);
+
+        $this->actingAs($admin)->get(route('admin.identity-verification.show', $verification))
+            ->assertOk()->assertDontSee('Back of ID')
+            ->assertDontSee(route('admin.identity-verification.document-back', $verification));
+        $this->getJson(route('admin.identity-verification.document-back', $verification))->assertNotFound();
     }
 
     public function test_staff_cannot_view_or_open_files_for_an_unsubmitted_draft(): void

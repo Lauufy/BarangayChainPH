@@ -39,6 +39,9 @@ class IdentityVerificationDraftTest extends TestCase
         $this->actingAs($citizen)
             ->get(route('citizen.identity-verification', ['step' => 2]))
             ->assertOk()
+            ->assertSee('id="id-fields" class="hidden space-y-4" disabled', false)
+            ->assertSee('id="id-back-upload" class="space-y-3" hidden', false)
+            ->assertSee('Passport photo page')
             ->assertSee('data-scan-camera', false)
             ->assertDontSee('data-scan-front', false)
             ->assertDontSee('data-scan-back', false)
@@ -311,6 +314,37 @@ class IdentityVerificationDraftTest extends TestCase
         Storage::disk('supabase')->assertExists($current['document_path']);
         Storage::disk('supabase')->assertExists($current['document_back_key']);
         $this->assertDatabaseCount('identity_verifications', 0);
+    }
+
+    public function test_switching_to_passport_requires_a_new_front_and_ignores_the_back(): void
+    {
+        Storage::fake('supabase');
+        Queue::fake();
+        $citizen = $this->citizenWithCompleteDetails();
+        $this->saveDetails($citizen);
+        $this->saveId($citizen);
+        $old = session('identity_verification.draft');
+
+        $this->postJson(route('citizen.identity-verification.id'), ['document_type' => 'Passport'])
+            ->assertJsonValidationErrors('document')->assertJsonMissingValidationErrors('document_back');
+        $this->postJson(route('citizen.identity-verification.id'), [
+            'document_type' => 'Passport',
+            'document' => UploadedFile::fake()->image('passport.jpg'),
+            'document_back' => UploadedFile::fake()->create('ignored.txt'),
+        ])->assertOk()->assertJsonPath('document_back_preview_url', null);
+        Storage::disk('supabase')->assertMissing([$old['document_path'], $old['document_back_key']]);
+        $this->postJson(route('citizen.identity-verification.id'), ['document_type' => 'UMID'])
+            ->assertJsonValidationErrors(['document', 'document_back']);
+        $this->saveSelfie($citizen);
+        $this->postJson(route('citizen.identity-verification.document'), [
+            'agree_truth' => '1',
+            'agree_privacy' => '1',
+        ])->assertOk()->assertJsonPath('ok', true);
+        $this->assertDatabaseHas('identity_verifications', [
+            'user_id' => $citizen->id,
+            'document_type' => 'Passport',
+            'document_back_key' => null,
+        ]);
     }
 
     public function test_id_step_requires_both_sides_before_staging_any_file(): void

@@ -194,6 +194,46 @@
                         input.value = '';
                     }
 
+                    const documentTypes = @js($documentTypes);
+                    const idFields = $('id-fields');
+                    const selectedType = () => documentTypes[idType.value];
+
+                    function syncIdFields() {
+                        const type = selectedType();
+                        const hasBack = !!type?.has_back;
+                        const label = type?.front_label ?? 'Front of ID';
+                        idFields.disabled = !type || currentStep !== 2;
+                        idFields.classList.toggle('hidden', !type);
+                        $('document-label').textContent = label;
+                        $('review-front-label').textContent = label;
+                        $('review-id-front').alt = label;
+                        idDrop.querySelector('[data-placeholder] span').textContent =
+                            type?.front_label ? 'Choose or capture the passport photo page' : 'Choose or capture the front of your ID';
+                        documentInput.dataset.errorMessage = 'Upload the ' + label.toLowerCase() + '.';
+                        documentInput.required = !!type && !documentSavedName;
+                        $('id-back-upload').hidden = !hasBack;
+                        $('review-id-back').closest('figure').classList.toggle('hidden', !hasBack);
+                        documentBackInput.disabled = !hasBack || currentStep !== 2;
+                        documentBackInput.required = hasBack && !documentBackSavedName;
+                    }
+
+                    idType.addEventListener('change', () => {
+                        idFields.dispatchEvent(new Event('reset-scanner'));
+                        documentSavedName = documentBackSavedName = null;
+                        for (const input of [documentInput, documentBackInput]) {
+                            renderSavedIdPreview(input, '', '', false);
+                            input.required = false;
+                            input.setCustomValidity('');
+                            input.dispatchEvent(new Event('change', { bubbles: true }));
+                        }
+                        for (const side of ['front', 'back']) {
+                            $('review-id-' + side).removeAttribute('src');
+                            $('review-id-' + side + '-empty').textContent = '';
+                        }
+                        clearStepErrors(2);
+                        syncIdFields();
+                    });
+
                     function updateContinueButton() {
                         const button = $('next-button');
                         if (!button) return;
@@ -319,6 +359,7 @@
                         // The animated stepper component moves the line, dot and check for us
                         Stepper.set('identity-stepper', step);
                         updateStepFields(step);
+                        syncIdFields();
 
                         // Submit shows ONLY on the last step, Next shows on the others
                         $('next-wrap').classList.toggle('hidden', step === 4);
@@ -373,7 +414,7 @@
                             endpoint = @json(route('citizen.identity-verification.id'));
                             payload.append('document_type', idType.value);
                             if (documentInput.files[0]) payload.append('document', documentInput.files[0]);
-                            if (documentBackInput.files[0]) payload.append('document_back', documentBackInput.files[0]);
+                            if (selectedType()?.has_back && documentBackInput.files[0]) payload.append('document_back', documentBackInput.files[0]);
                         } else {
                             endpoint = @json(route('citizen.identity-verification.selfie'));
                             payload.append('selfie_source', $('selfie-source').value);
@@ -384,6 +425,7 @@
                         const buttonHtml = button.innerHTML;
                         button.disabled = true;
                         button.textContent = 'Saving...';
+                        if (step === 2) idType.disabled = idFields.disabled = true;
                         clearStepErrors(step);
 
                         try {
@@ -413,9 +455,9 @@
                                     !result.document_is_pdf);
                                 documentInput.removeAttribute('required');
 
-                                documentBackSavedName = 'Saved back of ID';
+                                documentBackSavedName = result.document_back_preview_url ? 'Saved back of ID' : null;
                                 renderSavedIdPreview(documentBackInput, result.document_back_preview_url,
-                                    documentBackSavedName, !result.document_back_is_pdf);
+                                    documentBackSavedName, !!documentBackSavedName && !result.document_back_is_pdf);
                                 documentBackInput.removeAttribute('required');
                             } else {
                                 hasSavedSelfie = true;
@@ -429,6 +471,10 @@
                         } catch {
                             showStepErrors(step, {});
                         } finally {
+                            if (step === 2 && currentStep === 2) {
+                                idType.disabled = false;
+                                syncIdFields();
+                            }
                             button.innerHTML = buttonHtml;
                             button.disabled = false;
                             updateContinueButton();

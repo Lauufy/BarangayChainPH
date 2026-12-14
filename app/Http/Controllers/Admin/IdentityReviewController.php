@@ -106,6 +106,7 @@ class IdentityReviewController extends Controller
         $profile = $verification->citizenProfile ?? $user?->citizenProfile;
         $citizenName = $user?->name ?? $profile?->full_name ?? 'Resident';
         $documentUrl = route('admin.identity-verification.document', $verification);
+        $evidence = $this->evidenceFor($verification);
         $documentBackUrl = route('admin.identity-verification.document-back', $verification);
         $selfieUrl = route('admin.identity-verification.selfie', $verification);
         $fields = [
@@ -142,7 +143,8 @@ class IdentityReviewController extends Controller
             'idDeleted' => blank($verification->document_path),
             'isImage' => filled($verification->document_path)
                 && ! str_ends_with($verification->document_path, '.pdf'),
-            'hasBackDocument' => filled($verification->document_back_key),
+            'evidence' => $evidence,
+            'hasBackDocument' => isset($evidence['document_back_key']) && filled($verification->document_back_key),
             'isBackImage' => filled($verification->document_back_key)
                 && ! str_ends_with($verification->document_back_key, '.pdf'),
             'processingHistory' => AuditLog::query()->forSubject($verification)->latest('created_at')->limit(25)->get()
@@ -161,11 +163,23 @@ class IdentityReviewController extends Controller
         );
     }
 
+    private function evidenceFor(IdentityVerification $verification): array
+    {
+        $type = config('identity_documents')[$verification->document_type] ?? [];
+        $items = IdentityVerification::EVIDENCE;
+        $items['document_path'] = $type['front_label'] ?? $items['document_path'];
+        if (! ($type['has_back'] ?? false)) {
+            unset($items['document_back_key']);
+        }
+
+        return $items;
+    }
+
     public function previousEvidence(IdentityVerification $verification, int $revision, string $item): RedirectResponse
     {
         abort_if($verification->isVerified(), 404);
         $path = $verification->revision_history[$revision]['previous_files'][$item] ?? null;
-        abort_unless($path && isset(IdentityVerification::EVIDENCE[$item]), 404);
+        abort_unless($path && isset($this->evidenceFor($verification)[$item]), 404);
 
         return redirect()->away($this->supabaseStorage->temporaryUrl($path, now()->addMinutes(10)));
     }
@@ -174,7 +188,8 @@ class IdentityReviewController extends Controller
     public function documentBack(IdentityVerification $verification): RedirectResponse
     {
         abort_if($verification->status === IdentityVerification::DRAFT, 404);
-        abort_unless($verification->document_back_key, 404);
+        abort_unless(isset($this->evidenceFor($verification)['document_back_key'])
+            && $verification->document_back_key, 404);
 
         return redirect()->away(
             $this->supabaseStorage->temporaryUrl($verification->document_back_key, now()->addMinutes(10))
@@ -197,7 +212,7 @@ class IdentityReviewController extends Controller
         $input = $request->validate([
             'reason' => ['required', 'string', 'max:500'],
             'items' => ['required', 'array', 'min:1'],
-            'items.*' => ['required', 'distinct', Rule::in(array_keys(IdentityVerification::EVIDENCE))],
+            'items.*' => ['required', 'distinct', Rule::in(array_keys($this->evidenceFor($verification)))],
         ]);
 
         DB::transaction(function () use ($request, $verification, $input) {

@@ -82,10 +82,10 @@
         <a href="{{ route('citizen.identity-verification.file', ['verification' => $verification, 'type' => 'document']) }}"
             target="_blank" rel="noopener"
             class="inline-flex w-full items-center justify-center gap-1.5 rounded border border-(--gray-300) bg-(--white) px-2.5 py-1.5 text-xs font-semibold text-(--gray-700) transition hover:bg-(--gray-50) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--blue-300) sm:w-auto sm:gap-2 sm:px-4 sm:py-2 sm:text-sm dark:border-(--gray-600) dark:bg-(--gray-800) dark:text-(--gray-200) dark:hover:bg-(--gray-700)">
-            View front of ID
+            View {{ config('identity_documents')[$verification->document_type]['front_label'] ?? 'front of ID' }}
         </a>
 
-        @if ($verification->document_back_key)
+        @if ((config('identity_documents')[$verification->document_type]['has_back'] ?? false) && $verification->document_back_key)
             <a href="{{ route('citizen.identity-verification.file', ['verification' => $verification, 'type' => 'document_back']) }}"
                 target="_blank" rel="noopener"
                 class="inline-flex w-full items-center justify-center gap-1.5 rounded border border-(--gray-300) bg-(--white) px-2.5 py-1.5 text-xs font-semibold text-(--gray-700) transition hover:bg-(--gray-50) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--blue-300) sm:w-auto sm:gap-2 sm:px-4 sm:py-2 sm:text-sm dark:border-(--gray-600) dark:bg-(--gray-800) dark:text-(--gray-200) dark:hover:bg-(--gray-700)">
