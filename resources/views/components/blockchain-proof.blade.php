@@ -79,6 +79,6 @@
         </div>
     @endif
     @if ($beta)
-        <p class="mt-2 text-xs leading-5">Ethereum Sepolia is a test network. Verification compares a digital fingerprint of the original PDF to detect changes. The PDF and personal details stay off the blockchain. Confirmation does not make this document official.</p>
+        <p class="mt-2 text-xs leading-5">Ethereum Sepolia is a test network. Verification compares a digital fingerprint of the original PDF to detect changes. The PDF and personal details stay off the blockchain.</p>
     @endif
 </section>

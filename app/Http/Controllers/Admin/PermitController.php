@@ -267,7 +267,7 @@ class PermitController extends Controller
 
             if ($document->isBeta()) {
                 $request->validate(['beta_acknowledged' => 'accepted'], [
-                    'beta_acknowledged.accepted' => 'Confirm that this is a simulated release for testing only.',
+                    'beta_acknowledged.accepted' => 'Confirm the simulated release.',
                 ]);
             }
 

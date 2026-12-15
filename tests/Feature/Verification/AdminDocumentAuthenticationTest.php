@@ -63,7 +63,7 @@ class AdminDocumentAuthenticationTest extends TestCase
         $url = route('admin.permits.release', $document->serviceRequest);
         $data = ['document_id' => $document->id, 'release_method' => 'resident_pickup'];
         $this->actingAs($operator)->get(route('admin.document-authentication.index', ['document' => $document->id]))
-            ->assertOk()->assertDontSee('Beta testing environment')->assertSee('Non-official document.')->assertSee('Simulated release');
+            ->assertOk()->assertDontSee('Beta testing environment')->assertDontSee('Non-official document.')->assertSee('Document type: Test record')->assertSee('Simulated release');
         config(['app.permit_mode' => 'official']);
         $print = route('admin.permits.print', $document->serviceRequest);
         $this->postJson($print, ['beta_acknowledged' => 'no'])->assertUnprocessable()->assertJsonValidationErrors('beta_acknowledged');

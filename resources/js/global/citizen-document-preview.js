@@ -2,8 +2,8 @@ import { startLoading, stopLoading } from './data-loading';
 
 function confirmBetaDownload() {
     return window.tConfirmation({
-        title: 'Download non-official document?',
-        text: 'This copy is for testing only. You cannot use it for employment, business or government transactions. Downloading uses one copy from your allowance.',
+        title: 'Download this test record?',
+        text: 'Downloading uses one copy from your allowance.',
         confirmLabel: 'Download',
     });
 }

@@ -279,7 +279,7 @@
                                         <label class="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-300">
                                             <input type="checkbox" name="beta_acknowledged" value="1" required
                                                 class="mt-0.5 size-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600">
-                                            <span>Confirm that this copy is for testing only before printing.</span>
+                                            <span>Confirm printing this test record.</span>
                                         </label>
                                         @error('beta_acknowledged')
                                             <p role="alert" class="text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
@@ -493,7 +493,7 @@
                     <p class="{{ $hintClass }} mt-0.5">
                         @if ($beta)
                             Approval creates a test PDF and queues its digital fingerprint for Ethereum Sepolia.
-                            The resident can print it after confirmation. It cannot be used for official transactions.
+                            The resident can print it after confirmation.
                         @else
                             Choose how long the permit stays valid. The citizen can then print it.
                         @endif

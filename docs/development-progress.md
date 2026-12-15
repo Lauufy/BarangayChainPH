@@ -938,3 +938,10 @@ The migration files show that the catch-all RLS migration only covers tables pre
 ### 2026-12-15 Permit branding
 - Removed global banners from admin and citizen layouts. Updated shared document notice, blockchain proof, admin authentication and permit review, PermitController release feedback, citizen preview JS, verification result and both permit PDF templates (pdf and san-luis). Restored status colors. Preserved non-official warnings, acknowledgments, identifiers, issuance mode and stored PDFs. No database changes.
 - Updated PermitVerificationTest, AdminDocumentAuthenticationTest and DocumentReissueTest. With PermitWorkflowTest, 54 passed, 1 skipped, 489 assertions. Vite build, JS syntax and diff checks passed. Browser and PDF visual inspection pending.
+
+### 2026-12-15 Official permit mode
+- Set local .env PERMIT_MODE=official and verified Laravel configuration. Reused existing PDF and verification logic. Historical beta labels remain. No database changes. PermitWorkflowTest passed 18 tests with 132 assertions on in-memory SQLite. Separate deployment configuration and visual PDF check remain unverified.
+
+### 2026-12-15 Permit warning cleanup
+- Removed banners and watermarks from permits/pdf and san-luis. Updated permits/result, shared beta-notice and blockchain-proof, admin authentication and review, citizen-document-preview.js and validation messages in PermitController and ServiceRequestController. Retained test record status, confirmations and verification checks. No database or stored PDF changes.
+- PermitWorkflowTest, PermitVerificationTest and AdminDocumentAuthenticationTest on SQLite had 48 passes, 405 assertions and one skipped preview test requiring Poppler and GD. Production build, JS syntax and diff checks passed. Visual review pending.

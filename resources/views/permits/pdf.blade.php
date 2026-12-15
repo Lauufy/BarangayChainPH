@@ -160,10 +160,6 @@
 
     <div class="frame"></div>
     <div class="watermark"><img src="{{ $logo }}" alt=""></div>
-    @if ($document->isBeta())
-        <div style="position: fixed; top: -19pt; width: 100%; text-align: center; font: bold 10pt Helvetica, sans-serif; color: #475569;">NON-OFFICIAL DOCUMENT &middot; NOT VALID FOR OFFICIAL TRANSACTIONS</div>
-        <div style="position: fixed; top: 42%; width: 100%; text-align: center; font: bold 52pt Helvetica, sans-serif; transform: rotate(-24deg); color: #475569; opacity: .10;">NON-OFFICIAL</div>
-    @endif
 
     <table class="letterhead">
         <tr>
@@ -267,7 +263,7 @@
     </table>
 
     <div class="footer">
-        <span class="footer-brand">BarangayChain PH</span> &middot; {{ $document->isBeta() ? 'NON-OFFICIAL DOCUMENT' : 'Official document of Barangay San Luis' }}
+        <span class="footer-brand">BarangayChain PH</span> &middot; {{ $document->isBeta() ? 'TEST RECORD' : 'Official document of Barangay San Luis' }}
     </div>
 
 </body>

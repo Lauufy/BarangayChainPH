@@ -286,10 +286,6 @@
 
 <body class="{{ $business ? 'business' : ($indigency ? 'indigency' : 'general') }}">
     <img class="seal" src="{{ $branding('barangayChainPH-logo.png') }}" alt="">
-    @if ($beta)
-        <div style="position: fixed; top: 6pt; width: 100%; text-align: center; font: bold 10pt Helvetica, sans-serif; color: #475569;">NON-OFFICIAL DOCUMENT &middot; NOT VALID FOR OFFICIAL TRANSACTIONS</div>
-        <div style="position: fixed; top: 42%; width: 100%; text-align: center; font: bold 52pt Helvetica, sans-serif; transform: rotate(-24deg); color: #475569; opacity: .10;">NON-OFFICIAL</div>
-    @endif
     <div class="sheet">
         <img class="banner" src="{{ $branding('header_permit_new.png') }}"
             alt="Barangay San Luis, Antipolo City, Province of Rizal">
@@ -431,7 +427,7 @@
                 <div class="note">VALID UNTIL {{ strtoupper($document->expires_at->format('F j, Y')) }}.</div>
             @endif
         </main>
-        <footer>BARANGAYCHAIN PH &middot; {{ $beta ? 'NON-OFFICIAL DOCUMENT' : 'OFFICIAL DOCUMENT OF BARANGAY SAN LUIS' }}</footer>
+        <footer>BARANGAYCHAIN PH &middot; {{ $beta ? 'TEST RECORD' : 'OFFICIAL DOCUMENT OF BARANGAY SAN LUIS' }}</footer>
         @endif
     </div>
 </body>

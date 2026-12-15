@@ -98,7 +98,8 @@ class PermitWorkflowTest extends TestCase
             ->withArgs(function (string $template, array $data): bool {
                 $this->assertSame('permits.san-luis', $template);
                 $html = view($template, $data)->render();
-                $this->assertStringContainsString('NOT VALID FOR OFFICIAL TRANSACTIONS', $html);
+                $this->assertStringNotContainsString('NON-OFFICIAL', $html);
+                $this->assertStringContainsString('TEST RECORD', $html);
                 $this->assertStringNotContainsString('OFFICIAL DOCUMENT OF BARANGAY SAN LUIS', $html);
                 $this->assertMatchesRegularExpression(
                     '/<header>.*PERMIT NUMBER:\s*<strong>'.preg_quote($data['document']->document_number, '/').'<\/strong>.*<\/header>/sU',

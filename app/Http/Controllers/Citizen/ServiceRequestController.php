@@ -311,7 +311,7 @@ class ServiceRequestController extends Controller
 
             if ($printData['document']->isBeta()) {
                 $request->validate(['beta_acknowledged' => 'accepted'], [
-                    'beta_acknowledged.accepted' => 'Confirm that this copy is for testing only before printing or downloading.',
+                    'beta_acknowledged.accepted' => 'Confirm printing or downloading this test record.',
                 ]);
             }
 

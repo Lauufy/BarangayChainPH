@@ -177,8 +177,8 @@
                     try {
                         const beta = form.elements.namedItem('beta_acknowledged');
                         if (!await tConfirmation({
-                            title: beta ? 'Print non-official document?' : 'Print this permit?',
-                            text: beta ? 'This printout is for testing only. It cannot be used for official transactions.' : 'Review the permit and choose your printer in the print dialog.',
+                            title: beta ? 'Print this test record?' : 'Print this permit?',
+                            text: 'Review the permit and choose your printer in the print dialog.',
                             confirmLabel: 'Print',
                         })) return;
 
@@ -264,7 +264,7 @@
                     const beta = form.elements.namedItem('beta_acknowledged');
                     const confirmed = await tConfirmation({
                         title: beta ? 'Record simulated release?' : 'Record physical release?',
-                        text: beta ? 'This records a test handover only. It does not authorize an official document release.' : 'Confirm that the printed permit is being handed to the resident or authorized representative.',
+                        text: beta ? 'Confirm the simulated handover for this test record.' : 'Confirm that the printed permit is being handed to the resident or authorized representative.',
                         confirmLabel: beta ? 'Simulate release' : 'Record release',
                     });
                     confirmingForms.delete(form);

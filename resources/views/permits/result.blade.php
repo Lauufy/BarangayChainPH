@@ -70,7 +70,7 @@
                                 } }}
                             </h2>
                             <span
-                                class="{{ $tone['badge'] }} rounded border px-2 py-0.5 text-[10px] font-semibold tracking-wide sm:px-2.5 sm:text-[11px]">{{ $betaMatch ? 'NON-OFFICIAL' : strtoupper($status) }}</span>
+                                class="{{ $tone['badge'] }} rounded border px-2 py-0.5 text-[10px] font-semibold tracking-wide sm:px-2.5 sm:text-[11px]">{{ $betaMatch ? 'TEST RECORD' : strtoupper($status) }}</span>
                         </div>
                         @if ($status === 'revoked' && isset($document->revoked_at))
                             <p class="mt-0.5 text-xs font-medium text-red-900 sm:text-sm dark:text-red-200">
@@ -80,12 +80,8 @@
                     </div>
                 </div>
 
-                @if ($beta)
-                    <p class="{{ $message }}"><strong>Non-official document. Not valid for official transactions.</strong>
-                        @if (!$qr && $betaMatch)
-                            The original PDF matches the Ethereum Sepolia testnet record.
-                        @endif
-                    </p>
+                @if (!$qr && $betaMatch)
+                    <p class="{{ $message }}">The original PDF matches the Ethereum Sepolia testnet record.</p>
                 @endif
                 @if (!$betaMatch && ($reason || $status !== 'expired' || isset($document->expires_at)))
                     <p class="{{ $message }}">
@@ -224,7 +220,7 @@
             </div>
             @if ($hasDetails)
                 <footer class="{{ $tone['line'] }} border-t px-3 py-3 text-center text-xs text-slate-600 sm:px-6 dark:text-slate-300">
-                    Issued at <strong>BarangayChain PH</strong>{{ $beta ? ' for evaluation only.' : ', the official website of ' . $barangayName . '.' }}
+                    Issued at <strong>BarangayChain PH</strong>{{ $beta ? '.' : ', the official website of ' . $barangayName . '.' }}
                 </footer>
             @endif
         </section>
