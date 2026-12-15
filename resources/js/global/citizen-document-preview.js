@@ -2,7 +2,7 @@ import { startLoading, stopLoading } from './data-loading';
 
 function confirmBetaDownload() {
     return window.tConfirmation({
-        title: 'Download beta document?',
+        title: 'Download non-official document?',
         text: 'This copy is for testing only. You cannot use it for employment, business or government transactions. Downloading uses one copy from your allowance.',
         confirmLabel: 'Download',
     });
@@ -157,7 +157,7 @@ if (modal) {
             } else if (response.status === 403) {
                 if (submittedUuid === uuid.value) remaining = 0;
             } else if (response.status === 422) {
-                failure = 'Reopen the preview and confirm the beta download notice.';
+                failure = 'Reopen the preview and confirm the download notice.';
             } else if (response.status === 412 || response.status === 423) {
                 failure = 'The document’s clearance or version has changed. Close and reopen the preview.';
             } else if (response.redirected || [401, 419].includes(response.status)) {

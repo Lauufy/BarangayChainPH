@@ -73,7 +73,7 @@
                     @endif
 
                     <section class="space-y-3 rounded-lg border border-slate-200 p-3 sm:p-4 dark:border-slate-700" aria-labelledby="physical-release-title">
-                        <h3 id="physical-release-title" class="text-sm font-semibold">{{ $selectedDocument->isBeta() ? 'Simulated beta release' : 'Physical document release' }}</h3>
+                        <h3 id="physical-release-title" class="text-sm font-semibold">{{ $selectedDocument->isBeta() ? 'Simulated release' : 'Physical document release' }}</h3>
                         @if ($canRecordRelease)
                             <form method="POST" action="{{ route('admin.permits.release', $permit) }}" data-record-release
                                 class="flex flex-wrap items-start gap-2">
@@ -177,7 +177,7 @@
                     try {
                         const beta = form.elements.namedItem('beta_acknowledged');
                         if (!await tConfirmation({
-                            title: beta ? 'Print beta document?' : 'Print this permit?',
+                            title: beta ? 'Print non-official document?' : 'Print this permit?',
                             text: beta ? 'This printout is for testing only. It cannot be used for official transactions.' : 'Review the permit and choose your printer in the print dialog.',
                             confirmLabel: 'Print',
                         })) return;
@@ -205,7 +205,7 @@
                         if (response.status === 412) {
                             failure = 'This permit version changed. Open the current document record to print it.';
                         } else if (response.status === 422) {
-                            failure = 'Reopen this record and confirm the beta printing notice.';
+                            failure = 'Reopen this record and confirm the printing notice.';
                         }
                         if (!response.ok || response.headers.get('Content-Type') !== 'application/pdf') {
                             throw new Error('The permit could not be prepared for printing. Check its status and try again.');

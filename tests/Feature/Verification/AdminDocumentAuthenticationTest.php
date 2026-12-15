@@ -63,7 +63,7 @@ class AdminDocumentAuthenticationTest extends TestCase
         $url = route('admin.permits.release', $document->serviceRequest);
         $data = ['document_id' => $document->id, 'release_method' => 'resident_pickup'];
         $this->actingAs($operator)->get(route('admin.document-authentication.index', ['document' => $document->id]))
-            ->assertOk()->assertSee('Beta testing environment')->assertSee('Simulated beta release');
+            ->assertOk()->assertDontSee('Beta testing environment')->assertSee('Non-official document.')->assertSee('Simulated release');
         config(['app.permit_mode' => 'official']);
         $print = route('admin.permits.print', $document->serviceRequest);
         $this->postJson($print, ['beta_acknowledged' => 'no'])->assertUnprocessable()->assertJsonValidationErrors('beta_acknowledged');
@@ -72,7 +72,7 @@ class AdminDocumentAuthenticationTest extends TestCase
         $this->postJson($url, $data)->assertUnprocessable()->assertJsonValidationErrors('beta_acknowledged');
         $this->assertNull($document->refresh()->released_at);
         $data['beta_acknowledged'] = '1';
-        $this->post($url, $data)->assertSessionHas('success', 'Simulated beta release recorded.');
+        $this->post($url, $data)->assertSessionHas('success', 'Simulated release recorded.');
         $this->assertNotNull($document->refresh()->released_at);
         $this->actingAs(User::factory()->create(['role' => 'admin']))->post($url, $data)->assertSessionHas('error');
         $this->assertSame($operator->id, $document->refresh()->released_by);

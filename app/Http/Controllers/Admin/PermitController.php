@@ -283,7 +283,7 @@ class PermitController extends Controller
         return redirect()->route('admin.document-authentication.index', ['document' => $selectedDocument->id])->with(
             $recorded ? 'success' : 'error',
             $recorded
-                ? ($selectedDocument->isBeta() ? 'Simulated beta release recorded.' : 'Physical document release was recorded.')
+                ? ($selectedDocument->isBeta() ? 'Simulated release recorded.' : 'Physical document release was recorded.')
                 : 'Release could not be recorded. Open the active, blockchain-confirmed permit version and check its release record.'
         );
     }

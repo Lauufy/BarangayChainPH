@@ -151,7 +151,7 @@ class DocumentReissueTest extends TestCase
         $this->assertNull($new->fresh()->blockchainRecord->recorded_at);
         $this->get(route('permits.verify.form', ['ref' => $original->document_uuid]))
             ->assertViewHas('status', 'valid')
-            ->assertSeeText('Beta record found');
+            ->assertSeeText('Record found');
         $this->get(route('permits.verify.form', ['ref' => $new->document_uuid]))->assertSeeText('Cannot verify right now');
         $verification = app(PermitVerification::class);
         $upload = UploadedFile::fake()->createWithContent('original.pdf', $originalPdf);

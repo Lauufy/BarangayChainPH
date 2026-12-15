@@ -287,8 +287,8 @@
 <body class="{{ $business ? 'business' : ($indigency ? 'indigency' : 'general') }}">
     <img class="seal" src="{{ $branding('barangayChainPH-logo.png') }}" alt="">
     @if ($beta)
-        <div style="position: fixed; top: 6pt; width: 100%; text-align: center; font: bold 10pt Helvetica, sans-serif; color: #991b1b;">FOR BETA TESTING ONLY &middot; NOT VALID FOR OFFICIAL TRANSACTIONS</div>
-        <div style="position: fixed; top: 42%; width: 100%; text-align: center; font: bold 52pt Helvetica, sans-serif; transform: rotate(-24deg); color: #991b1b; opacity: .10;">BETA TEST</div>
+        <div style="position: fixed; top: 6pt; width: 100%; text-align: center; font: bold 10pt Helvetica, sans-serif; color: #475569;">NON-OFFICIAL DOCUMENT &middot; NOT VALID FOR OFFICIAL TRANSACTIONS</div>
+        <div style="position: fixed; top: 42%; width: 100%; text-align: center; font: bold 52pt Helvetica, sans-serif; transform: rotate(-24deg); color: #475569; opacity: .10;">NON-OFFICIAL</div>
     @endif
     <div class="sheet">
         <img class="banner" src="{{ $branding('header_permit_new.png') }}"
@@ -332,7 +332,7 @@
                     <li>Not among those Businesses of Trade Activities banned in the Barangay;</li>
                 </ul>
                 <p>Issued this {{ $date }} at Barangay San Luis, Antipolo City, Province of Rizal,
-                    {{ $beta ? 'for beta testing only.' : 'for whatever legal purpose it may serve.' }}</p>
+                    {{ $beta ? 'for evaluation only.' : 'for whatever legal purpose it may serve.' }}</p>
             @else
                 <p class="identity">This is to certify that <u data-applicant="name">{{ $name }}</u>, <u data-applicant="age">{{ $age }}</u>
                     years of age, <span data-applicant="nationality">{{ $nationality }}</span>, and presently residing at <u data-applicant="address">{{ $address }}</u>,
@@ -431,7 +431,7 @@
                 <div class="note">VALID UNTIL {{ strtoupper($document->expires_at->format('F j, Y')) }}.</div>
             @endif
         </main>
-        <footer>BARANGAYCHAIN PH &middot; {{ $beta ? 'FOR BETA TESTING ONLY' : 'OFFICIAL DOCUMENT OF BARANGAY SAN LUIS' }}</footer>
+        <footer>BARANGAYCHAIN PH &middot; {{ $beta ? 'NON-OFFICIAL DOCUMENT' : 'OFFICIAL DOCUMENT OF BARANGAY SAN LUIS' }}</footer>
         @endif
     </div>
 </body>

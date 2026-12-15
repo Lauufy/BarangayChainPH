@@ -331,7 +331,6 @@
                 @endauth
             </div>
         </div>
-        <x-partials.beta-notice />
     </header>
 
     @hasSection('flush')

@@ -115,9 +115,9 @@ class PermitVerificationTest extends TestCase
         $url = route('permits.verify.form', ['ref' => $document->document_uuid]);
         config(['app.permit_mode' => 'official']);
         $response = $this->get($url)->assertOk()
-            ->assertSee('Beta record found')
+            ->assertSee('Record found')->assertSee('NON-OFFICIAL')->assertSee('bg-emerald-50')->assertDontSee('Beta testing environment')
             ->assertSee('The QR scan checks the barangay database')
-            ->assertDontSee('Verified beta document')
+            ->assertDontSee('PDF matches the record')
             ->assertSee('Personal details hidden')
             ->assertDontSee('Private Holder')
             ->assertDontSee('Private Street');
@@ -195,7 +195,7 @@ class PermitVerificationTest extends TestCase
             ->assertViewIs('permits.result')
             ->assertViewHas('status', 'valid')
             ->assertHeader('Cache-Control', 'no-store, private')
-            ->assertSee('Verified beta document')
+            ->assertSee('PDF matches the record')
             ->assertSee('Not valid for official transactions.')
             ->assertSee('Ethereum Sepolia testnet record')
             ->assertSeeInOrder(['Document details', 'Blockchain Viewer', 'Status lifecycle', 'Document preview', 'data:image/png;base64,'.$pages[0], 'data:image/png;base64,'.$pages[1], 'Issued at <strong>BarangayChain PH</strong>'], false)

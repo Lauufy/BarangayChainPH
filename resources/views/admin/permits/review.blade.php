@@ -230,7 +230,7 @@
                     </div>
                 @elseif ($isApproved)
                     <div class="mt-4 rounded-md bg-emerald-50 p-3 dark:bg-emerald-500/10">
-                        <p class="text-sm font-semibold text-emerald-800 dark:text-emerald-300">{{ $activeDocument?->isBeta() ? 'Beta application approved' : 'Application approved' }}</p>
+                        <p class="text-sm font-semibold text-emerald-800 dark:text-emerald-300">Application approved</p>
                     </div>
                 @endif
             </section>
@@ -489,7 +489,7 @@
                     @csrf
 
                     @php($beta = config('app.permit_mode') === 'beta')
-                    <h3 class="dark:text-(--celadon-500) text-base font-semibold text-slate-900">{{ $beta ? 'Approve beta application?' : 'Approve application' }}</h3>
+                    <h3 class="dark:text-(--celadon-500) text-base font-semibold text-slate-900">Approve application</h3>
                     <p class="{{ $hintClass }} mt-0.5">
                         @if ($beta)
                             Approval creates a test PDF and queues its digital fingerprint for Ethereum Sepolia.
@@ -518,7 +518,7 @@
                     <div class="mt-4 flex w-full items-center gap-3">
                         <button type="button" data-close-dialog class="{{ $cancelClass }}">Cancel</button>
                         <x-form.button type="submit" id="confirm-approve" loadingText="Approving..." color="blue"
-                            class="w-[50%]">{{ $beta ? 'Approve beta' : 'Approve' }}</x-form.button>
+                            class="w-[50%]">Approve</x-form.button>
                     </div>
                 </form>
             </dialog>
