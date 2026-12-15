@@ -924,3 +924,13 @@ The migration files show that the catch-all RLS migration only covers tables pre
 - **Follow-up verification:** `WalkInApplicationTest` and `ServiceSubmissionRateLimitTest` passed **30 tests / 443 assertions**; Pint and `git diff --check` passed.
 - **Privacy flow:** The explicit privacy-consent modal is omitted for staff-assisted walk-ins; citizen applications retain the existing consent gate.
 - **Document badge:** Removed compact Beta Document badges from admin and citizen document tables; beta notices and PDF markings remain.
+
+### 2026-12-15 — Permit walk-in modal
+
+- The permit index opens the account question and citizen directory in a native dialog. Service selection still uses the existing manual and registered routes.
+- ServiceApplicationController serves directory fragments. The start and account-search views share choice and directory partials with the modal, including the existing form and loading components. No schema changes.
+- WalkInApplicationTest passed 21 tests with 285 assertions. JavaScript syntax and git diff --check passed. Authenticated browser verification remains pending.
+- Centered the loading indicator and message in walk-in/modal. Updated walk-in/directory to reuse permit table search, applicant cells, badges and selection actions. WalkInApplicationTest passed 21 tests with 289 assertions. Browser appearance remains unverified.
+- Walk-in directory and modal now share a 300 ms live search with cancellation and clear-to-reset. Removed the submit button. WalkInApplicationTest passed 21 tests with 291 assertions before widening the responsive modal to max-w-4xl. Browser verification pending.
+- Walk-in directory now shows Current citizen accounts instead of the manual shortcut. Added a modal subtitle and removed loading indicators from both search views. Live search and the initial manual choice remain. WalkInApplicationTest passed 21 tests with 295 assertions. JavaScript syntax passed. Visual verification pending.
+- Change applicant and related return links now target Permit Management with #new-walk-in. The shared script opens the dialog once and clears the fragment. Removed walk-in/start.blade.php and retained a compatibility redirect. WalkInApplicationTest passed 21 tests with 300 assertions. Simulated DOM checks passed for open and URL cleanup. Browser verification pending.

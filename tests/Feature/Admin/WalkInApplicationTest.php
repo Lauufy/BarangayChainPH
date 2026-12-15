@@ -32,6 +32,8 @@ class WalkInApplicationTest extends TestCase
 
         $this->actingAs($staff)->get($services)->assertOk()
             ->assertSee('Choose Barangay Service')
+            ->assertSee('Change applicant')
+            ->assertSee(route('admin.permits.index').'#new-walk-in')
             ->assertDontSee($resident->resident_number);
         $this->get($editor)->assertOk()->assertSee('id="editResidentDetailsModal"', false)
             ->assertSee('name="return_to_walk_in" value="1"', false);
@@ -51,16 +53,23 @@ class WalkInApplicationTest extends TestCase
             'permissions' => ['permits.review', 'permits.walk-in', 'users.view', 'residents.view', 'residents.add', 'residents.verify-in-person', 'residents.issue-sign-in'],
         ]);
         $entryUrl = route('admin.users.index', ['create' => 'resident', 'walk_in' => 1]);
-        $pickerUrl = route('admin.permits.walk-in');
+        $pickerUrl = route('admin.permits.index').'#new-walk-in';
         $servicesUrl = route('admin.permits.walk-in.manual');
         $residentRegistrationUrl = route('admin.residents.register-with-id');
 
         $this->actingAs($staff)->get(route('admin.permits.index'))
             ->assertOk()
             ->assertSee($pickerUrl)
+            ->assertSee('id="walk-in-modal"', false)
+            ->assertSee('Search by name and select the applicant')
+            ->assertDontSee('Loading citizen accounts')
+            ->assertDontSee('data-spinner hidden', false)
+            ->assertSee('Does the applicant have an existing account?')
+            ->assertSee($servicesUrl)
             ->assertDontSee($residentRegistrationUrl)
             ->assertDontSee($entryUrl);
 
+        $this->get(route('admin.permits.walk-in'))->assertRedirect($pickerUrl);
         $this->get($pickerUrl)
             ->assertOk()
             ->assertSee('Does the applicant have an existing account?')
@@ -127,7 +136,7 @@ class WalkInApplicationTest extends TestCase
             'permissions' => ['permits.review', 'permits.walk-in', 'users.view', 'users.add'],
         ]);
         $entryUrl = route('admin.users.index', ['create' => 'resident', 'walk_in' => 1]);
-        $pickerUrl = route('admin.permits.walk-in');
+        $pickerUrl = route('admin.permits.index').'#new-walk-in';
 
         $this->actingAs($staff)->get($pickerUrl)
             ->assertOk()
@@ -158,7 +167,7 @@ class WalkInApplicationTest extends TestCase
             'permissions' => ['permits.review', 'permits.walk-in'],
         ]);
 
-        $url = route('admin.permits.walk-in');
+        $url = route('admin.permits.index').'#new-walk-in';
         $servicesUrl = route('admin.permits.walk-in.manual');
         $this->actingAs($staff)->get($url)
             ->assertOk()
@@ -228,6 +237,27 @@ class WalkInApplicationTest extends TestCase
             ->assertDontSee('Maria Inactive')
             ->assertDontSee($resident->resident_number);
 
+        $headers = ['X-Walk-In' => 'directory', 'Accept' => 'application/json'];
+        $this->get(route('admin.permits.walk-in.registered'), $headers)
+            ->assertOk()
+            ->assertViewIs('admin.permits.walk-in.directory')
+            ->assertSee('Current citizen accounts')
+            ->assertDontSee('Applicant has no account')
+            ->assertSee('data-user-cell', false)
+            ->assertSee('maria@example.test')
+            ->assertSee('Select account')
+            ->assertSee(route('admin.permits.walk-in.registered.services', $resident))
+            ->assertDontSee('Find Existing Citizen Account');
+
+        $this->post($lookup, ['full_name' => 'Santos'], $headers)
+            ->assertOk()
+            ->assertViewIs('admin.permits.walk-in.directory')
+            ->assertSee('Maria Santos')
+            ->assertDontSee('Maria Other')
+            ->assertSee('data-accounts')
+            ->assertSee('data-all=')
+            ->assertDontSee('type="submit"', false);
+
         $this->post($lookup, ['full_name' => 'maria'])
             ->assertOk()
             ->assertViewHas('matches', fn ($matches) => $matches->contains('id', $resident->id)
@@ -240,6 +270,7 @@ class WalkInApplicationTest extends TestCase
 
         $this->get(route('admin.permits.walk-in.registered.services', $resident))
             ->assertOk()
+            ->assertSee(route('admin.permits.index').'#new-walk-in')
             ->assertSee(route('admin.permits.walk-in.registered.create', [$resident, 'certificate-of-indigency']));
 
         $this->post($lookup, ['full_name' => 'Unrecognized Person'])
@@ -251,7 +282,7 @@ class WalkInApplicationTest extends TestCase
             'role' => 'staff',
             'permissions' => ['permits.review', 'permits.walk-in'],
         ]);
-        $this->actingAs($limitedStaff)->get(route('admin.permits.walk-in'))
+        $this->actingAs($limitedStaff)->get(route('admin.permits.index').'#new-walk-in')
             ->assertOk()->assertDontSee(route('admin.permits.walk-in.registered'));
         $this->get(route('admin.permits.walk-in.registered'))
             ->assertRedirect()->assertSessionHas('error_warning.title', 'Access denied');
@@ -537,7 +568,7 @@ class WalkInApplicationTest extends TestCase
         ]);
         $form = route('admin.permits.walk-in.create', 'certificate-of-indigency');
 
-        $validation = $this->actingAs($staff)->from(route('admin.permits.walk-in'))
+        $validation = $this->actingAs($staff)->from(route('admin.permits.index').'#new-walk-in')
             ->post(route('admin.permits.walk-in.store', 'certificate-of-indigency'), [
                 'profile_name' => 'Future Applicant',
                 'profile_date_of_birth' => '2027-01-01',

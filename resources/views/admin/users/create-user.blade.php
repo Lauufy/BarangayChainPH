@@ -203,7 +203,7 @@
         <x-slot:footer>
             <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
                 @if ($walkInRegistration)
-                    <a href="{{ route('admin.permits.walk-in') }}"
+                    <a href="{{ route('admin.permits.index') }}#new-walk-in"
                         class="text-(--blue-700) focus-visible:ring-(--blue-500) inline-flex min-h-10 shrink-0 items-center justify-center rounded-md px-2 text-sm font-medium underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 dark:text-blue-300">Select existing resident</a>
                 @endif
                 <div class="grid grid-cols-2 gap-3 sm:ml-auto sm:w-96">

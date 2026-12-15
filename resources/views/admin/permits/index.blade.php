@@ -8,12 +8,16 @@
         <x-admin.page-header title="Permit & Clearance Processing"
             text="Monitor applications and manage permit processing workflows.">
             @if (auth()->user()->hasPermission('permits.walk-in'))
-                <a href="{{ route('admin.permits.walk-in') }}"
+                <a id="open-walk-in" aria-haspopup="dialog" href="{{ route('admin.permits.index') }}#new-walk-in"
                     class="inline-flex h-10 items-center whitespace-nowrap rounded-lg bg-(--blue-600) px-4 text-sm font-semibold text-white hover:bg-(--blue-700)">
                     New Walk-in Application
                 </a>
             @endif
         </x-admin.page-header>
+
+        @if (auth()->user()->hasPermission('permits.walk-in'))
+            @include('admin.permits.walk-in.modal', ['canSearchAccounts' => auth()->user()->hasPermission('users.view')])
+        @endif
 
         @if ($fullPage)
             @include('admin.permits.partials.stats', $statsData)

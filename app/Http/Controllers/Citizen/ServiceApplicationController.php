@@ -251,11 +251,9 @@ class ServiceApplicationController extends Controller
             : back()->withInput()->with('error', $message);
     }
 
-    public function walkIn(Request $request): View
+    public function walkIn(): RedirectResponse
     {
-        return view('admin.permits.walk-in.start', [
-            'canSearchAccounts' => $request->user()->hasPermission('users.view'),
-        ]);
+        return redirect()->route('admin.permits.index')->withFragment('new-walk-in');
     }
 
     public function walkInServices(): View
@@ -266,9 +264,13 @@ class ServiceApplicationController extends Controller
         ]);
     }
 
-    public function walkInAccountSearch(): View
+    public function walkInAccountSearch(Request $request): View
     {
-        return view('admin.permits.walk-in.account-search', [
+        $view = $request->header('X-Walk-In') === 'directory'
+            ? 'admin.permits.walk-in.directory'
+            : 'admin.permits.walk-in.account-search';
+
+        return view($view, [
             'matches' => $this->walkInCitizenAccounts()
                 ->orderBy('full_name')
                 ->orderBy('id')
@@ -304,7 +306,11 @@ class ServiceApplicationController extends Controller
             ->get();
         $hasMoreMatches = $matches->count() > 50;
 
-        return view('admin.permits.walk-in.account-search', [
+        $view = $request->header('X-Walk-In') === 'directory'
+            ? 'admin.permits.walk-in.directory'
+            : 'admin.permits.walk-in.account-search';
+
+        return view($view, [
             'matches' => $matches->take(50),
             'searchData' => $data,
             'searched' => true,

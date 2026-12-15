@@ -8,9 +8,9 @@
             :text="$registeredResident
                 ? 'Select a service for the confirmed account. The application will be linked to this resident.'
                 : 'Select a service, then enter the applicant’s details. No resident profile or online account will be created.'">
-            <a href="{{ route('admin.permits.walk-in') }}"
+            <a href="{{ route('admin.permits.index') }}#new-walk-in"
                 class="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg border border-(--gray-300) px-5 text-sm font-medium text-(--gray-700) transition hover:bg-(--gray-50) focus:outline-none focus-visible:ring-2 focus-visible:ring-(--blue-500) focus-visible:ring-offset-1 dark:border-white/15 dark:text-(--off-white) dark:hover:bg-white/5">
-                Change applicant path
+                Change applicant
             </a>
         </x-admin.page-header>
 
