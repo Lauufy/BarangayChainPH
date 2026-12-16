@@ -1106,3 +1106,8 @@ The migration files show that the catch-all RLS migration only covers tables pre
 - SyncContractDeployment and blockchain/scripts/registry-cli.js distinguish deployment validation failures using safe messages and existing audit logging. No schema or contract changes.
 - AdminBlockchainLedgerTest and SyncContractDeploymentTest passed on SQLite in memory (9 tests, 58 assertions). Node syntax and local mock checks for network, address and owner failures passed. Missing RPC returned the expected failure.
 - Pending Render redeploy to identify the production sync failure. No live RPC or Supabase changes.
+
+### 2026-12-16 Sepolia bytecode match
+- Read-only eth_chainId and eth_getCode verified chain 11155111 and registry 0xC4B7b0828Fabc1a797a2c99e6DaB7A4140F8AaEb. Restored blockchain/contracts/PermitRegistry.sol from 1bcb965 using the saved Hardhat build input as evidence.
+- Forced Hardhat build (solc 0.8.24, Paris, optimizer 200) reproduced the deployed runtime keccak256 0x3bfbc5755641af7865910ed252b79ac72edab2e3a4f180e2bfae755152a32c77. Existing Docker compile and strict CLI checks unchanged.
+- Hardhat 33 passed. AdminBlockchainLedgerTest and SyncContractDeploymentTest 9 passed, 58 assertions on SQLite in memory. No live writes or schema changes. Pending Render rebuild and startup verification against the same address.
