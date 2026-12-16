@@ -44,6 +44,7 @@ class DocumentAuthenticationController extends Controller
 
     private function verifiedPdf(IssuedDocument $document): string
     {
+        abort_unless($document->serviceRequest->paymentCleared(), 403);
         abort_if(blank($document->file_path), 404);
 
         $disk = Storage::disk($document->disk);
@@ -82,14 +83,14 @@ class DocumentAuthenticationController extends Controller
 
         if ($document) {
             $permit = $document->serviceRequest;
-            $isActiveConfirmed = $permit->status === ServiceRequest::APPROVED
+            $isActiveConfirmed = $permit->paymentCleared() && $permit->status === ServiceRequest::APPROVED
                 && $document->revoked_at === null
                 && $document->blockchainRecord?->issuanceState() === 'confirmed'
                 && $permit->issuedDocuments()->whereNull('revoked_at')->latest('version')->value('id') === $document->id;
             $canPrintSelected = $canPrint && $isActiveConfirmed && $document->qr_code_generated_at !== null
                 && ! $document->isExpired();
             $pages = [];
-            if ($canViewDocuments || $canPrintSelected) {
+            if (($canViewDocuments && $permit->paymentCleared()) || $canPrintSelected) {
                 try {
                     $pages = $preview->render($this->verifiedPdf($document));
                 } catch (NotFoundHttpException) {
@@ -104,7 +105,7 @@ class DocumentAuthenticationController extends Controller
                 'canViewPermit' => $user->hasPermission('permits.review'),
                 'canRecordRelease' => $canRelease && $isActiveConfirmed && ! $document->release_method,
                 'canPrintSelected' => $canPrintSelected,
-                'canPreview' => $canViewDocuments || $canPrintSelected,
+                'canPreview' => ($canViewDocuments && $permit->paymentCleared()) || $canPrintSelected,
                 'pages' => $pages,
             ];
         }

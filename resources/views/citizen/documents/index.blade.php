@@ -37,6 +37,7 @@
         </x-partials.citizen-notice>
     </div>
 
+    @include('citizen.applications.partials.payment-dialog')
     {{-- Document preview modal --}}
     <x-admin.modal id="citizen-document-preview" title="View Document" size="max-w-2xl">
         <div data-document-loading role="status" class="flex items-center justify-center gap-2 px-5 py-12 text-sm">

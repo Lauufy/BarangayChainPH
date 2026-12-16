@@ -21,7 +21,7 @@
             && auth()->user()->hasPermission('permits.walk-in')
             && ((int) $application->submitted_by === (int) auth()->id() || auth()->user()->isAdmin());
         $hasConfirmedActiveDocument = $currentRecord?->recorded_at && filled($currentRecord?->tx_hash);
-        $canPrintIssuedPermit = $hasActiveDocument
+        $canPrintIssuedPermit = $application->paymentCleared() && $hasActiveDocument
             && $hasConfirmedActiveDocument
             && (auth()->user()->hasPermission('permits.print') || $canPrintWalkIn);
         $hasTools = $canPrintLimit || $hasActiveDocument;
@@ -52,7 +52,7 @@
             <div class="min-w-0">
                 <nav aria-label="Breadcrumb"
                     class="flex items-center gap-1 text-[11px] font-medium text-slate-700 dark:text-slate-300">
-                    <a href="{{ route('admin.permits.index') }}" class="hover:underline">Permit Management</a>
+                    <a href="{{ route('admin.permits.index') }}" class="hover:underline">Permits & Clearances</a>
                     <span aria-hidden="true">›</span>
                     <span aria-current="page">Review Application</span>
                 </nav>
@@ -229,6 +229,7 @@
                         </div>
                     </div>
                 @elseif ($isApproved)
+                    @include('admin.payments.request')
                     <div class="mt-4 rounded-md bg-emerald-50 p-3 dark:bg-emerald-500/10">
                         <p class="text-sm font-semibold text-emerald-800 dark:text-emerald-300">Application approved</p>
                     </div>
@@ -266,7 +267,7 @@
 
                     <section class="{{ $cardClass }}">
                         <h2 class="dark:text-(--celadon-500) text-base font-semibold text-slate-900">Certificate
-                            Management</h2>
+                            Actions</h2>
 
                         <div class="mt-3 flex flex-col gap-2">
                             @if ($canPrintIssuedPermit)
@@ -288,7 +289,7 @@
                                     <x-form.button type="submit" loading-text="Preparing print…" color="blue"
                                         class="w-full py-2.5">Print permit</x-form.button>
                                 </form>
-                            @elseif ($hasActiveDocument && (auth()->user()->hasPermission('permits.print') || $canPrintWalkIn))
+                            @elseif ($application->paymentCleared() && $hasActiveDocument && (auth()->user()->hasPermission('permits.print') || $canPrintWalkIn))
                                 <p class="text-sm text-amber-700 dark:text-amber-300">
                                     Printing will be available after blockchain confirmation.
                                 </p>
@@ -493,13 +494,14 @@
                     <p class="{{ $hintClass }} mt-0.5">
                         @if ($beta)
                             Approval creates a test PDF and queues its digital fingerprint for Ethereum Sepolia.
-                            The resident can print it after confirmation.
+                            Printing requires confirmation and any applicable payment.
                         @else
-                            Choose how long the permit stays valid. The citizen can then print it.
+                            Choose how long the permit stays valid. Printing requires confirmation and any applicable payment.
                         @endif
                     </p>
 
                     <div class="mt-3 space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800">
+                        <x-approval-pricing :type="$application->service_type" :senior="$application->qualifiesForSeniorCedula()" />
                         <x-form.input light id="approve_expires_at" name="expires_at" type="date" label="Valid until"
                             required min="{{ now()->addDay()->toDateString() }}" />
 
@@ -516,9 +518,9 @@
                     </div>
 
                     <div class="mt-4 flex w-full items-center gap-3">
-                        <button type="button" data-close-dialog class="{{ $cancelClass }}">Cancel</button>
+                        <x-form.button data-close-dialog color="slate" class="h-14 min-w-0 flex-1">Cancel</x-form.button>
                         <x-form.button type="submit" id="confirm-approve" loadingText="Approving..." color="blue"
-                            class="w-[50%]">Approve</x-form.button>
+                            class="h-14 min-w-0 flex-1">Approve</x-form.button>
                     </div>
                 </form>
             </dialog>
@@ -730,7 +732,7 @@
                 openCorrections();
             @elseif ($isProcessing && $canActOnReview && $errors->has('rejection_reason'))
                 openDialog('reject-dialog');
-            @elseif ($isProcessing && $canActOnReview && $errors->has('expires_at'))
+            @elseif ($isProcessing && $canActOnReview && $errors->hasAny(['expires_at','expected_fee','discount_id']))
                 openDialog('approve-dialog');
             @elseif ($errors->has('print_limit'))
                 openDialog('print-limit-dialog');

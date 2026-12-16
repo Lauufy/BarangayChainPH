@@ -55,7 +55,9 @@
                         @endif
                     </header>
 
-                    @if ($pages !== [])
+                    @if (! $permit->paymentCleared())
+                        <p class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Payment required before preview, printing or release. Current status — {{ Str::headline($permit->payment_status) }}.</p>
+                    @elseif ($pages !== [])
                         <div role="group" aria-label="Issued document preview" class="space-y-2 overflow-hidden rounded-sm border border-slate-200">
                             @foreach ($pages as $page)
                                 <img src="data:image/png;base64,{{ $page }}" data-print-page

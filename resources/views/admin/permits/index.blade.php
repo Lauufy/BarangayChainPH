@@ -1,11 +1,11 @@
 @extends('layouts.admin')
 
-@section('title', 'Permit & Clearance Processing')
+@section('title', 'Permits & Clearances')
 
 @section('content')
     <div class="admin-module space-y-5">
         {{-- Explain the permit queue and summarize request totals. --}}
-        <x-admin.page-header title="Permit & Clearance Processing"
+        <x-admin.page-header title="Permits & Clearances"
             text="Monitor applications and manage permit processing workflows.">
             @if (auth()->user()->hasPermission('permits.walk-in'))
                 <a id="open-walk-in" aria-haspopup="dialog" href="{{ route('admin.permits.index') }}#new-walk-in"

@@ -109,7 +109,7 @@ class ExportService
         }
 
         $pdf = Pdf::loadView('exports.admin-table-pdf', [
-            'title' => $citizenExport ? 'Citizen & Roles' : Str::headline($module),
+            'title' => $citizenExport ? 'Users & Roles' : Str::headline($module),
             'headings' => $export->headings(),
             'rows' => $citizenExport ? $rows : $rows->map($export->row(...)),
             'generatedAt' => now('Asia/Manila'),

@@ -78,7 +78,7 @@ class ContactMessageWorkflowTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.contact-messages.index', ['communications_tab' => 'inquiries']))
             ->assertOk()
-            ->assertSee('Communications Management')
+            ->assertSee('Messages & Inquiries')
             ->assertSee(route('admin.contact-messages.sections.table', ['communications_tab' => 'inquiries']))
             ->assertSee(route('admin.contact-messages.sections.table', ['communications_tab' => 'inquiries', 'full' => 1]))
             ->assertDontSee($contactMessage->subject);

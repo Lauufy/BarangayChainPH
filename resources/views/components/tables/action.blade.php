@@ -3,6 +3,7 @@
     'icon',
     'href' => null,
     'textOnly' => false,
+    'iconOnly' => false,
     'action' => null,
     'method' => 'POST',
     'variant' => 'default',
@@ -16,6 +17,10 @@
 @php
     $inner =
         [
+            'power' => '<path d="M12 2v10M6 5a9 9 0 1 0 12 0"/>',
+            'circle-slash' => '<circle cx="12" cy="12" r="10"/><path d="M5 5l14 14"/>',
+            'circle-check' => '<circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/>',
+            'wallet' => '<rect x="3" y="5" width="18" height="15" rx="3"/><path d="M4 10h16M7 15h4"/>',
             'user-check' => '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m14-10 2 2 4-4"/><circle cx="9" cy="7" r="4"/>',
             'file-search' =>
                 '<path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M4.268 21a2 2 0 0 0 1.727 1H18a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v3"/><path d="m9 18-1.5-1.5"/><circle cx="5" cy="14" r="3"/>',
@@ -82,7 +87,7 @@
         $color;
 @endphp
 
-<div class="tbl-row-action group group/action relative inline-flex items-center justify-center">
+<div class="tbl-row-action group {{ $iconOnly ? '' : 'group/action' }} relative inline-flex items-center justify-center">
     @if ($action)
         <form action="{{ $action }}" method="POST" class="m-0 flex items-center justify-center"
             @if ($confirm)
@@ -99,7 +104,7 @@
             @endif
             <button type="submit" aria-label="{{ $label }}" {{ $attributes->class($btn) }}>
                 {!! $svg !!}
-                <span class="tbl-action-label group-only/action:inline!">{{ $label }}</span>
+                @unless ($iconOnly)<span class="tbl-action-label group-only/action:inline!">{{ $label }}</span>@endunless
             </button>
         </form>
     @elseif ($isTextLink)
@@ -109,12 +114,12 @@
     @elseif ($href)
         <a href="{{ $href }}" aria-label="{{ $label }}" {{ $attributes->class($btn) }}>
             {!! $svg !!}
-            <span class="tbl-action-label group-only/action:inline!">{{ $label }}</span>
+            @unless ($iconOnly)<span class="tbl-action-label group-only/action:inline!">{{ $label }}</span>@endunless
         </a>
     @else
-        <button type="button" aria-label="{{ $label }}" {{ $attributes->class($btn) }}>
+        <button aria-label="{{ $label }}" {{ $attributes->merge(['type' => 'button'])->class($btn) }}>
             {!! $svg !!}
-            <span class="tbl-action-label group-only/action:inline!">{{ $label }}</span>
+            @unless ($iconOnly)<span class="tbl-action-label group-only/action:inline!">{{ $label }}</span>@endunless
         </button>
     @endif
 

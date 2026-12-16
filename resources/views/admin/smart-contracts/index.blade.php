@@ -1,10 +1,10 @@
 @extends('layouts.admin')
 
-@section('title', 'Smart Contract Management')
+@section('title', 'Smart Contracts')
 
 @section('content')
     <div class="admin-module space-y-4">
-        <x-admin.page-header title="Smart Contract Management" text="Manage permit recording and inspect deployment history.">
+        <x-admin.page-header title="Smart Contracts" text="Manage permit recording and inspect deployment history.">
             <form method="GET" action="{{ route('admin.smart-contracts.index') }}" data-busy="Refreshing…">
                 <input type="hidden" name="refresh" value="1">
                 <x-tables.query-fields :params="request()->only(['from', 'to', 'sort', 'full', 'deployments'])" />

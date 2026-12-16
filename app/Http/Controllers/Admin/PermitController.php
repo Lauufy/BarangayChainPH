@@ -250,7 +250,7 @@ class PermitController extends Controller
 
         $recorded = DB::transaction(function () use ($request, $serviceRequest, $selectedDocument, $data): bool {
             $application = ServiceRequest::query()->whereKey($serviceRequest->id)->lockForUpdate()->firstOrFail();
-            if ($application->status !== ServiceRequest::APPROVED) {
+            if ($application->status !== ServiceRequest::APPROVED || ! $application->paymentCleared()) {
                 return false;
             }
 
@@ -389,8 +389,15 @@ class PermitController extends Controller
     ): RedirectResponse {
         $expiresAt = $this->validatedExpiry($request);
 
+        abort_if($request->filled('discount_id') && !$request->user()->hasPermission('permits.payments'),403);
+        $pricing = $request->validate([
+            'discount_id'=>['nullable','integer','exists:discounts,id'],
+            'expected_fee'=>['sometimes','integer','min:0'],
+        ]);
         try {
-            $permitApproval->issue($serviceRequest, $expiresAt, $request->user());
+            $permitApproval->issue($serviceRequest, $expiresAt, $request->user(),$pricing['discount_id'] ?? null,$pricing['expected_fee'] ?? null);
+        } catch (ValidationException $e) {
+            throw $e;
         } catch (RuntimeException $e) {
             if ($e->getMessage() === 'The original document is no longer available for replacement.') {
                 return $this->back($serviceRequest, 'error', $e->getMessage());

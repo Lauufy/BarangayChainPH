@@ -10,7 +10,7 @@
                 <td data-reference class="whitespace-nowrap font-semibold text-slate-900 dark:text-slate-100">{{ $document->reference_number }}</td>
                 <td data-title class="text-slate-600 dark:text-slate-300">{{ $document->serviceTitle() }}</td>
                 <x-tables.detail data-date label="Approved" class="whitespace-nowrap text-slate-600 dark:text-slate-300">
-                    {{ $document->updated_at->timezone(config('app.timezone'))->format('M j, Y g:i A') }}
+                    {{ $document->approved_at?->timezone('Asia/Manila')->format('M j, Y g:i A') ?? '—' }}
                 </x-tables.detail>
                 @php
                     $latest = $document->issuedDocuments->sortByDesc('version');
@@ -26,6 +26,12 @@
                 </x-tables.detail>
                 <x-tables.detail side="full" class="text-center">
                     <div class="flex flex-wrap items-center justify-center gap-2">
+                        @if ($document->payment_status !== 'free')
+                            <x-tables.action :label="$document->payment_status === 'paid' ? 'Payment receipt' : 'Payment · '.Str::headline($document->payment_status)"
+                                icon="wallet" icon-only variant="download" data-modal-open="payment-dialog" aria-haspopup="dialog"
+                                :data-payment-panel="route('citizen.payments.panel',$document)" />
+                        @endif
+                        @if ($document->paymentCleared())
                         <x-tables.action label="View Document" icon="file-search"
                             :href="route('citizen.applications.show', $document)" aria-haspopup="dialog"
                             :data-document-preview="route('citizen.documents.preview', $document)" />
@@ -43,6 +49,7 @@
                                 :data-reissue-contact="$citizen->phone ?: $document->contact_number"
                                 :data-reissue-address="$profile?->address ?: ($profile?->full_address ?: $document->address)"
                                 :data-reissue-purposes="json_encode($eligibility->reissuePurposes($document))" />
+                        @endif
                         @endif
                         @if ($document->user_id === auth()->id() && $document->ticket)
                             <x-tables.action label="Messages" icon="message" :href="route('citizen.tickets.show', $document)" />

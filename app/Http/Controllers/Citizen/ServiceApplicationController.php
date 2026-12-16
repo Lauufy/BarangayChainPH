@@ -352,7 +352,7 @@ class ServiceApplicationController extends Controller
             'slug' => $slug,
             'service' => $service,
             'steps' => ['Application form', 'Permit preview', 'Review and submit'],
-            'startStep' => $errorKeys === ['agree_truth'] || in_array('expires_at', $errorKeys, true) ? 3 : 1,
+            'startStep' => $errorKeys === ['agree_truth'] || array_intersect(['expires_at','discount_id','expected_fee'], $errorKeys) ? 3 : 1,
             'personalInfo' => [
                 'Name' => $request->old('profile_name', $registeredName),
                 'Date of birth' => $request->old('profile_date_of_birth', $registeredDateOfBirth),
@@ -428,6 +428,8 @@ class ServiceApplicationController extends Controller
                 'consent_method' => ['required', Rule::in(['verbal', 'written'])],
                 'applicant_confirmed' => ['accepted'],
                 'account_match_confirmed' => [$resident === null ? 'prohibited' : 'accepted'],
+                'discount_id'=>[$request->user()->hasPermission('permits.payments') ? 'nullable' : 'prohibited','integer','exists:discounts,id'],
+                'expected_fee'=>['sometimes','integer','min:0'],
                 'expires_at' => PermitExpiry::rules(),
             ], [
                 'profile_name.required' => 'Enter the applicant’s full name.',
@@ -467,10 +469,10 @@ class ServiceApplicationController extends Controller
             throw $exception->redirectTo($formUrl);
         }
 
-        $dateOfBirth = Carbon::parse($data['profile_date_of_birth']);
+        $dateOfBirth = Carbon::parse($data['profile_date_of_birth'], 'Asia/Manila');
         $applicant = [
             'name' => trim($data['profile_name']),
-            'age' => $dateOfBirth->age,
+            'age' => (int) $dateOfBirth->diffInYears(now('Asia/Manila')),
             'address' => trim($data['profile_address']),
             'civil_status' => $data['profile_civil_status'],
             'contact_number' => Phone::normalize($data['profile_phone'] ?? null),
@@ -585,7 +587,9 @@ class ServiceApplicationController extends Controller
         }
 
         try {
-            $document = $permitApproval->issue($createdRequest, $expiresAt, $actor);
+            $document = $permitApproval->issue($createdRequest, $expiresAt, $actor,$data['discount_id'] ?? null,$data['expected_fee'] ?? null);
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            return redirect()->to($formUrl)->withInput()->withErrors($exception->errors());
         } catch (Throwable $exception) {
             report($exception);
 
@@ -598,7 +602,9 @@ class ServiceApplicationController extends Controller
         }
 
         return redirect()->route('admin.permits.show', $createdRequest)
-            ->with('success', 'The official walk-in permit was issued. Print it from this record after blockchain confirmation.');
+            ->with('success', $createdRequest->refresh()->paymentCleared()
+                ? 'The official walk-in permit was issued. Print it from this record after blockchain confirmation.'
+                : 'The walk-in permit was issued. Record payment and wait for blockchain confirmation before printing.');
     }
 
     private function prepareWalkInForIssuance(ServiceRequest $serviceRequest, User $actor): bool

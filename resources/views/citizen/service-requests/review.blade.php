@@ -55,8 +55,9 @@
     @if ($adminAssisted ?? false)
         <section class="{{ $card }}">
             <h3 class="{{ $h3 }}">Permit validity</h3>
-            <p class="{{ $sub }} mt-1">Choose when the permit expires. Staff can print it after blockchain confirmation.</p>
+            <p class="{{ $sub }} mt-1">Choose when the permit expires. Printing requires blockchain confirmation and any applicable payment.</p>
             <div class="mt-4 space-y-3">
+                <x-approval-pricing :type="$service['type']" />
                 <x-form.input light id="walk-in-expires-at" name="expires_at" type="date" label="Valid until"
                     required min="{{ now()->addDay()->toDateString() }}"
                     max="{{ now()->addYears(5)->toDateString() }}" :value="old('expires_at')" />

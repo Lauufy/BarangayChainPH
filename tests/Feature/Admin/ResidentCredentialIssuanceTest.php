@@ -45,7 +45,7 @@ class ResidentCredentialIssuanceTest extends TestCase
         $this->assertDatabaseCount('users', 1);
 
         $receipt = $this->post($verify, $submission)
-            ->assertOk()->assertViewIs('admin.users.index')->assertSeeText('Citizen & Roles')
+            ->assertOk()->assertViewIs('admin.users.index')->assertSeeText('Users & Roles')
             ->assertViewHas('directoryUrl', '/admin/users?users_tab=citizens')
             ->assertDontSee('id="takeResidentPhotoModal"', false)->assertSessionMissing('temporaryPassword');
         $this->assertMatchesRegularExpression('/id="residentSignInReceiptModal"[^>]*class="flex /', $receipt->getContent());
@@ -152,7 +152,7 @@ class ResidentCredentialIssuanceTest extends TestCase
         $this->actingAs($staff)->get(route('admin.residents.index', ['view_resident' => $resident->id]))
             ->assertOk()->assertSee('Issue Sign-In Details');
         $receipt = $this->post($issue, $request)->assertOk()->assertViewIs('admin.residents.index')
-            ->assertSeeText('Citizen & Roles')->assertViewHas('directoryUrl', '/admin/residents')
+            ->assertSeeText('Users & Roles')->assertViewHas('directoryUrl', '/admin/residents')
             ->assertSee($resident->resident_number)->assertSessionMissing('temporaryPassword');
         $secret = $receipt->viewData('temporaryPassword');
         $this->assertStringContainsString('no-store', $receipt->headers->get('Cache-Control'));

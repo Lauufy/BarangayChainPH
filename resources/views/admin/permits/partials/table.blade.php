@@ -33,7 +33,7 @@
                             'rejected' => 'danger',
                             default => 'neutral',
                         }">
-                            {{ ucfirst(str_replace('_', ' ', $request->status)) }}
+                            {{ ucfirst(str_replace('_', ' ', $request->status)) }} @if ($request->status === 'approved') · {{ Str::headline($request->payment_status) }} @endif
                         </x-tables.badge>
                     </td>
                     <td data-date data-label="Date submitted" class="whitespace-nowrap">

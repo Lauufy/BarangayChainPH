@@ -264,6 +264,17 @@
             function syncApplicantSummary() {
                 if (!applicantFieldsEditable) return;
 
+                const seniorRate = form.querySelector('[data-senior-rate]');
+                if (seniorRate) {
+                    const eligible = Number(applicantAge()) >= Number(seniorRate.dataset.minAge);
+                    seniorRate.hidden = !eligible;
+                    const manual = form.querySelector('[data-manual-discount]');
+                    if (manual) {
+                        manual.hidden = manual.disabled = eligible;
+                        if (eligible) manual.querySelector('select').value = '';
+                    }
+                }
+
                 const valueFor = (key) => key === 'age' ? applicantAge() : applicantValue(key);
                 all('[data-applicant-display]').forEach((field) => {
                     field.value = valueFor(field.dataset.applicantDisplay);

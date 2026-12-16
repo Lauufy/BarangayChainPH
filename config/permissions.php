@@ -3,14 +3,14 @@
 return [
     // Every permission an admin can give to a staff member
     'list' => [
-        'users.view' => 'Users',
+        'users.view' => 'Users & Roles',
         'residents.view' => 'Resident Registry',
         'identity.review' => 'Identity Verification',
-        'permits.review' => 'Permit Management',
-        'tickets.reply' => 'Ticket Messages',
+        'permits.review' => 'Permits & Clearances',
+        'tickets.reply' => 'Messages & Inquiries',
         'documents.authenticate' => 'Document Records',
         'blockchain.view' => 'Blockchain Ledger',
-        'contracts.view' => 'Contract Management',
+        'contracts.view' => 'Smart Contracts',
         'reports.view' => 'Reports & Analytics',
         'audit.view' => 'Audit Logs',
     ],
@@ -29,6 +29,7 @@ return [
             'residents.issue-sign-in' => 'Issue resident sign-in details',
         ],
         'permits.review' => [
+            'permits.payments' => 'Verify payments, apply discounts and collect walk-in cash',
             'permits.approve' => 'Approve',
             'permits.reject' => 'Reject',
             'permits.resubmission' => 'Request resubmission',

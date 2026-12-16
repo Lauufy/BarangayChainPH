@@ -34,7 +34,7 @@
                 </x-tables.detail>
                 <td data-side="right">
                     <x-tables.badge status :variant="$statuses[$application->status] ?? 'neutral'">
-                        {{ str_replace('_', ' ', $application->status) }}
+                        {{ str_replace('_', ' ', $application->status) }} @if ($application->status === 'approved') · {{ Str::headline($application->payment_status) }} @endif
                     </x-tables.badge>
                 </td>
                 <x-tables.detail side="full" class="text-center">

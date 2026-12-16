@@ -19,6 +19,12 @@ Route::middleware(['auth', 'nocache', 'role:citizen'])
     ->name('citizen.')
     ->group(function () {
 
+        Route::get('/payments/{payment}/receipt',[\App\Http\Controllers\Shared\PaymentReceiptController::class,'show'])->name('payments.receipt');
+        Route::get('/applications/{serviceRequest}/payment-panel',[\App\Http\Controllers\Citizen\PaymentController::class,'panel'])->name('payments.panel');
+        Route::get('/payments/qr/{option?}', [\App\Http\Controllers\Citizen\PaymentController::class, 'qr'])->name('payments.qr');
+        Route::post('/applications/{serviceRequest}/payments', [\App\Http\Controllers\Citizen\PaymentController::class, 'store'])
+            ->middleware('throttle:10,1')->name('payments.store');
+
         // Citizen home dashboard.
         Route::get('/dashboard', [CitizenDashboardController::class, 'index'])->name('dashboard');
         Route::get('/dashboard/sections/recent', [CitizenDashboardController::class, 'recentRequests'])->name('dashboard.sections.recent');

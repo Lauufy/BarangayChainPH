@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.20;
+pragma solidity >=0.8.20 <0.10.0;
 
 // saves the hash of every issued barangay document
 // no personal data is saved, only the document id and the file hash

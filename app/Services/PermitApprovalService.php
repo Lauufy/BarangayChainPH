@@ -19,9 +19,9 @@ class PermitApprovalService
         private BlockchainRegistry $blockchainRegistry
     ) {}
 
-    public function issue(ServiceRequest $serviceRequest, CarbonInterface $expiresAt, User $actor): IssuedDocument
+    public function issue(ServiceRequest $serviceRequest, CarbonInterface $expiresAt, User $actor, ?int $discountId = null, ?int $expectedFee = null): IssuedDocument
     {
-        $document = $this->documentIssuer->issue($serviceRequest, $expiresAt, $actor->id);
+        $document = $this->documentIssuer->issue($serviceRequest, $expiresAt, $actor->id,$discountId,$expectedFee);
 
         if ($document->wasRecentlyCreated) {
             try {
@@ -38,7 +38,9 @@ class PermitApprovalService
             $this->notify($approved, new ServiceRequestApproved($approved));
 
             $approved->ticket?->postSystemMessage(
-                'Your request was approved. Your PDF will be available on the Documents page after blockchain confirmation.',
+                $approved->paymentCleared()
+                    ? 'Your request was approved. Your PDF will be available on the Documents page after blockchain confirmation.'
+                    : 'Your request was approved. Open My Applications to pay. Your PDF will be available after payment and blockchain confirmation.',
                 close: true
             );
         }

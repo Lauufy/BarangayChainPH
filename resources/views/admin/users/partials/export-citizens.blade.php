@@ -1,6 +1,6 @@
 @php($exportDate = request()->query('users_date'))
 
-<x-admin.modal id="citizenExportModal" title="Export Citizen & Roles" trap-focus size="max-w-md">
+<x-admin.modal id="citizenExportModal" title="Export Users & Roles" trap-focus size="max-w-md">
     <form id="citizenExportForm" action="{{ route('admin.exports.show', ['module' => 'citizen-accounts']) }}"
         method="GET" data-admin-download class="space-y-4 px-5 py-5 sm:px-6">
         <div>

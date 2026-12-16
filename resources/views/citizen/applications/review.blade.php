@@ -5,9 +5,13 @@
 @section('back_title', 'My Applications')
 
 @section('content')
+    @include('citizen.applications.partials.payment-dialog')
     @php($ticketClosed = $ticket?->status === \App\Models\Ticket::CLOSED)
 
     <div class="space-y-4 sm:space-y-6">
+        @if ($application->status === 'approved')
+            @include('citizen.applications.partials.payment')
+        @endif
         {{-- Header --}}
         <header class="border-(--gray-200) dark:border-(--gray-700) hidden space-y-2 border-b pb-4 sm:block">
             <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
@@ -205,7 +209,7 @@
                             </p>
                             <p
                                 class="text-(--gray-500) dark:text-(--gray-400) hidden text-[10px] font-normal sm:block md:text-xs">
-                                {{ $replacement ? $replacement->document_number : ($blockchainConfirmed ? 'PDF ready to download' : 'Awaiting blockchain confirmation') }}
+                                {{ $replacement ? $replacement->document_number : ($blockchainConfirmed ? ($application->paymentCleared() ? 'PDF ready to download' : 'Payment required') : 'Awaiting blockchain confirmation') }}
                             </p>
                         </li>
                     @endunless
@@ -244,7 +248,7 @@
                     Replaced by document {{ $replacement->document_number }}.
                     <a href="{{ route('citizen.documents') }}" class="font-semibold underline">View documents</a>
                 </p>
-            @elseif ($application->status === 'approved')
+            @elseif ($application->status === 'approved' && $application->paymentCleared())
                 <div
                     class="bg-(--blue-900) m-3 flex flex-wrap items-center justify-between gap-3 rounded-md px-3 py-3 text-white sm:m-5 sm:gap-4 sm:rounded-lg sm:px-5 sm:py-4">
                     <div class="flex items-center gap-2 sm:gap-3">

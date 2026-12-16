@@ -124,7 +124,7 @@
                         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="m15 18-6-6 6-6" />
                     </svg>
-                    Back to Communications Management
+                    Back to Messages & Inquiries
                 </a>
 
                 {{-- Ticket header --}}

@@ -98,6 +98,7 @@ class ServiceRequestController extends Controller
         $this->authorizeVisibility($request->user(), $serviceRequest);
         abort_unless($serviceRequest->status === ServiceRequest::APPROVED, 404);
 
+        abort_unless($serviceRequest->paymentCleared(), 403);
         $document = $this->currentDocument($serviceRequest);
         $replacement = $document === null
             ? $serviceRequest->issuedDocuments()->latest('version')->first()?->replacement
@@ -294,6 +295,7 @@ class ServiceRequestController extends Controller
                 $this->authorizeVisibility($citizen, $locked);
             }
 
+            abort_unless($locked->paymentCleared(), 403);
             $printData = $this->printableDocument($locked, $staffPrint);
 
             if ($printData === null) {

@@ -870,6 +870,47 @@ class WalkInApplicationTest extends TestCase
         Queue::assertPushed(RecordPermitOnBlockchain::class);
     }
 
+    public static function cedulaBirthdays(): array
+    {
+        return [
+            'accountless turns 60 today' => [false, '1966-12-15', 500],
+            'accountless still 59' => [false, '1966-12-16', 1000],
+            'registered over 60' => [true, '1956-12-15', 500],
+            'registered still 59' => [true, '1966-12-16', 1000],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('cedulaBirthdays')]
+    public function test_walk_in_cedula_uses_verified_birthdate(bool $registered, string $birthday, int $due): void
+    {
+        $this->travelTo('2026-12-15 12:00:00');
+        $this->seed(\Database\Seeders\BarangayFeeSeeder::class);
+        $staff = User::factory()->create(['role'=>'staff','permissions'=>['permits.review','permits.walk-in','users.view']]);
+        $this->fakeDirectWalkInIssuance();
+        $payload = [
+            'profile_name'=>'Maria Santos','profile_date_of_birth'=>$birthday,
+            'profile_civil_status'=>'Single','profile_nationality'=>'Filipino',
+            'profile_phone'=>'9171234567','profile_address'=>'Antipolo City, Rizal',
+            'occupation'=>'Teacher','annual_income'=>'50000','contact_number'=>'9171234567',
+            'agree_truth'=>'1','submission_token'=>(string) str()->uuid(),
+            'verification_method'=>'original_id_seen','consent_method'=>'verbal',
+            'applicant_confirmed'=>'1','expires_at'=>'2027-12-15','expected_fee'=>1000,
+        ];
+        $url=route('admin.permits.walk-in.store','cedula');
+        if ($registered) {
+            $account=User::factory()->create(['role'=>'citizen','name'=>'Maria Santos','email_verified_at'=>now()]);
+            $resident=$account->citizenProfile()->create(['full_name'=>'Maria Santos','date_of_birth'=>$birthday,'barangay'=>'San Luis']);
+            $payload['account_match_confirmed']='1';
+            $url=route('admin.permits.walk-in.registered.store',[$resident,'cedula']);
+        }
+        $this->actingAs($staff)->post($url,$payload)->assertSessionHasNoErrors()->assertSessionHas('success');
+        $application=ServiceRequest::sole();
+        $this->assertSame(1000,$application->original_fee);
+        $this->assertSame($due,$application->total_due);
+        $this->assertSame(1000-$due,$application->discount_amount);
+        $this->assertSame('unpaid',$application->payment_status);
+    }
+
     private function fakeDirectWalkInIssuance(): void
     {
         Storage::fake('supabase');

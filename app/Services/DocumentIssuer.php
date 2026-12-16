@@ -36,9 +36,11 @@ class DocumentIssuer
     public function issue(
         ServiceRequest $serviceRequest,
         ?CarbonInterface $expiresAt = null,
-        ?int $processorId = null
+        ?int $processorId = null,
+        ?int $discountId = null,
+        ?int $expectedFee = null
     ): IssuedDocument {
-        return $this->locked($serviceRequest, function (ServiceRequest $application, ?string &$uploadedPath) use ($expiresAt, $processorId) {
+        return $this->locked($serviceRequest, function (ServiceRequest $application, ?string &$uploadedPath) use ($expiresAt, $processorId, $discountId, $expectedFee) {
             if ($processorId !== null && (int) $application->processed_by !== $processorId && ! User::find($processorId)?->isAdmin()) {
                 throw new RuntimeException('Only the assigned reviewer or an administrator can approve this application.');
             }
@@ -59,6 +61,24 @@ class DocumentIssuer
                     throw new RuntimeException('The original document is no longer available for replacement.');
                 }
                 $this->assertPermitMode($original);
+            }
+
+            $fee = (int) \App\Models\ServiceFee::where('service_type',$application->service_type)->sharedLock()->value('amount');
+            if ($expectedFee !== null && $fee !== $expectedFee) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['expected_fee'=>'The service fee changed. Review the new amount before approval.']);
+            }
+            $application->original_fee = $application->total_due = $fee;
+            $application->payment_status = $fee ? 'unpaid' : 'free';
+            if ($fee > \App\Models\Discount::SENIOR_PRICE && $application->qualifiesForSeniorCedula()) {
+                if ($discountId !== null) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['discount_id' => 'The senior Cedula rate is automatic and cannot be combined with another discount.']);
+                }
+                app(PaymentService::class)->applySeniorCedula($application);
+            } elseif ($discountId !== null) {
+                if (!$processorId || !User::find($processorId)?->hasPermission('permits.payments')) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['discount_id'=>'You cannot apply discounts.']);
+                }
+                app(PaymentService::class)->applyToLockedRequest($application,$discountId);
             }
 
             $documentNumber = $application->permit_number ?? ServiceRequest::generatePermitNumber();

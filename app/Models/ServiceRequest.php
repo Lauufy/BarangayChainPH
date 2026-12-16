@@ -92,6 +92,9 @@ class ServiceRequest extends Model
     protected function casts(): array
     {
         return [
+            'original_fee' => 'integer',
+            'discount_amount' => 'integer',
+            'total_due' => 'integer',
             'age' => 'integer',
             'details' => 'array',
             'print_count' => 'integer',
@@ -230,8 +233,44 @@ class ServiceRequest extends Model
             && (bool) $this->created_at?->gt(now()->subHours(2));
     }
 
+    public function qualifiesForSeniorCedula(): bool
+    {
+        if ($this->service_type !== self::COMMUNITY_TAX_CERTIFICATE) {
+            return false;
+        }
+
+        // Compare calendar dates in Manila, even if the application is approved on a birthday.
+        $birth = $this->citizenProfile?->date_of_birth;
+        if ($birth) {
+            return $birth->toDateString() <= now('Asia/Manila')->subYearsNoOverflow(Discount::SENIOR_AGE)->toDateString();
+        }
+
+        // Accountless walk-ins and legacy records only have the recorded age.
+        return $this->age !== null && $this->age >= Discount::SENIOR_AGE;
+    }
+
+    public function paymentCleared(): bool
+    {
+        return ($this->payment_status === 'free' && $this->total_due === 0)
+            || ($this->payment_status === 'paid' && $this->total_due > 0);
+    }
+
+    public function discount(): BelongsTo
+    {
+        return $this->belongsTo(Discount::class);
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
+    }
+
     public function canPrint(): bool
     {
+        if (! $this->paymentCleared()) {
+            return false;
+        }
+
         return $this->status === self::APPROVED
             && $this->print_count < $this->effectivePrintLimit();
     }

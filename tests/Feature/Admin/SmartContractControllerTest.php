@@ -121,7 +121,7 @@ class SmartContractControllerTest extends TestCase
         $this->mock(BlockchainRegistry::class)->shouldReceive('contractInfo')->once()->andReturn(null);
         $staff = User::factory()->create(['role' => 'staff', 'permissions' => ['contracts.view']]);
         $this->actingAs($staff)->get(route('admin.smart-contracts.index'))->assertOk()
-            ->assertSee('Smart Contract Management')
+            ->assertSee('Smart Contracts')
             ->assertSee(route('admin.smart-contracts.sections.content'), false)
             ->assertDontSee('Blockchain status unavailable');
         $this->actingAs($staff)->get(route('admin.smart-contracts.sections.content'))->assertOk()
@@ -152,7 +152,7 @@ class SmartContractControllerTest extends TestCase
         $staff = User::factory()->create(['role' => 'staff', 'permissions' => ['contracts.view']]);
 
         $this->actingAs($staff)->get(route('admin.smart-contracts.index'))->assertOk()
-            ->assertSee('Smart Contract Management')
+            ->assertSee('Smart Contracts')
             ->assertSee(route('admin.smart-contracts.sections.content'), false);
 
         $this->assertSame([], array_values(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'contract_deployments')

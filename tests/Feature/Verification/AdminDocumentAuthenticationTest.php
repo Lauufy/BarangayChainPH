@@ -149,7 +149,7 @@ class AdminDocumentAuthenticationTest extends TestCase
 
         $this->actingAs($staff)->get(route('admin.permits.show', $permit))
             ->assertOk()
-            ->assertSeeInOrder(['Certificate', 'Management', $recordUrl, 'Release Document'])
+            ->assertSeeInOrder(['Certificate', 'Actions', $recordUrl, 'Release Document'])
             ->assertDontSee('Physical document release')
             ->assertDontSee('action="'.route('admin.permits.print', $permit).'"', false)
             ->assertDontSee($releaseUrl);

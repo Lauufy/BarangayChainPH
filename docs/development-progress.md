@@ -945,3 +945,153 @@ The migration files show that the catch-all RLS migration only covers tables pre
 ### 2026-12-15 Permit warning cleanup
 - Removed banners and watermarks from permits/pdf and san-luis. Updated permits/result, shared beta-notice and blockchain-proof, admin authentication and review, citizen-document-preview.js and validation messages in PermitController and ServiceRequestController. Retained test record status, confirmations and verification checks. No database or stored PDF changes.
 - PermitWorkflowTest, PermitVerificationTest and AdminDocumentAuthenticationTest on SQLite had 48 passes, 405 assertions and one skipped preview test requiring Poppler and GD. Production build, JS syntax and diff checks passed. Visual review pending.
+
+### 2026-12-15 Manual payments
+- Added approval-time fee snapshots in centavos, one fixed or percentage discount before the first payment attempt, private QR and screenshot uploads, reference uniqueness across all attempts, staff verification with rejection reasons, walk-in cash collection and payment checks for document access, reissue eligibility and physical release. Existing approvals default to free. Existing blockchain issuance and confirmation requirements remain.
+- Reused the service catalog, request visibility, roles, permissions, private local disk, audit logger, shared inputs, loading buttons, confirmation dialog and feedback. Admins manage fees, discount definitions and QR settings. Grant staff permits.review and permits.payments to verify, discount or collect cash. Existing print and release permissions still apply.
+- Migration adds service_fees, discounts, payment_settings and payments with PostgreSQL RLS, plus original_fee, discount_id, discount_amount, total_due and payment_status on service_requests. No live migration performed. Verify RLS and private persistent storage on deployment.
+- SQLite combined run of ManualPaymentTest, PermitWorkflowTest, AdminDocumentAuthenticationTest, WalkInApplicationTest, DocumentReissueTest, PermitVerificationTest and StaffPermissionsTest passed 99 with 1 rendered-preview skip and 1,044 assertions. After adding confirmed-chain release coverage and adjusting dialog handlers, ManualPaymentTest passed 5 with 82 assertions. Vite, simulated dialog and duplicate-submit checks, and git diff --check passed. Browser visual testing and Supabase integration are pending.
+- Test on a migrated development database. In Permit Management open Payments and configure the QR account, a fee and a discount. Approve a test application, apply a discount, then submit a screenshot and reference under My Applications. Reject with a reason and verify re-upload with a different reference. Approve proof and confirm release after blockchain confirmation. Repeat with free and cash walk-in requests. Never pay twice to resolve a rejected screenshot.
+
+#### Changed files for manual payments
+- app/Http/Controllers/Admin/DocumentAuthenticationController.php
+- app/Http/Controllers/Admin/PermitController.php
+- app/Http/Controllers/Citizen/ServiceApplicationController.php
+- app/Http/Controllers/Citizen/ServiceRequestController.php
+- app/Models/ServiceRequest.php
+- app/Services/DocumentIssuer.php
+- app/Services/PermitApprovalService.php
+- app/Services/ServiceRequestEligibility.php
+- config/permissions.php
+- resources/views/admin/document-authentication/index.blade.php
+- resources/views/admin/permits/index.blade.php
+- resources/views/admin/permits/partials/table.blade.php
+- resources/views/admin/permits/review.blade.php
+- resources/views/citizen/applications/partials/table.blade.php
+- resources/views/citizen/applications/review.blade.php
+- resources/views/citizen/documents/partials/table.blade.php
+- routes/web/admin.php
+- routes/web/citizen.php
+- app/Http/Controllers/Admin/PaymentController.php
+- app/Http/Controllers/Admin/PaymentSettingsController.php
+- app/Http/Controllers/Citizen/PaymentController.php
+- app/Models/Discount.php
+- app/Models/Payment.php
+- app/Models/PaymentSetting.php
+- app/Models/ServiceFee.php
+- app/Services/PaymentService.php
+- database/migrations/2026_12_15_000001_add_manual_payments.php
+- resources/views/admin/payments/confirm.blade.php
+- resources/views/admin/payments/index.blade.php
+- resources/views/admin/payments/request.blade.php
+- resources/views/admin/payments/settings.blade.php
+- resources/views/citizen/applications/partials/payment.blade.php
+- resources/views/components/payment-summary.blade.php
+- tests/Feature/ManualPaymentTest.php
+- docs/development-progress.md
+
+### 2026-12-15 Payment Management, QR options and downloadable receipts
+- Separate permission-aware admin navigation for verification, receipts, fees, discounts and payment methods. Full-width verification action opens a request-specific modal. Citizen wallet actions and application payment buttons use one responsive dialog with method selection, private QR, reference, screenshot, status and PDF download. Reused table actions, upload-docu, modal, input, button, confirmation, audit, local disk, live sync and DomPDF.
+- Migration 2026_12_15_000002 extends payment_settings with name, active and revision. It preserves the original account and aligns the PostgreSQL sequence. Payments store the selected account ID and name plus a unique receipt number. Existing paid rows get stable internal receipt numbers. Historical online payments without provider data display QR payment. No live database changes. Receipts confirm payment and do not replace government official receipts.
+- Test after migration on a development database. Configure two active methods, select each in My Documents, verify the QR and account match, then submit proof. Check inactive and stale options fail. Reject and resubmit with a different reference. Approve and download the same PDF receipt as staff and citizen. Check walk-in cash receipts, permission denials and mobile layouts.
+- Final payment-only rerun passed 6 tests with 128 assertions. Combined SQLite payment, permit workflow, document authentication, reissue, verification, walk-in and permissions suites passed 100 tests with 1 Poppler/GD preview skip and 1,092 assertions. Production build, JS syntax, simulated selection, retry, duplicate-click and live refresh checks, and git diff --check passed. Browser visual checks, printed layout and live PostgreSQL/RLS verification remain pending.
+
+#### Changed files for Payment Management and receipts
+- app/Http/Controllers/Admin/PaymentController.php
+- app/Http/Controllers/Admin/PaymentSettingsController.php
+- app/Http/Controllers/Citizen/PaymentController.php
+- app/Http/Controllers/Shared/PaymentReceiptController.php
+- app/Models/Payment.php
+- app/Models/PaymentSetting.php
+- app/Services/PaymentService.php
+- app/Services/PaymentReceipt.php
+- database/migrations/2026_12_15_000002_add_payment_options_and_receipts.php
+- routes/web/admin.php
+- routes/web/citizen.php
+- resources/js/app.js
+- resources/js/global/payments.js
+- resources/views/layouts/admin.blade.php
+- resources/views/admin/permits/index.blade.php
+- resources/views/admin/payments/{index,nav,request,review,settings}.blade.php
+- resources/views/citizen/applications/review.blade.php
+- resources/views/citizen/applications/partials/{payment,payment-panel,payment-dialog}.blade.php
+- resources/views/citizen/documents/index.blade.php
+- resources/views/citizen/documents/partials/table.blade.php
+- resources/views/components/{admin/modal,tables/action,payment-summary}.blade.php
+- resources/views/payments/{receipt,summary}.blade.php
+- tests/Feature/ManualPaymentTest.php
+- docs/development-progress.md
+
+### 2026-12-15 Service fees, special rates and payment controls
+- Added an explicit BarangayFeeSeeder for clearance and proof of residency at ₱60 each, free indigency, regular Cedula at ₱10 and a staff-verified Senior Citizen Cedula final price of ₱5. Barangay ID ₱60 and filing ₱50 are separate fee listings only. Neither enables a new application or adds a surcharge. Business clearance remains unchanged.
+- Reused existing service fees and discounts, server-side permit approval and walk-in issuance, private documents, audit logging, form inputs and loading buttons. The shared approval control lists applicable discounts with final amounts. Approval checks the fee under lock and snapshots discount names and amounts. Payment buttons and single-line form controls use 56px height, with equal widths for paired approval actions and existing compact icon actions.
+- Deployment pending. Review pending migrations and apply the payment migrations in order through 2026_12_15_000003_scope_payment_discounts.php. Then run php artisan db:seed --class=BarangayFeeSeeder on the approved target. Re-running restores these listed prices and the named senior rate. Previously approved requests keep their totals. No live Supabase writes performed.
+- Verification on SQLite in memory passed 45 payment, walk-in and permit workflow tests with 561 assertions. The expanded ManualPaymentTest rerun passed 9 tests with 165 assertions, including repeat seeding, service restrictions, stale prices and discounted approval. Vite production build and git diff --check passed. Live PostgreSQL and visual browser checks pending.
+- Manual checks after setup. Inspect Payment Management > Service fees and Discounts. Approve regular and eligible senior Cedulas and check ₱10 and ₱5 respectively. Confirm the senior rate does not appear on clearance, free indigency requires no payment, and filing is not included in any other service.
+
+#### Files for service fees and special rates
+- config/barangay_services.php
+- database/migrations/2026_12_15_000003_scope_payment_discounts.php
+- database/seeders/BarangayFeeSeeder.php
+- app/Models/{Discount,ServiceFee}.php
+- app/Services/{PaymentService,DocumentIssuer,PermitApprovalService}.php
+- app/Http/Controllers/Admin/{PaymentSettingsController,PermitController}.php
+- app/Http/Controllers/Citizen/ServiceApplicationController.php
+- resources/views/components/{approval-pricing,payment-summary}.blade.php
+- resources/views/admin/payments/{settings,request,review}.blade.php
+- resources/views/admin/permits/review.blade.php
+- resources/views/citizen/service-requests/review.blade.php
+- resources/views/citizen/applications/partials/{payment,payment-dialog}.blade.php
+- resources/views/payments/summary.blade.php
+- tests/Feature/ManualPaymentTest.php
+- docs/development-progress.md
+
+### 2026-12-15 Supabase payment activation
+- With explicit approval, verified payment migrations 000001 and 000002 were already recorded, applied only 2026_12_15_000003_scope_payment_discounts and ran BarangayFeeSeeder. This completes the pending database deployment above.
+- Read back all three migration records and all six expected fee amounts from the configured Supabase database. Verified the senior final price is ₱5 on a ₱10 Cedula and does not apply to Barangay Clearance. Filing and Barangay ID remain listings only. No live test applications or payments created.
+
+### 2026-12-15 Service Fees cleanup
+- Removed Barangay ID and Filing Fee from config/barangay_services.php, app/Models/ServiceFee.php, database/seeders/BarangayFeeSeeder.php and resources/views/admin/payments/settings.blade.php. Reused the service catalog for display and edit validation. Existing Supabase records were left untouched.
+- tests/Feature/ManualPaymentTest.php passed 9 tests with 172 assertions on in-memory SQLite, including hidden legacy rows and rejected edits. git diff --check passed.
+- Follow-up with explicit user approval removed only barangay_id and filing from Supabase service_fees with audit entries. Verified all five remaining rows were unchanged and confirmed the saved amounts after commit.
+
+### 2026-12-15 Automatic senior Cedula pricing
+- New Cedula approvals apply the existing ₱5 final price starting on the 60th birthday in Manila. Online and registered applications use the linked birth date when present. Accountless walk-ins use age calculated from the validated birth date. Older records without a profile birth date use recorded age. The rate cannot be selected manually, stacked or edited in payment settings. Missing or invalid senior configuration pauses eligible approvals. Existing approved totals stay unchanged.
+- Reused the approval transaction, fee snapshot, audit logger, pricing component, walk-in age preview and receipt. No migration, reseeding or live data changes.
+- Changed app/Models/{Discount,ServiceRequest}.php, app/Services/{DocumentIssuer,PaymentService}.php, app/Http/Controllers/{Admin/PaymentSettingsController,Citizen/ServiceApplicationController}.php, database/seeders/BarangayFeeSeeder.php, resources/views/{admin/payments/settings,admin/permits/review,citizen/service-requests/create,components/approval-pricing,payments/receipt}.blade.php, tests/Feature/{ManualPaymentTest,Admin/WalkInApplicationTest}.php and this log.
+- SQLite ManualPaymentTest, WalkInApplicationTest, PermitWorkflowTest and ServiceSubmissionRateLimitTest passed 63 tests with 819 assertions. Vite build, git diff --check and simulated walk-in preview checks passed. Visual browser review pending.
+
+### 2026-12-15 Payment Management table styling
+- Updated resources/views/admin/payments/{nav,index,settings}.blade.php with Audit Logs tab styling, shared table cards, count toolbars, status badges, mobile card footers and modal actions across all five tabs. Payment methods now use table rows with QR thumbnails. No database or payment logic changes.
+- ManualPaymentTest and AdminAuditLogTest passed on in-memory SQLite with 18 tests and 237 assertions. Vite production build passed. Checked mobile markup against mobile-tables.css. Browser visual review pending.
+
+### 2026-12-16 Payment Management controls and row actions
+- Added live search, Manila date ranges, newest/oldest sorting and tab-specific filters across all five tables. Settings use last update time. Unsaved fees remain visible without a date filter.
+- Updated app/Http/Controllers/Admin/{PaymentController,PaymentSettingsController}.php, resources/views/admin/payments/{index,settings,nav,toolbar}.blade.php, resources/views/components/{tables/action,admin/modal,admin/modal-script}.blade.php and tests/Feature/ManualPaymentTest.php.
+- Reused AdminTableQuery, table toolbar, action tooltips and confirmation forms. Extracted modal initialization for live results. No database or processing changes.
+- SQLite ManualPaymentTest and AdminAuditLogTest passed (20 tests, 277 assertions). Vite build passed. Desktop and mobile browser review pending.
+
+### 2026-12-16 Payment Management summary cards
+- Added four shared x-admin.stat-card summaries above all five tabs in resources/views/admin/payments/{nav,stats}.blade.php. Both app/Http/Controllers/Admin/{PaymentController,PaymentSettingsController}.php index methods use app/Models/Payment.php managementStats() independently of table filters. Only paid amounts count toward collections. Manila days use UTC confirmation boundaries.
+- Updated tests/Feature/ManualPaymentTest.php. Payment and audit suites passed on in-memory SQLite (21 tests, 294 assertions). Vite build and git diff --check passed. No schema or live data changes. Browser and PostgreSQL verification pending.
+
+### 2026-12-16 Admin receipt dialog
+- Updated resources/views/{admin/payments/review,payments/summary,components/admin/modal}.blade.php to display paid receipts as one compact panel with an accessible title and corner close button. Existing verification and citizen layouts retain their defaults.
+- Updated tests/Feature/ManualPaymentTest.php. Payment and audit suites passed on SQLite (21 tests, 295 assertions). Vite build and git diff --check passed. No database changes. Browser review pending.
+
+### 2026-12-16 Payment header actions
+- Moved the method and discount Add buttons from the toolbar to the shared page-header slot in resources/views/admin/payments/{nav,toolbar,settings}.blade.php. Retained tab-specific dialog targets. No backend or database changes.
+- ManualPaymentTest passed on SQLite (14 tests, 246 assertions). Vite build and git diff --check passed. Browser review pending.
+
+### 2026-12-16 Payment method availability icons
+- Added circle-slash and circle-check to resources/views/components/tables/action.blade.php and selected them in resources/views/admin/payments/settings.blade.php for Disable and Enable. Existing labels, colors and confirmation form retained. No database changes.
+- ManualPaymentTest passed on SQLite (14 tests, 246 assertions). Browser review pending.
+
+### 2026-12-16 Admin navigation and titles
+- Aligned the shared admin layout and page headers, browser titles, links and accessibility labels in admin users, residents, permits, payments, smart-contracts, tickets, contact-messages, dashboard and reports. Updated config/permissions.php display names, ExportService.php export title and seven feature test files. Reused existing Blade components. No database or authorization changes.
+- Nine SQLite feature suites passed (105 tests, 1,148 assertions). Static label scan and git diff --check passed. Browser review pending.
+
+### 2026-12-16 Removed permit e-signatures
+- Removed the admin modal, routes, controller, signing service, configuration, migration files and signature fixtures. Restored DocumentIssuer, permit templates, shared checkbox and validation behavior. Printed official names and manual signature areas remain.
+- Existing PDFs and database records were untouched. No signature key or migration is required for issuance.
+- Seven SQLite suites completed with 99 passed, 1 skipped and 1,061 assertions. Vite build and git diff --check passed. The old admin endpoint is absent.

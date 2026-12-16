@@ -22,7 +22,7 @@ class ServiceRequestEligibility
         $service = $application->serviceConfig();
         $anchor = $document->blockchainRecord;
 
-        if (! $citizen->isIdentityVerified() || ! ($service['allow_reissue'] ?? false)
+        if (! $application->paymentCleared() || ! $citizen->isIdentityVerified() || ! ($service['allow_reissue'] ?? false)
             || $application->status !== ServiceRequest::APPROVED
             || ! $document->isValid() || $document->replaced_by !== null
             || $application->issuedDocuments()->where('version', '>', $document->version)->exists()

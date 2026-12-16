@@ -12,7 +12,7 @@
             text="Create a resident profile without a login account, inspect both sides of their ID, and verify them in person.">
             <a href="{{ route('admin.permits.index') }}"
                 class="inline-flex h-10 items-center rounded-lg border border-(--gray-300) px-4 text-sm font-semibold text-(--gray-700) hover:bg-(--gray-50) dark:border-white/15 dark:text-(--off-white) dark:hover:bg-white/5">
-                Back to Permit Management
+                Back to Permits & Clearances
             </a>
         </x-admin.page-header>
 

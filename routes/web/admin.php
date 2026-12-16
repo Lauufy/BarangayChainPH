@@ -8,6 +8,8 @@ use App\Http\Controllers\Admin\DocumentAuthenticationController;
 use App\Http\Controllers\Admin\ExportController;
 use App\Http\Controllers\Admin\IdentityReviewController;
 use App\Http\Controllers\Admin\NotificationController as AdminNotificationController;
+use App\Http\Controllers\Admin\PaymentController;
+use App\Http\Controllers\Admin\PaymentSettingsController;
 use App\Http\Controllers\Admin\PermitController;
 use App\Http\Controllers\Admin\ProfileController as AdminProfileController;
 use App\Http\Controllers\Admin\ReportController;
@@ -29,6 +31,26 @@ Route::middleware(['auth', 'nocache', 'role:admin,staff'])
     ->prefix('admin')
     ->name('admin.')
     ->group(function () {
+
+        Route::prefix('payments')->name('payments.')->group(function () {
+            Route::middleware('role:admin')->controller(PaymentSettingsController::class)->group(function () {
+                Route::get('qr/{option?}', [\App\Http\Controllers\Citizen\PaymentController::class,'qr'])->name('qr');
+                Route::get('settings','index')->name('settings');
+                Route::post('settings','settings')->name('save');
+                Route::post('options/{option}/toggle','toggle')->name('toggle');
+                Route::post('discounts/{discount}','editDiscount')->name('discount.update');
+                Route::post('fees','fee')->name('fee');
+                Route::post('discounts','discount')->name('discount');
+            });
+            Route::middleware('permission:permits.payments')->controller(PaymentController::class)->group(function () {
+                Route::get('/','index')->name('index');
+                Route::get('{payment}/receipt',[\App\Http\Controllers\Shared\PaymentReceiptController::class,'show'])->name('receipt');
+                Route::get('{payment}/proof','proof')->name('proof');
+                Route::post('{payment}/review','review')->name('review');
+                Route::post('requests/{serviceRequest}/cash','cash')->name('cash');
+                Route::post('requests/{serviceRequest}/discount','discount')->name('apply');
+            });
+        });
 
         // Admin and staff home dashboard.
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');

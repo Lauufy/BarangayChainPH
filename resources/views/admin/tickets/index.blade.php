@@ -1,10 +1,10 @@
 @extends('layouts.admin')
 
-@section('title', 'Communications Management')
+@section('title', 'Messages & Inquiries')
 
 @section('content')
     <div class="admin-module space-y-5">
-        <x-admin.page-header title="Communications Management"
+        <x-admin.page-header title="Messages & Inquiries"
             text="Manage citizen ticket messages and public website inquiries." />
 
         @if ($fullTable ?? false)

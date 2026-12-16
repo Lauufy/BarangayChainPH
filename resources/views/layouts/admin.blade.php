@@ -208,7 +208,7 @@
                     </div>
                 </div>
 
-                {{-- Management --}}
+                {{-- Resident Services --}}
                 @if (auth()->user()->hasPermission('users.view') ||
                         auth()->user()->hasPermission('residents.view') ||
                         auth()->user()->hasPermission('identity.review') ||
@@ -216,7 +216,7 @@
                     <div>
                         <p
                             class="sb-section-label mb-2 px-3 text-[11px] font-medium uppercase tracking-wider text-[#8b93b8]">
-                            Management</p>
+                            Resident Services</p>
                         <div class="space-y-0.5">
                             @if (auth()->user()->hasPermission('users.view') || auth()->user()->hasPermission('residents.view'))
                                 <x-admin.nav-link :href="auth()->user()->hasPermission('users.view')
@@ -229,7 +229,7 @@
                                         <path
                                             d="M17.5 14a4.5 4.5 0 0 1 4.5 4.5V20h-4.2a8.6 8.6 0 0 0-2-5 4.6 4.6 0 0 1 1.7-1z" />
                                     </x-slot:icon>
-                                    Citizen & Roles
+                                    Users & Roles
                                 </x-admin.nav-link>
                             @endif
 
@@ -253,7 +253,16 @@
                                         <rect x="8" y="2" width="8" height="4" rx="1.5" />
                                         <path class="cutl" d="m9 14 2 2 4-4" />
                                     </x-slot:icon>
-                                    Permit Management
+                                    Permits & Clearances
+                                </x-admin.nav-link>
+                            @endif
+                            @if (auth()->user()->hasPermission('permits.payments'))
+                                <x-admin.nav-link href="/admin/payments" match="admin/payments*">
+                                    <x-slot:icon>
+                                        <rect x="2" y="5" width="20" height="15" rx="3"/>
+                                        <path class="cutl" d="M3 10h18M6 15h5"/>
+                                    </x-slot:icon>
+                                    Payments & Fees
                                 </x-admin.nav-link>
                             @endif
                         </div>
@@ -302,7 +311,7 @@
                                         <path d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" />
                                         <path class="cutl" d="m10 12-2 2.5 2 2.5M14 12l2 2.5-2 2.5" />
                                     </x-slot:icon>
-                                    Smart Contract Management
+                                    Smart Contracts
                                 </x-admin.nav-link>
                             @endif
                         </div>
@@ -322,7 +331,7 @@
                                         d="M5 3h14a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H10l-5 4v-4a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3z" />
                                     <path d="M8 8h8M8 12h5" />
                                 </x-slot:icon>
-                                Communications Management
+                                Messages & Inquiries
                             </x-admin.nav-link>
                         </div>
                     </div>

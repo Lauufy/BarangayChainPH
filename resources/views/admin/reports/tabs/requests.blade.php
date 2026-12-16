@@ -33,7 +33,7 @@
     <x-tables.card title="Permit request list" description="Request volume and average decision time by permit type for the selected period."
         :searchable="false" :per-page-options="[]" class="w-full min-w-0">
         <x-slot:toolbar>
-            <a href="{{ route('admin.permits.index') }}" class="{{ $focus }} rounded-md px-2 py-2 text-sm font-semibold text-blue-700 underline underline-offset-4 dark:text-blue-300">Open Permit Management</a>
+            <a href="{{ route('admin.permits.index') }}" class="{{ $focus }} rounded-md px-2 py-2 text-sm font-semibold text-blue-700 underline underline-offset-4 dark:text-blue-300">Open Permits & Clearances</a>
         </x-slot:toolbar>
         <x-tables.table :heads="['Permit type', 'Requests', 'Average processing time']"
             :empty="$summary['total'] === 0" message="No permit requests in this period.">

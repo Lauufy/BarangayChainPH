@@ -186,7 +186,7 @@ class AdminTicketInboxTest extends TestCase
 
         $fallbackResponse->assertOk()
             ->assertViewHas('fullTable', true)
-            ->assertSee('Communications Management')
+            ->assertSee('Messages & Inquiries')
             ->assertSee('Needle inquiry 1')
             ->assertViewHas('contactMessages', function ($paginator): bool {
                 $nextPageUrl = $paginator->nextPageUrl();
