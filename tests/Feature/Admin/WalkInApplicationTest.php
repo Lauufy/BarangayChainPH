@@ -856,7 +856,7 @@ class WalkInApplicationTest extends TestCase
             'purpose' => 'Scholarship',
             'details' => ['purpose' => 'Scholarship', 'nationality' => 'Filipino'],
         ]);
-        $this->mock(BlockchainRegistry::class)->shouldReceive('contractInfo')->once()->andReturn(['paused' => false]);
+        $this->mock(BlockchainRegistry::class)->shouldNotReceive('contractInfo');
 
         $this->actingAs($staff)->post(route('admin.permits.approve', $application), [
             'expires_at' => now()->addYear()->toDateString(),
@@ -915,10 +915,7 @@ class WalkInApplicationTest extends TestCase
     {
         Storage::fake('supabase');
         Queue::fake([RecordPermitOnBlockchain::class]);
-        $this->mock(BlockchainRegistry::class)
-            ->shouldReceive('contractInfo')
-            ->once()
-            ->andReturn(['paused' => false]);
+        $this->mock(BlockchainRegistry::class)->shouldNotReceive('contractInfo');
     }
 
     private function issuedWalkInDocument(User $staff): IssuedDocument

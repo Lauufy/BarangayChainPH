@@ -127,7 +127,7 @@ class DocumentReissueTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
 
         $registry = $this->mock(BlockchainRegistry::class);
-        $registry->shouldReceive('contractInfo')->once()->andReturn(null);
+        $registry->shouldNotReceive('contractInfo');
         $registry->shouldReceive('lookup')->with($original->document_uuid, '0xcontract', 'sepolia', false)
             ->twice()->andReturn(['ok' => true, 'exists' => true, 'fileHash' => '0x'.$original->file_hash, 'revokedAt' => 0]);
         $registry->shouldReceive('lookup')->twice()->andReturn(['ok' => true, 'exists' => false]);

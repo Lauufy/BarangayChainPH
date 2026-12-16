@@ -88,7 +88,7 @@ class PermitBlockchainDispatchTest extends TestCase
 
         // The registry says the blockchain cannot be reached
         $registry = $this->mock(BlockchainRegistry::class);
-        $registry->shouldReceive('contractInfo')->once()->andReturn(null);
+        $registry->shouldNotReceive('contractInfo');
         $registry->shouldReceive('lookup')->once()->andReturn(['ok' => false, 'error' => 'RPC down']);
 
         $staff = User::factory()->create([
@@ -124,13 +124,13 @@ class PermitBlockchainDispatchTest extends TestCase
         $this->assertSame('Blockchain verification failed: RPC down', $record->error);
     }
 
-    public function test_approval_while_contract_is_paused_is_logged_without_a_queue_worker(): void
+    public function test_approval_skips_live_contract_lookup_and_worker_reports_paused_contract(): void
     {
         Queue::fake();
         Storage::fake('supabase');
 
         $registry = $this->mock(BlockchainRegistry::class);
-        $registry->shouldReceive('contractInfo')->andReturn([
+        $registry->shouldReceive('contractInfo')->once()->andReturn([
             'ok' => true,
             'contract' => '0x'.str_repeat('a', 40),
             'chainId' => 1,
@@ -167,8 +167,16 @@ class PermitBlockchainDispatchTest extends TestCase
         $record = $application->issuedDocuments()->firstOrFail()->blockchainRecord;
 
         $this->assertModelExists($record);
-        $this->assertSame('Blockchain issue failed: ContractPaused', $record->error);
-        Queue::assertNotPushed(RecordPermitOnBlockchain::class);
+        $registry->shouldNotHaveReceived('contractInfo');
+        $this->assertNull($record->error);
+        $this->assertNull($record->recorded_at);
+        Queue::assertPushed(RecordPermitOnBlockchain::class, 1);
+
+        $registry->shouldReceive('lookup')->once()->andReturn(['ok' => true, 'exists' => false]);
+        $registry->shouldReceive('issueVersioned')->once()->andReturn(['ok' => false, 'error' => 'ContractPaused']);
+        Queue::pushed(RecordPermitOnBlockchain::class)->sole()->handle($registry);
+        $this->assertSame('Blockchain issue failed: ContractPaused', $record->refresh()->error);
+        $this->assertNull($record->recorded_at);
 
         $this->actingAs($admin)
             ->get(route('admin.smart-contracts.sections.content'))

@@ -15,8 +15,7 @@ use Throwable;
 class PermitApprovalService
 {
     public function __construct(
-        private DocumentIssuer $documentIssuer,
-        private BlockchainRegistry $blockchainRegistry
+        private DocumentIssuer $documentIssuer
     ) {}
 
     public function issue(ServiceRequest $serviceRequest, CarbonInterface $expiresAt, User $actor, ?int $discountId = null, ?int $expectedFee = null): IssuedDocument
@@ -24,14 +23,7 @@ class PermitApprovalService
         $document = $this->documentIssuer->issue($serviceRequest, $expiresAt, $actor->id,$discountId,$expectedFee);
 
         if ($document->wasRecentlyCreated) {
-            try {
-                $contractInfo = $this->blockchainRegistry->contractInfo();
-            } catch (Throwable $exception) {
-                report($exception);
-                $contractInfo = [];
-            }
-
-            $this->recordOnBlockchain($document, ($contractInfo['paused'] ?? false) === true);
+            $this->recordOnBlockchain($document);
 
             $approved = $serviceRequest->fresh(['user', 'ticket']);
 
@@ -48,7 +40,7 @@ class PermitApprovalService
         return $document;
     }
 
-    public function recordOnBlockchain(IssuedDocument $document, bool $contractIsPaused = false): bool
+    public function recordOnBlockchain(IssuedDocument $document): bool
     {
         try {
             BlockchainRecord::firstOrCreate(
@@ -56,16 +48,11 @@ class PermitApprovalService
                 [
                     'network' => config('blockchain.network'),
                     'contract' => config('blockchain.contract'),
-                    'error' => $contractIsPaused ? 'Blockchain issue failed: ContractPaused' : null,
                 ]
             );
         } catch (Throwable $exception) {
             report($exception);
 
-            return false;
-        }
-
-        if ($contractIsPaused) {
             return false;
         }
 
