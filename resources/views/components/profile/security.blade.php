@@ -1,6 +1,6 @@
 @props([
     'passwordAction',
-    'twoFactorAction',
+    'twoFactorAction' => null,
     'twoFactorEnabled' => false,
     'passwordModalOpen' => false,
     'twoFactorModalOpen' => false,
@@ -98,9 +98,17 @@
                     <span
                         class="{{ $badge }} {{ $twoFactorEnabled ? $green : $amber }}">{{ $twoFactorEnabled ? 'Enabled' : 'Disabled' }}</span>
                 </div>
-                <p class="{{ $muted }} mt-1 max-w-lg text-sm">Ask for a verification code when you sign in.</p>
+                <p class="{{ $muted }} mt-1 max-w-lg text-sm">@if ($twoFactorAction)
+                        Ask for a verification code when you sign in.
+                    @elseif ($twoFactorEnabled)
+                        A verification code is required when you sign in.
+                    @else
+                        Two-factor authentication turns on automatically when you verify an email address or mobile number.
+                    @endif
+                </p>
             </div>
         </div>
+        @if ($twoFactorAction)
         <button type="button" data-modal-open="profile-two-factor-modal"
             class="{{ $button }} bg-(--blue-860) dark:bg-(--celadon-500) dark:text-(--blue-860) text-white hover:brightness-110">
             <svg {!! $svg !!}>
@@ -113,6 +121,7 @@
             </svg>
             {{ $twoFactorEnabled ? 'Manage 2FA' : 'Enable 2FA' }}
         </button>
+        @endif
     </div>
 </section>
 
@@ -194,9 +203,11 @@
     </x-admin.modal>
 @endif
 
+@if ($twoFactorAction)
 <x-admin.modal id="profile-two-factor-modal" title="Two-Factor Authentication"
     subtitle="Choose whether a verified code is required every time you log in." size="max-w-2xl" :open="$twoFactorModalOpen">
     <div class="p-5 sm:p-6">
         @include('components.partials.two-factor-form', ['action' => $twoFactorAction])
     </div>
 </x-admin.modal>
+@endif

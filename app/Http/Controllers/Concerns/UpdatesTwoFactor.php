@@ -47,7 +47,12 @@ trait UpdatesTwoFactor
 
         $enabled = (bool) $data['two_factor_enabled'];
 
-        // Admin and staff must always use two-factor, same rule as the login page.
+        if ($user->isCitizen()) {
+            throw ValidationException::withMessages([
+                'two_factor_enabled' => 'Two-factor login is managed automatically based on your verified contact details.',
+            ]);
+        }
+
         if (! $enabled && in_array($user->role, ['admin', 'staff'], true)) {
             throw ValidationException::withMessages([
                 'two_factor_enabled' => 'Two-factor login is required for admin and staff accounts.',

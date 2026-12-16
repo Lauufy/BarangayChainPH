@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\User as SocialiteUser;
 use Tests\TestCase;
@@ -130,6 +131,7 @@ class GoogleLoginTest extends TestCase
 
     public function test_new_google_account_must_set_a_local_password_before_login(): void
     {
+        Notification::fake();
         Socialite::fake('google', SocialiteUser::fake([
             'id' => 'new-google-user-id',
             'name' => 'New Citizen',
@@ -157,9 +159,10 @@ class GoogleLoginTest extends TestCase
         $this->put(route('google.password.setup.store'), [
             'password' => 'LocalPass123!',
             'password_confirmation' => 'LocalPass123!',
-        ])->assertRedirect(route('citizen.dashboard'));
+        ])->assertRedirect(route('verification.otp.show'));
 
-        $this->assertAuthenticatedAs($user);
+        $this->assertGuest();
+        $this->assertSame($user->email, session('otp.to'));
         $this->assertFalse($user->fresh()->google_password_setup_required);
         $this->assertTrue(Hash::check('LocalPass123!', $user->fresh()->password));
     }
@@ -263,6 +266,7 @@ class GoogleLoginTest extends TestCase
 
     public function test_correct_password_links_google_account(): void
     {
+        Notification::fake();
         $user = User::factory()->withoutTwoFactor()->create([
             'email' => 'correct-password@example.com',
             'password' => Hash::make('correct-password'),
@@ -278,9 +282,10 @@ class GoogleLoginTest extends TestCase
             ->assertRedirect(route('google.link.confirm'));
 
         $this->post(route('google.link.confirm.post'), ['password' => 'correct-password'])
-            ->assertRedirect(route('citizen.dashboard'));
+            ->assertRedirect(route('verification.otp.show'));
 
-        $this->assertAuthenticatedAs($user);
+        $this->assertGuest();
+        $this->assertSame($user->email, session('otp.to'));
         $this->assertSame('google-user-id', $user->fresh()->google_id);
         $this->assertFalse($user->fresh()->google_password_setup_required);
         $this->assertDatabaseHas('audit_logs', [
@@ -291,6 +296,7 @@ class GoogleLoginTest extends TestCase
 
     public function test_passwordless_account_can_confirm_google_link_with_otp(): void
     {
+        Notification::fake();
         $user = User::factory()->withoutTwoFactor()->create([
             'email' => 'passwordless@example.com',
             'google_id' => null,
@@ -319,9 +325,10 @@ class GoogleLoginTest extends TestCase
             ->assertSee('Verification code');
 
         $this->post(route('google.link.confirm.post'), ['otp' => '123456'])
-            ->assertRedirect(route('citizen.dashboard'));
+            ->assertRedirect(route('verification.otp.show'));
 
-        $this->assertAuthenticatedAs($user);
+        $this->assertGuest();
+        $this->assertSame($user->email, session('otp.to'));
         $this->assertSame('google-user-id', $user->fresh()->google_id);
     }
 }

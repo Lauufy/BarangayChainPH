@@ -132,10 +132,9 @@
         @endif
 
         <x-profile.security :password-action="route('citizen.profile.password')"
-            :two-factor-action="route('citizen.profile.two-factor')" :two-factor-enabled="$user->two_factor_enabled"
+            :two-factor-enabled="$user->requiresTwoFactor()"
             :password-modal-open="old('_form') === 'password' && $errors->any()"
-            :deactivation-action="route('profile.deactivate')"
-            :two-factor-modal-open="old('_form') === 'two_factor' && $errors->any()" />
+            :deactivation-action="route('profile.deactivate')" />
     </div>
 
     @if ($verified)

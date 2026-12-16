@@ -1095,3 +1095,8 @@ The migration files show that the catch-all RLS migration only covers tables pre
 - Removed the admin modal, routes, controller, signing service, configuration, migration files and signature fixtures. Restored DocumentIssuer, permit templates, shared checkbox and validation behavior. Printed official names and manual signature areas remain.
 - Existing PDFs and database records were untouched. No signature key or migration is required for issuance.
 - Seven SQLite suites completed with 99 passed, 1 skipped and 1,061 assertions. Vite build and git diff --check passed. The old admin endpoint is absent.
+
+### 2026-12-16 Citizen two-factor login
+- User::requiresTwoFactor() enforces verified account contacts even when the saved preference is off. Barangay-issued accounts with neither email nor phone skip the code. Optional resident profile contacts alone do not verify a login destination.
+- LoginController (including resident password setup) and GoogleController reuse OtpService and the existing chooser. UpdatesTwoFactor prevents citizen overrides. Citizen profile and shared security views show automatic status. Staff and admin behavior is unchanged.
+- Updated authentication, Google, profile, issued-account, audit and intended redirect tests. SQLite in memory passed 169 tests with 1,414 assertions. No schema or live data changes. Live email and SMS delivery remain untested.

@@ -189,7 +189,7 @@ class LoginController extends Controller
 
         // No long-lived "remember me" cookie for privileged accounts.
         $remember = $request->boolean('remember') && ! $isStaff;
-        $citizenTwoFactor = $user->isCitizen() && $user->two_factor_enabled;
+        $citizenTwoFactor = $user->isCitizen() && $user->requiresTwoFactor();
 
         if ($byPhone && ! $user->phone_verified_at && ! $citizenTwoFactor) {
             $request->session()->put('otp', $otps->startLogin($user, 'sms', $remember));
@@ -198,7 +198,7 @@ class LoginController extends Controller
                 ->with('success', 'We sent a verification code to '.$otps->mask('sms', $user->phone).'.');
         }
 
-        $needsTwoFactor = $user->two_factor_enabled || (self::STAFF_2FA_REQUIRED && $isStaff);
+        $needsTwoFactor = $user->requiresTwoFactor() || (self::STAFF_2FA_REQUIRED && $isStaff);
 
         if (! $needsTwoFactor) {
             Auth::login($user, $remember);
@@ -215,6 +215,11 @@ class LoginController extends Controller
                 ->with('success', 'We sent a verification code to '.$otps->mask('sms', $user->phone).'.');
         }
 
+        return $this->challengeLogin($request, $user, $otps, $remember, $citizenTwoFactor);
+    }
+
+    private function challengeLogin(Request $request, User $user, OtpService $otps, bool $remember, bool $citizenTwoFactor): RedirectResponse
+    {
         $channels = $otps->channelsFor($user, $citizenTwoFactor);
 
         if (! $channels) {
@@ -254,7 +259,7 @@ class LoginController extends Controller
             : $this->restartResidentSignIn($request);
     }
 
-    public function storeResidentPasswordSetup(Request $request): RedirectResponse
+    public function storeResidentPasswordSetup(Request $request, OtpService $otps): RedirectResponse
     {
         if (! $this->pendingResidentAccount($request)) {
             return $this->restartResidentSignIn($request);
@@ -301,6 +306,10 @@ class LoginController extends Controller
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+        if ($user->requiresTwoFactor()) {
+            return $this->challengeLogin($request, $user, $otps, false, true);
+        }
+
         Auth::login($user);
 
         return redirect()->route('citizen.dashboard')->with('success', 'Your new password was saved.');

@@ -313,7 +313,7 @@ class GoogleController extends Controller
         }
 
         // Citizens with two-factor on must pass the code step before login.
-        if ($user->two_factor_enabled) {
+        if ($user->requiresTwoFactor()) {
             $otps = app(OtpService::class);
             $channels = $otps->channelsFor($user, true);
 

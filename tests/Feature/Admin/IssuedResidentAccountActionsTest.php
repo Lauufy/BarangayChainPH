@@ -118,10 +118,12 @@ class IssuedResidentAccountActionsTest extends TestCase
         $this->assertGuest();
         $this->actingAs($admin)->patch($statusUrl, ['status' => 'active'])->assertRedirect(route('admin.users.index'));
         $this->assertSame('active', $account->fresh()->status);
+        \Illuminate\Support\Facades\Notification::fake();
         Auth::guard('web')->logout();
         $this->post(route('login.store'), ['identifier' => $account->email, 'password' => 'password'])
-            ->assertRedirect(route('citizen.dashboard'));
-        $this->assertAuthenticatedAs($account);
+            ->assertRedirect(route('verification.otp.show'));
+        $this->assertGuest();
+        $this->assertSame($account->email, session('otp.to'));
     }
 
     public function test_admin_cannot_suspend_or_deactivate_their_own_account(): void

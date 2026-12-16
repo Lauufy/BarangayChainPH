@@ -69,8 +69,9 @@ class AuditFixesTest extends TestCase
         $response->assertRedirect(route('verification.otp.show'));
     }
 
-    public function test_citizens_without_2fa_can_still_log_in_directly(): void
+    public function test_verified_citizens_with_legacy_flag_off_require_a_code(): void
     {
+        \Illuminate\Support\Facades\Notification::fake();
         $user = User::factory()->withoutTwoFactor()->create([
             'role' => 'citizen',
         ]);
@@ -78,9 +79,9 @@ class AuditFixesTest extends TestCase
         $this->post(self::LOGIN_URL, [
             'identifier' => $user->email,
             'password' => 'password',
-        ])->assertRedirect(route('citizen.dashboard'));
-
-        $this->assertAuthenticatedAs($user);
+        ])->assertRedirect(route('verification.otp.show'));
+        $this->assertGuest();
+        $this->assertSame($user->email, session('otp.to'));
     }
 
     // ---------- Public verification titles ----------

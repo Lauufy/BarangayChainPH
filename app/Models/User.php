@@ -70,6 +70,18 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->role === 'citizen';
     }
 
+    public function requiresTwoFactor(): bool
+    {
+        if ($this->hasBarangayCredentials() && blank($this->email) && blank($this->phone)) {
+            return false;
+        }
+
+        return (bool) $this->two_factor_enabled || ($this->isCitizen() && (
+            (filled($this->email) && $this->email_verified_at)
+            || (filled($this->phone) && $this->phone_verified_at)
+        ));
+    }
+
     public function hasBarangayCredentials(): bool
     {
         return $this->isCitizen() && $this->barangay_credentials_issued_at !== null;

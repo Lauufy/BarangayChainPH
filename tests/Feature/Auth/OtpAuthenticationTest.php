@@ -263,7 +263,7 @@ class OtpAuthenticationTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_phone_login_sends_sms_when_the_account_also_has_an_email(): void
+    public function test_unverified_phone_login_uses_verified_email_with_legacy_flag_off(): void
     {
         $this->fakeHttp();
         Notification::fake();
@@ -280,18 +280,10 @@ class OtpAuthenticationTest extends TestCase
             'password' => 'StrongPass123!',
         ])->assertRedirect(route('verification.otp.show'));
 
-        $this->assertSame('sms', session('otp.channel'));
-        $this->assertSame($user->phone, session('otp.to'));
-        $this->assertNull($user->phone_verified_at);
-        $code = $this->smsCode($user->phone);
+        $this->assertSame('email', session('otp.channel'));
+        $this->assertSame($user->email, session('otp.to'));
         $this->assertGuest();
-        Http::assertSentCount(1);
-        Notification::assertNothingSent();
-
-        $this->post(route('verification.otp.verify'), ['otp' => $code])
-            ->assertRedirect(route('citizen.dashboard'));
-
-        $this->assertNotNull($user->fresh()->phone_verified_at);
+        Http::assertNothingSent();
     }
 
     public function test_login_accepts_an_employee_id(): void

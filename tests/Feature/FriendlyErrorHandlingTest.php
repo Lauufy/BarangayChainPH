@@ -28,6 +28,7 @@ class FriendlyErrorHandlingTest extends TestCase
 
     public function test_guest_returns_to_intended_page_after_login(): void
     {
+        \Illuminate\Support\Facades\Notification::fake();
         $user = User::factory()->create([
             'role' => 'citizen', 'two_factor_enabled' => false, 'password' => 'StrongPass123!',
         ]);
@@ -36,7 +37,12 @@ class FriendlyErrorHandlingTest extends TestCase
         $this->get(route('login'))->assertOk()->assertSee('Please log in to continue.');
         $this->post(route('login.store'), [
             'identifier' => $user->email, 'password' => 'StrongPass123!',
-        ])->assertRedirect($url)->assertSessionMissing('url.intended');
+        ])->assertRedirect(route('verification.otp.show'));
+        $this->assertGuest();
+        $this->withSession(['otp' => array_replace(session('otp'), [
+            'hash' => \Illuminate\Support\Facades\Hash::make('123456'),
+        ])])->post(route('verification.otp.verify'), ['otp' => '123456'])
+            ->assertRedirect($url)->assertSessionMissing('url.intended');
     }
 
     public function test_unknown_url_flashes_a_warning_once(): void

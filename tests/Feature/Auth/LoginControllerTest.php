@@ -90,6 +90,7 @@ class LoginControllerTest extends TestCase
             'role' => 'citizen',
             'two_factor_enabled' => false,
             'phone_verified_at' => null,
+            'email' => null,
         ]);
 
         $this->post(route('login.store'), [
@@ -105,8 +106,10 @@ class LoginControllerTest extends TestCase
         $this->assertFalse($user->fresh()->two_factor_enabled);
     }
 
-    public function test_verified_phone_login_skips_otp_when_two_factor_is_off(): void
+    public function test_verified_phone_login_requires_otp_even_with_legacy_flag_off(): void
     {
+        config(['services.textbee.key' => 'test-key', 'services.textbee.device' => 'test-device']);
+        Http::fake();
         $user = User::factory()->create([
             'email' => null,
             'phone' => '+639171234567',
@@ -120,9 +123,9 @@ class LoginControllerTest extends TestCase
             'mode' => 'phone',
             'phone' => '+639171234567',
             'password' => 'StrongPass123!',
-        ])->assertRedirect(route('citizen.dashboard'));
+        ])->assertRedirect(route('verification.otp.show'))->assertSessionHas('otp.to', $user->phone);
 
-        $this->assertAuthenticatedAs($user);
+        $this->assertGuest();
     }
 
     public function test_unknown_account_login_uses_generic_error_and_logs_failed_event(): void

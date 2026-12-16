@@ -36,17 +36,18 @@ class ProfileAndEmployeeLoginTest extends TestCase
                 ->assertSee('Change Password')
                 ->assertSee('Two-Factor Authentication')
                 ->assertSee('profile-password-modal')
-                ->assertSee('profile-two-factor-modal')
-                ->assertSee('data-modal-open="profile-two-factor-modal"', false)
                 ->assertSee('name="current_password"', false)
-                ->assertSee('data-password-toggle="two-factor-password"', false)
                 ->assertSee('name="password_confirmation"', false)
                 ->assertSee('disabled');
 
             if ($role !== 'citizen') {
-                $response->assertSee('Employment')->assertSee('Employee ID');
+                $response
+                ->assertSee('profile-two-factor-modal')
+                ->assertSee('data-modal-open="profile-two-factor-modal"', false)
+                ->assertSee('data-password-toggle="two-factor-password"', false)
+                ->assertSee('Employment')->assertSee('Employee ID');
             } else {
-                $response->assertSee('Account Information')
+                $response->assertDontSee('profile-two-factor-modal')->assertSee('A verification code is required')->assertSee('Account Information')
                     ->assertSee('Profile editing is available only after your identity verification is approved.');
             }
         }
@@ -90,6 +91,7 @@ class ProfileAndEmployeeLoginTest extends TestCase
         $this->assertTrue(Hash::check('NewSecure123!', $user->fresh()->password));
 
         $this->post(route('logout'));
+        \Illuminate\Support\Facades\Notification::fake();
         $this->post(route('login.store'), [
             'mode' => 'email',
             'identifier' => $user->email,
@@ -99,8 +101,9 @@ class ProfileAndEmployeeLoginTest extends TestCase
             'mode' => 'email',
             'identifier' => $user->email,
             'password' => 'NewSecure123!',
-        ])->assertRedirect(route('citizen.dashboard'));
-        $this->assertAuthenticatedAs($user);
+        ])->assertRedirect(route('verification.otp.show'));
+        $this->assertGuest();
+        $this->assertSame($user->email, session('otp.to'));
     }
 
     public function test_admin_and_staff_can_change_password_without_changing_existing_profile_permissions(): void
@@ -392,7 +395,7 @@ class ProfileAndEmployeeLoginTest extends TestCase
         $this->assertSame('admin', $carloAdmin->role);
     }
 
-    public function test_citizen_can_turn_two_factor_on(): void
+    public function test_citizen_cannot_turn_two_factor_on(): void
     {
         $user = User::factory()->create([
             'role' => 'citizen',
@@ -406,14 +409,10 @@ class ProfileAndEmployeeLoginTest extends TestCase
                 'two_factor_enabled' => 1,
                 'current_password' => 'Password123!',
             ])
-            ->assertRedirect()
-            ->assertSessionHasNoErrors();
+            ->assertSessionHasErrors('two_factor_enabled');
 
-        $this->assertTrue($user->fresh()->two_factor_enabled);
-        $this->assertDatabaseHas('audit_logs', [
-            'action' => 'two_factor.enabled',
-            'subject_id' => (string) $user->id,
-        ]);
+        $this->assertFalse($user->fresh()->two_factor_enabled);
+        $this->assertTrue($user->fresh()->requiresTwoFactor());
     }
 
     public function test_staff_can_turn_two_factor_on(): void
@@ -468,7 +467,7 @@ class ProfileAndEmployeeLoginTest extends TestCase
         }
     }
 
-    public function test_user_can_turn_two_factor_off(): void
+    public function test_citizen_cannot_turn_two_factor_off(): void
     {
         $user = User::factory()->create([
             'role' => 'citizen',
@@ -482,14 +481,10 @@ class ProfileAndEmployeeLoginTest extends TestCase
                 'two_factor_enabled' => 0,
                 'current_password' => 'Password123!',
             ])
-            ->assertRedirect()
-            ->assertSessionHasNoErrors();
+            ->assertSessionHasErrors('two_factor_enabled');
 
-        $this->assertFalse($user->fresh()->two_factor_enabled);
-        $this->assertDatabaseHas('audit_logs', [
-            'action' => 'two_factor.disabled',
-            'subject_id' => (string) $user->id,
-        ]);
+        $this->assertTrue($user->fresh()->two_factor_enabled);
+        $this->assertTrue($user->fresh()->requiresTwoFactor());
     }
 
     public function test_toggle_requires_correct_password(): void

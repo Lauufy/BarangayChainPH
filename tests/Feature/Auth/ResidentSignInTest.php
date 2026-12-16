@@ -11,6 +11,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -63,6 +64,24 @@ class ResidentSignInTest extends TestCase
         $this->post(route('login.store'), ['identifier' => $profile->resident_number, 'password' => 'Resident#New42'])
             ->assertRedirect(route('citizen.dashboard'))->assertSessionMissing('otp');
         $this->assertAuthenticatedAs($account);
+    }
+
+    public function test_issued_account_requires_a_code_after_email_verification_even_during_password_setup(): void
+    {
+        Notification::fake();
+        Http::fake(['https://api.pwnedpasswords.com/range/*' => Http::response('')]);
+        [$account, $profile] = $this->issued(pending: true);
+        $this->assertFalse($account->requiresTwoFactor());
+        $account->forceFill(['email' => 'resident@example.com', 'email_verified_at' => now()])->save();
+        $this->assertTrue($account->requiresTwoFactor());
+
+        $this->post(route('login.store'), [
+            'identifier' => $profile->resident_number, 'password' => 'Temporary#42',
+        ])->assertRedirect(route('resident.password.setup'));
+        $this->useCurrentSession()->put(route('resident.password.setup.store'), [
+            'password' => 'Resident#New42', 'password_confirmation' => 'Resident#New42',
+        ])->assertRedirect(route('verification.otp.show'))->assertSessionHas('otp.to', $account->email);
+        $this->assertGuest();
     }
 
     public function test_legacy_resident_id_and_setup_revalidate_status_expiry_and_the_temporary_password(): void
