@@ -1157,3 +1157,19 @@ The migration files show that the catch-all RLS migration only covers tables pre
 ### 2026-12-16 Admin payment verification controls
 - admin/payments/review.blade.php uses compact sizing for Approve payment, Reject payment and Confirm rejection. Existing forms, validation and confirmation behavior retained. No database changes.
 - Vite and SQLite lifecycle fixture passed (1 test, 96 assertions). Chrome measured all three controls in Permit Review and Payments & Fees at 332 × 40 on 390px and 349 × 40 on 1366px. Rejection expanded with a required reason and no horizontal overflow.
+
+### 2026-12-16 Cross-user authorization tests
+- Added tests/Feature/CrossUserAccessTest.php using RefreshDatabase, existing factories, fake storage and mocked signed URLs. Two verified citizens, staff without grants and staff with users.view exercise portal boundaries, personal records, service submissions, identity files, tickets, payments, notifications, privacy requests and protected admin modules. Checked auth and role middleware on every registered admin and citizen route.
+- SQLite in memory passed 6 new tests (518 assertions) and 127 existing tests (1,435 assertions). The skipped QR redaction test passed separately (20 assertions) with PDFTOPPM_PATH set to the installed executable for that process. Total 134 passed. Pint formatted the test.
+- No application, schema, live data or policy changes. Route middleware coverage does not prove every action and permission combination. Live PostgreSQL RLS and private storage policies remain separate checks.
+
+### 2026-12-16 BrgyChainTESTDB API privilege hardening
+- Applied Supabase migrations revoke_public_table_truncate_from_api_roles and revoke_default_truncate_for_postgres_public_tables to BrgyChainTESTDB only. Removed TRUNCATE for anon and authenticated on existing public tables and from postgres defaults in public. Both roles went from 28 to 0 tables. Other table grants matched the original fingerprint. Supabase-managed supabase_admin defaults still include TRUNCATE, so recheck new tables created under that role.
+- Laravel live read-only checks passed for 33 public tables with zero rows fetched. INSERT, UPDATE and DELETE permissions remained on all 33 for the Laravel connection. security:check-rls passed. No live business writes performed.
+- Full PHPUnit suite on isolated SQLite passed 630 tests with 6,163 assertions. The three PostgreSQL-only tests skipped there passed separately on BrgyChainTESTDB with 48 assertions (633 total passing). Used the installed pdftoppm executable for the test process.
+- No application code changes. BarangayChainPH unchanged, with TRUNCATE still granted on 28 tables per API role. Production rollout pending approval.
+
+### 2026-12-16 BarangayChainPH production API privilege hardening
+- Applied approved Supabase migration revoke_api_truncate_on_existing_and_future_public_tables. Removed TRUNCATE for anon and authenticated from existing public tables and postgres defaults in public.
+- Live metadata checks confirmed 28 to 0 tables for each API role, RLS still enabled on 32/32, postgres read/write privileges on all 32, unchanged RLS policies and matching other table and default grants. No business records or application code changed. No production write tests or deployed app session tests.
+- Recheck future tables created by supabase_admin because its managed default grants remain in place.
