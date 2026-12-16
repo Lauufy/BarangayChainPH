@@ -3,16 +3,44 @@
 namespace App\Http\Controllers\Citizen;
 
 use App\Http\Controllers\Controller;
+use App\Models\Payment;
 use App\Models\PaymentSetting;
 use App\Models\ServiceRequest;
 use App\Services\PaymentService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 
 class PaymentController extends Controller
 {
+    public function index(Request $request): View
+    {
+        return view('citizen.payments.index', [
+            'payments' => $request->boolean('full') ? $this->history($request) : null,
+        ]);
+    }
+
+    public function table(Request $request): View
+    {
+        return view('citizen.payments.partials.table', ['payments' => $this->history($request)]);
+    }
+
+    private function history(Request $request): LengthAwarePaginator
+    {
+        $request->validate(['page' => ['sometimes', 'integer', 'min:1', 'max:2147483647']]);
+
+        return Payment::query()
+            ->whereHas('application', fn ($query) => $query->visibleToCitizen($request->user()))
+            ->with('application')
+            ->latest()->orderByDesc('id')
+            ->paginate(10)
+            ->setPath(route('citizen.payments.index'))
+            ->appends($request->boolean('full') ? ['full' => 1] : []);
+    }
+
     public function panel(Request $request, ServiceRequest $serviceRequest)
     {
         abort_unless($serviceRequest->status === ServiceRequest::APPROVED && ServiceRequest::visibleToCitizen($request->user())->whereKey($serviceRequest->id)->exists(), 404);

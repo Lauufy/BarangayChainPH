@@ -26,8 +26,8 @@
                 </x-tables.detail>
                 <x-tables.detail side="full" class="text-center">
                     <div class="flex flex-wrap items-center justify-center gap-2">
-                        @if ($document->payment_status !== 'free')
-                            <x-tables.action :label="$document->payment_status === 'paid' ? 'Payment receipt' : 'Payment · '.Str::headline($document->payment_status)"
+                        @if (! in_array($document->payment_status, ['free', 'paid'], true))
+                            <x-tables.action :label="'Payment · '.Str::headline($document->payment_status)"
                                 icon="wallet" icon-only variant="download" data-modal-open="payment-dialog" aria-haspopup="dialog"
                                 :data-payment-panel="route('citizen.payments.panel',$document)" />
                         @endif

@@ -11,6 +11,6 @@ class PaymentReceiptController extends Controller
 {
     public function show(Request $request, Payment $payment, PaymentReceipt $receipt)
     {
-        return $receipt->download($payment, $request->user());
+        return $receipt->download($payment, $request->user(), $request->boolean('print'));
     }
 }

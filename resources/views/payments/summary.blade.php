@@ -15,5 +15,7 @@
         @endforeach
     </dl>
     <x-payment-summary :application="$application" />
-    <a class="flex h-14 w-full items-center justify-center rounded-lg bg-blue-900 px-4 py-3.5 font-semibold text-white hover:bg-blue-800" href="{{ route($admin ? 'admin.payments.receipt' : 'citizen.payments.receipt',$payment) }}">Download PDF receipt</a>
+    @if ($showDownload ?? true)
+        <a class="flex h-14 w-full items-center justify-center rounded-lg bg-blue-900 px-4 py-3.5 font-semibold text-white hover:bg-blue-800" href="{{ route($admin ? 'admin.payments.receipt' : 'citizen.payments.receipt',$payment) }}">Download PDF receipt</a>
+    @endif
 </div>

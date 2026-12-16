@@ -7,6 +7,7 @@ function bindPaymentDialog() {
     if (!form) return;
     active = new AbortController();
     const panel = form.querySelector('[data-panel]');
+    const heading = form.closest('#payment-dialog').querySelector('[data-payment-heading]');
     const proof = form.querySelector('[data-proof]');
     const message = form.querySelector('[data-payment-error]');
     const loader = form.querySelector('[data-payment-loading]');
@@ -21,6 +22,10 @@ function bindPaymentDialog() {
         form.reset();
         form.elements.screenshot.dispatchEvent(new Event('change', { bubbles: true }));
         panel.replaceChildren();
+        panel.removeAttribute('role');
+        heading.replaceChildren();
+        form.elements.reference.removeAttribute('aria-invalid');
+        form.elements.screenshot.removeAttribute('aria-invalid');
         proof.hidden = proof.disabled = true;
         loader.hidden = false;
         message.textContent = '';
@@ -30,7 +35,13 @@ function bindPaymentDialog() {
             });
             if (!result.ok) throw new Error();
             const html = await result.text();
-            if (version === current) panel.innerHTML = html;
+            if (version !== current) return;
+            panel.innerHTML = html;
+            const meta = panel.querySelector('[data-payment-meta]');
+            if (meta) {
+                heading.append(...meta.childNodes);
+                meta.remove();
+            }
         } catch {
             if (version === current) message.textContent = 'Could not load payment details. Close and try again.';
         } finally {
@@ -41,6 +52,7 @@ function bindPaymentDialog() {
     form.addEventListener('change', event => {
         if (event.target.name !== 'option_id') return;
         const selected = event.target;
+        panel.querySelector('[data-payment-channel]').textContent = selected.dataset.channel;
         form.elements.revision.value = selected.dataset.revision;
         message.textContent = '';
         for (const account of panel.querySelectorAll('[data-account]')) {

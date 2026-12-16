@@ -1116,3 +1116,44 @@ The migration files show that the catch-all RLS migration only covers tables pre
 - Removed the synchronous contractInfo call in app/Services/PermitApprovalService.php. Existing RecordPermitOnBlockchain job handles paused contracts after commit. PDF generation and storage remain synchronous. No schema changes.
 - Updated PermitBlockchainDispatchTest, WalkInApplicationTest and DocumentReissueTest. These suites plus PermitBlockchainJobsTest and PermitBlockchainRetryTest passed on in-memory SQLite (57 tests, 563 assertions).
 - Pending deployed latency measurement and worker verification. Paused status appears after job processing.
+
+### 2026-12-16 Citizen payment modal
+- Updated citizen applications partials payment-dialog.blade.php and payment-panel.blade.php and resources/js/global/payments.js (bindPaymentDialog) for application review and My Documents. Reused modal, payment summary, input, upload and loading button. Selected method reveals configured QR and proof form. MariBank uses the InstaPay label shown in the reference.
+- No schema or payment processing changes. ManualPaymentTest passed on SQLite in memory (14 tests, 246 assertions). Vite emitted the updated JS and CSS. Pending authenticated desktop and mobile visual comparison with configured QR artwork.
+
+### 2026-12-16 Admin permit payment card placement
+- In resources/views/admin/permits/review.blade.php, moved admin.payments.request into a separate card below Submitted Documents for approved applications. No database or permission changes.
+- Vite build passed. ManualPaymentTest passed on in-memory SQLite (14 tests, 246 assertions). Browser appearance unverified.
+
+### 2026-12-16 Citizen transaction history
+- Added Transaction History to layouts/citizen.blade.php. routes/web/citizen.php and Citizen/PaymentController serve citizen/payments/index and partials/table using My Documents lazy loading, table components, pagination and visibleToCitizen.
+- Shared/PaymentReceiptController and PaymentReceipt reuse eligibility checks, audit logging and the existing PDF for inline printing. Downloads remain available. No schema changes.
+- ManualPaymentTest passed on SQLite in memory (14 tests, 263 assertions), including history, receipt visibility and cross-account denial. Authenticated desktop/mobile layout and browser printing remain unverified.
+
+### 2026-12-16 Paid document actions and history verification
+- citizen/documents/partials/table hides the wallet action for paid documents. ManualPaymentTest checks paid removal, unpaid availability and history receipt access. No schema changes.
+- 14 payment tests passed in SQLite memory (272 assertions including six extra fixture-render checks in a temporary test copy). Headless Chrome at 1366 and 390 px confirmed matching shared tables/cards and pagination. Both receipt clicks requested the sample inline PDF, via View Details on mobile. Native print dialog and physical printing untested.
+
+### 2026-12-16 Citizen receipt modal
+- Updated citizen/payments/index and partials/table to open the shared modal with payments/summary, Cancel and Download PDF. Existing summary downloads remain the default elsewhere. No database or authorization changes.
+- ManualPaymentTest passed on in-memory SQLite (14 tests, 273 assertions). Headless Chrome with rendered test fixtures at 390 and 1366 px verified opening, Cancel, reopening and downloads matching the Laravel PDF byte for byte. Mobile Chrome timed out on shutdown after saving the screenshot and download.
+
+### 2026-12-16 Admin permit action sizing
+- admin/permits/review and admin/payments/request share compact sizing for View receipt, Print permit, Release Document and Update Print Allowance. Matched mobile card padding. Reused form and table actions. No schema or behavior changes.
+- Vite build passed. SQLite payment lifecycle fixture passed (1 test, 90 assertions). Chrome measured all four at 308 × 40 on 390px mobile and 345 × 40 on 1366px desktop, with 14px text.
+
+### 2026-12-16 Unpaid permit payment buttons
+- admin/payments/request.blade.php reuses the permit action class for Apply discount, Payment verification and Mark paid in cash. Removed extra verification margin. No payment logic or schema changes.
+- Vite passed. SQLite payment fixture suite passed (4 tests, 151 assertions). Chrome online and walk-in forms measured 308 × 40 at 390px and 345 × 40 at 1366px, with 16px gaps.
+
+### 2026-12-16 Citizen receipt footer sizing
+- citizen/payments/partials/table uses equal grid columns for the existing Cancel button and Download PDF link. No database or logic changes.
+- Vite and SQLite lifecycle fixture passed (1 test, 95 assertions). Chrome measured 158 × 40 each at 390px and 195 × 40 each at 1366px. Cancel and reopen worked, both PDFs matched the test receipt. Mobile Chrome timed out on exit after capture and download.
+
+### 2026-12-16 Shared admin and citizen receipt footer
+- Added payments/receipt-footer and reused it in admin/payments/review and citizen/payments/partials/table. Paid receipts keep role-specific download routes. Verification forms and database unchanged.
+- Vite passed. ManualPaymentTest lifecycle with temporary SQLite fixture checks passed (1 test, 97 assertions). Chrome tested Permit Review and Payments & Fees at 390px and 1366px. Buttons matched the citizen dimensions (158 × 40 and 195 × 40), Cancel and reopen worked, and all four downloads matched the sample PDF. Mobile Chrome processes timed out on exit after capturing results.
+
+### 2026-12-16 Admin payment verification controls
+- admin/payments/review.blade.php uses compact sizing for Approve payment, Reject payment and Confirm rejection. Existing forms, validation and confirmation behavior retained. No database changes.
+- Vite and SQLite lifecycle fixture passed (1 test, 96 assertions). Chrome measured all three controls in Permit Review and Payments & Fees at 332 × 40 on 390px and 349 × 40 on 1366px. Rejection expanded with a required reason and no horizontal overflow.

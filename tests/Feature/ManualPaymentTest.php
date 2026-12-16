@@ -249,6 +249,8 @@ class ManualPaymentTest extends TestCase
         $this->post($url, ['option_id' => 1, 'revision' => 1, 'amount' => 8004, 'screenshot' => $this->image(), 'reference' => 'ab-123'])->assertSessionHasNoErrors();
         $first = Payment::firstOrFail();
         $this->getJson(route('citizen.payments.receipt', $first))->assertNotFound();
+        $this->get(route('citizen.payments.sections.table'))->assertOk()
+            ->assertSee('For Verification')->assertDontSee('View Receipt')->assertDontSee('Download PDF');
         Storage::disk('local')->assertExists($first->proof_path);
         $staff = User::factory()->create(['role' => 'staff', 'permissions' => ['permits.review']]);
         $this->actingAs($staff)->getJson(route('admin.payments.proof', $first))->assertForbidden();
@@ -276,15 +278,39 @@ class ManualPaymentTest extends TestCase
             'document_id' => $doc->id, 'release_method' => 'resident_pickup', 'beta_acknowledged' => 1,
         ])->assertSessionHas('success');
         $this->assertSame('resident_pickup', $doc->refresh()->release_method);
-        $this->get(route('admin.payments.receipt', $second))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $adminDownload = route('admin.payments.receipt', $second);
+        $this->get($adminDownload)->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertDownload();
+        $this->get(route('admin.permits.show', $a))->assertOk()
+            ->assertSeeInOrder(['Payment successful', 'Cancel', $adminDownload, 'Download PDF'])
+            ->assertDontSee('Download PDF receipt');
         $this->get(route('admin.payments.index', ['tab' => 'receipts']))->assertOk()
             ->assertSeeInOrder(['id="review-'.$second->id.'"', 'max-w-md', 'class="sr-only"', 'Payment receipt',
-                'data-modal-close', 'Payment successful', $second->refresh()->receipt_number, 'Download PDF receipt'], false)
+                'data-modal-close', 'Payment successful', $second->refresh()->receipt_number, 'Cancel', $adminDownload, 'Download PDF'], false)
+            ->assertDontSee('Download PDF receipt')
             ->assertDontSee('mx-auto max-w-md rounded-xl border', false);
         $this->actingAs($this->citizen)->get(route('citizen.payments.panel', $a))->assertOk()->assertSee('Download PDF receipt');
         $receipt = $this->get(route('citizen.payments.receipt', $second))->assertOk()->assertDownload($second->receipt_number.'.pdf');
         $this->assertStringStartsWith('%PDF', $receipt->getContent());
+        $print = route('citizen.payments.receipt', ['payment' => $second, 'print' => 1]);
+        $this->get(route('citizen.documents.sections.table'))->assertOk()
+            ->assertSee($a->reference_number)->assertDontSee('data-payment-panel', false);
+        $this->get(route('citizen.payments.index'))->assertOk()->assertSee('Transaction History')
+            ->assertSee(route('citizen.payments.sections.table'));
+        $this->get(route('citizen.payments.index', ['full' => 1]))->assertOk()
+            ->assertSeeInOrder([$second->receipt_number, 'View Receipt', 'Rejected', 'Payment successful',
+                $second->receipt_number, 'Cancel', 'Download PDF'])
+            ->assertDontSee($print)->assertDontSee('Download PDF receipt');
+        $this->get(route('citizen.payments.sections.table'))->assertOk()
+            ->assertSee('data-modal-open="receipt-'.$second->id.'"', false)
+            ->assertSee('id="receipt-'.$second->id.'"', false)
+            ->assertSee(route('citizen.payments.receipt', $second))
+            ->assertDontSee(route('citizen.payments.receipt', $first));
+        $preview = $this->get($print)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('inline', $preview->headers->get('Content-Disposition'));
         $this->actingAs(User::factory()->create(['role' => 'citizen']))->getJson(route('citizen.payments.receipt', $second))->assertNotFound();
+        $this->getJson($print)->assertNotFound();
+        $this->get(route('citizen.payments.sections.table'))->assertOk()
+            ->assertSee('No payment transactions')->assertDontSee($second->receipt_number);
         $this->assertCount(3, Storage::disk('local')->allFiles('payments'));
     }
 

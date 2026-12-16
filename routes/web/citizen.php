@@ -19,6 +19,8 @@ Route::middleware(['auth', 'nocache', 'role:citizen'])
     ->name('citizen.')
     ->group(function () {
 
+        Route::get('/payments', [\App\Http\Controllers\Citizen\PaymentController::class, 'index'])->name('payments.index');
+        Route::get('/payments/sections/table', [\App\Http\Controllers\Citizen\PaymentController::class, 'table'])->name('payments.sections.table');
         Route::get('/payments/{payment}/receipt',[\App\Http\Controllers\Shared\PaymentReceiptController::class,'show'])->name('payments.receipt');
         Route::get('/applications/{serviceRequest}/payment-panel',[\App\Http\Controllers\Citizen\PaymentController::class,'panel'])->name('payments.panel');
         Route::get('/payments/qr/{option?}', [\App\Http\Controllers\Citizen\PaymentController::class, 'qr'])->name('payments.qr');
