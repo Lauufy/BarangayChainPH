@@ -23,11 +23,25 @@ class SyncContractDeploymentTest extends TestCase
         $args = compact('transaction', 'owner') + ['version' => '2.0'];
         $this->artisan('blockchain:sync-deployment', $args)->assertSuccessful();
         $this->artisan('blockchain:sync-deployment', $args)->assertSuccessful();
-        $this->artisan('blockchain:sync-deployment', $args)->assertFailed();
+        $this->artisan('blockchain:sync-deployment', $args)
+            ->expectsOutputToContain('RPC chain does not match')->assertFailed();
         $this->assertSame($address, ContractDeployment::active()->contract_address);
         $this->assertDatabaseCount('contract_deployments', 1);
         $this->assertDatabaseHas('audit_logs', ['action' => 'deployment_sync_failed']);
         $this->assertDatabaseHas('audit_logs', ['action' => 'contract_activated']);
+    }
+
+    public function test_only_safe_registry_diagnostics_are_printed(): void
+    {
+        config(['blockchain.network' => 'sepolia', 'blockchain.contract' => '0x'.str_repeat('b', 40)]);
+        $this->mock(BlockchainRegistry::class)->shouldReceive('inspectDeployment')->twice()
+            ->andReturn(['ok' => false, 'reason' => 'bytecode'], ['ok' => false, 'reason' => 'private-rpc-token']);
+        $args = ['transaction' => '0x'.str_repeat('c', 64), 'owner' => '0x'.str_repeat('a', 40), 'version' => '2.0'];
+        $this->artisan('blockchain:sync-deployment', $args)
+            ->expectsOutputToContain('bytecode differs')->assertFailed();
+        $this->artisan('blockchain:sync-deployment', $args)
+            ->expectsOutputToContain('Verify RPC configuration')->doesntExpectOutputToContain('private-rpc-token')->assertFailed();
+        $this->assertDatabaseCount('contract_deployments', 0);
     }
 
     public function test_invalid_address_is_rejected_before_rpc(): void

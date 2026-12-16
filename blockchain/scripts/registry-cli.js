@@ -72,13 +72,15 @@ async function assertChain(provider, address) {
 
     if (network.chainId !== BigInt(expected)) {
         throw new Error(
-            `Wrong network: expected chain ${expected} but connected to chain ${network.chainId}`
+            `Wrong network: expected chain ${expected} but connected to chain ${network.chainId}`,
+            { cause: "network" }
         );
     }
 
     if ((await provider.getCode(address)) === "0x") {
         throw new Error(
-            "No contract found at the configured address on this network."
+            "No contract found at the configured address on this network.",
+            { cause: "address" }
         );
     }
 
@@ -93,8 +95,7 @@ function assertWritesAllowed(chainId) {
 
 // Health check for the admin Smart Contract Management page.
 // Prints the issuer's ADDRESS only, never the private key.
-async function info() {
-    const provider = new ethers.JsonRpcProvider(need("RPC_URL"));
+async function info(provider = new ethers.JsonRpcProvider(need("RPC_URL"))) {
     const configured = process.env.REGISTRY_ADDRESS;
     const address = configured && ethers.isAddress(configured) ? ethers.getAddress(configured) : null;
     let wallet = null;
@@ -189,19 +190,37 @@ async function setPaused(state) {
 
 async function run([command, uuid, hash, version, fieldsHash]) {
     if (command === "deployment") {
+        const fail = (reason) => ({ ok: false, reason });
+        if (!process.env.RPC_URL) return fail("rpc");
+        if (!ethers.isAddress(process.env.REGISTRY_ADDRESS)) return fail("address");
+        if (!ethers.isAddress(hash)) return fail("owner");
         const provider = new ethers.JsonRpcProvider(need("RPC_URL"));
         const address = ethers.getAddress(need("REGISTRY_ADDRESS"));
-        await assertChain(provider, address);
-        const snapshot = await info();
-        const receipt = await provider.getTransactionReceipt(uuid);
-        const artifact = JSON.parse(readFileSync(new URL("../artifacts/contracts/PermitRegistry.sol/PermitRegistry.json", import.meta.url)));
-        if (!receipt || receipt.status !== 1 || receipt.to !== null || receipt.contractAddress !== address ||
-            await receipt.confirmations() < (snapshot.chainId === 1 ? 3 : 1) ||
-            (await provider.getCode(address)).toLowerCase() !== artifact.deployedBytecode.toLowerCase() ||
-            !snapshot.compatible || !snapshot.supportsPause || !snapshot.issuerAuthorized ||
-            snapshot.owner !== ethers.getAddress(hash)) {
-            throw new Error("Deployment evidence, registry interface, issuer authorization or owner did not match.");
+        try {
+            await assertChain(provider, address);
+        } catch (error) {
+            return fail(["network", "address"].includes(error.cause) ? error.cause : "rpc");
         }
+        const snapshot = await info(provider);
+        if (!snapshot.chainMatches) return fail("network");
+        if (!snapshot.hasCode) return fail("address");
+        const receipt = await provider.getTransactionReceipt(uuid);
+        if (!receipt) return fail("missing_receipt");
+        if (receipt.status !== 1 || receipt.to !== null || receipt.contractAddress !== address) return fail("receipt");
+        if (await receipt.confirmations() < (snapshot.chainId === 1 ? 3 : 1)) return fail("confirmations");
+        let bytecode;
+        try {
+            const artifact = JSON.parse(readFileSync(new URL("../artifacts/contracts/PermitRegistry.sol/PermitRegistry.json", import.meta.url)));
+            bytecode = artifact.deployedBytecode.toLowerCase();
+        } catch {
+            return fail("artifact");
+        }
+        if ((await provider.getCode(address)).toLowerCase() !== bytecode) return fail("bytecode");
+        if (!snapshot.compatible || !snapshot.supportsPause || !snapshot.owner) return fail("interface");
+        if (!snapshot.issuer) return fail("key");
+        if (snapshot.issuerAuthorized === null) return fail("rpc");
+        if (!snapshot.issuerAuthorized) return fail("issuer");
+        if (snapshot.owner !== ethers.getAddress(hash)) return fail("owner");
         return { ...snapshot, deployedAt: (await provider.getBlock(receipt.blockNumber)).timestamp };
     }
     if (command === "info") {
@@ -459,7 +478,7 @@ function finish(result, code) {
 }
 
 run(args)
-    .then((result) => finish(result, 0))
+    .then((result) => finish(result, args[0] === "deployment" && !result.ok ? 1 : 0))
     .catch((error) =>
         finish(
             {

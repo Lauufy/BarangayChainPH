@@ -46,7 +46,7 @@ class BlockchainLedgerController extends Controller
 
     private function statsData(): array
     {
-        return CacheVersion::remember('admin.blockchain-ledger', 'admin.blockchain-ledger.stats', 60, function (): array {
+        return CacheVersion::remember('admin.blockchain-ledger', 'admin.blockchain-ledger.stats.v2', 60, function (): array {
             $toDate = fn ($value) => $value ? Carbon::parse($value) : null;
             $state = BlockchainRecord::STATE_SQL;
             $aggregate = BlockchainRecord::query()
@@ -74,11 +74,11 @@ class BlockchainLedgerController extends Controller
                 'submitted' => (int) $aggregate->submitted_count,
                 'failed' => (int) $aggregate->failed_count,
                 'waiting' => (int) $aggregate->waiting_count,
-                'confirmedLatest' => $confirmedLatest,
-                'revokedLatest' => $revokedLatest,
-                'submittedLatest' => $toDate($aggregate->submitted_latest),
-                'failedLatest' => $toDate($aggregate->failed_latest),
-                'waitingLatest' => $toDate($aggregate->waiting_latest),
+                'confirmedLatest' => $confirmedLatest?->toIso8601String(),
+                'revokedLatest' => $revokedLatest?->toIso8601String(),
+                'submittedLatest' => $toDate($aggregate->submitted_latest)?->toIso8601String(),
+                'failedLatest' => $toDate($aggregate->failed_latest)?->toIso8601String(),
+                'waitingLatest' => $toDate($aggregate->waiting_latest)?->toIso8601String(),
             ];
         });
     }

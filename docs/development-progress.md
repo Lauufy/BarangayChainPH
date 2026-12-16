@@ -1100,3 +1100,9 @@ The migration files show that the catch-all RLS migration only covers tables pre
 - User::requiresTwoFactor() enforces verified account contacts even when the saved preference is off. Barangay-issued accounts with neither email nor phone skip the code. Optional resident profile contacts alone do not verify a login destination.
 - LoginController (including resident password setup) and GoogleController reuse OtpService and the existing chooser. UpdatesTwoFactor prevents citizen overrides. Citizen profile and shared security views show automatic status. Staff and admin behavior is unchanged.
 - Updated authentication, Google, profile, issued-account, audit and intended redirect tests. SQLite in memory passed 169 tests with 1,414 assertions. No schema or live data changes. Live email and SMS delivery remain untested.
+
+### 2026-12-16 Render ledger and deployment diagnostics
+- BlockchainLedgerController::statsData caches ISO dates under a new key using CacheVersion and the existing stat card. Restricted cache deserialization stays enabled.
+- SyncContractDeployment and blockchain/scripts/registry-cli.js distinguish deployment validation failures using safe messages and existing audit logging. No schema or contract changes.
+- AdminBlockchainLedgerTest and SyncContractDeploymentTest passed on SQLite in memory (9 tests, 58 assertions). Node syntax and local mock checks for network, address and owner failures passed. Missing RPC returned the expected failure.
+- Pending Render redeploy to identify the production sync failure. No live RPC or Supabase changes.

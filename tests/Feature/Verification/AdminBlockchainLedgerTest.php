@@ -77,6 +77,9 @@ class AdminBlockchainLedgerTest extends TestCase
 
     public function test_stats_include_submitted_records_and_refresh_after_a_record_is_saved(): void
     {
+        $path = storage_path('framework/testing/ledger-'.uniqid());
+        config(['cache.default' => 'file', 'cache.stores.file.path' => $path]);
+        $this->beforeApplicationDestroyed(fn () => \Illuminate\Support\Facades\File::deleteDirectory($path));
         $staff = User::factory()->create([
             'role' => 'staff',
             'permissions' => ['blockchain.view'],
@@ -106,6 +109,11 @@ class AdminBlockchainLedgerTest extends TestCase
             ->assertViewHas('failed', 1)
             ->assertSee('Submitted Transactions')
             ->assertSee('Awaiting on-chain confirmation');
+
+        $this->get(route('admin.blockchain-ledger.sections.stats'))
+            ->assertOk()
+            ->assertViewHas('submittedLatest', fn ($value) => is_string($value))
+            ->assertSee(now()->format('M d, Y'));
     }
 
     public function test_ledger_total_and_submitted_filter_include_unconfirmed_records(): void
